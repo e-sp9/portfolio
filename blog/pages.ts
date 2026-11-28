@@ -6,6 +6,7 @@
 
 import { type Frame, renderArticle, resized, WIDE_SCALE } from './article';
 import { esc } from './html';
+import type { LinkPreview } from './link-preview';
 import { PAGE_ICONS, renderFonts, renderPageShell } from '../page-shell';
 import type { Eyecatch, Post } from './microcms';
 import { jsonLd } from '../discovery';
@@ -185,12 +186,20 @@ function neighbour(post: Post | undefined, rel: 'prev' | 'next'): string {
             </a>`;
 }
 
-/** The article at /blog/<id>. `posts` is the whole list, newest first. */
-export async function renderPost(posts: Post[], index: number): Promise<string> {
+/** The ID of every post with its title, which links between posts are resolved by */
+export function postTitles(posts: Post[]): Map<string, string> {
+    return new Map(posts.map((p) => [p.id, p.title]));
+}
+
+/**
+ * The article at /blog/<id>. `posts` is the whole list, newest first.
+ * `previews` holds the pages that its links standing alone in a paragraph lead to, which make their cards.
+ */
+export async function renderPost(posts: Post[], index: number, previews: ReadonlyMap<string, LinkPreview> = new Map()): Promise<string> {
     const post = posts[index];
     if (!post) throw new RangeError(`No post at index ${index}`);
     // Without an eyecatch, the first image of the body is the one that may be on the first screen
-    const body = await renderArticle(post.content, new Map(posts.map((p) => [p.id, p.title])), { eagerFirstImage: !post.eyecatch });
+    const body = await renderArticle(post.content, postTitles(posts), { eagerFirstImage: !post.eyecatch, previews });
     // The revision date only shows when it is a later day than the publication
     const revised = formatDate(post.revisedAt);
     const sub = tags(post) + (revised === formatDate(post.publishedAt)

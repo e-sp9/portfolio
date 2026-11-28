@@ -1,5 +1,6 @@
+import type { LinkPreview } from './link-preview';
 import { BlogSourceError, fetchPosts, type Post } from './microcms';
-import { blogFiles } from './site';
+import { blogFiles, linkPreviews } from './site';
 import { discoveryFiles } from '../discovery-site';
 import { renderRobots } from '../discovery';
 
@@ -26,6 +27,9 @@ function loadPosts(): Promise<Post[]> {
     return cache.posts;
 }
 
+// The pages that link cards show, each read once while the server runs (a failed read included)
+const previews = new Map<string, Promise<LinkPreview | null>>();
+
 /**
  * Serves the blog in development: the files the build would write, rendered on request.
  * Paths resolve the way Cloudflare's static assets do (/blog → blog.html).
@@ -34,7 +38,8 @@ export async function serveBlog(req: Request): Promise<Response> {
     const path = new URL(req.url).pathname.replace(/^\/|\/$/g, '');
     const file = /\.\w+$/.test(path) ? path : `${path}.html`;
     try {
-        const render = blogFiles(await loadPosts()).get(file);
+        const posts = await loadPosts();
+        const render = blogFiles(posts, await linkPreviews(posts, { cache: previews })).get(file);
         if (!render) return new Response('Not Found', { status: 404 });
         const type = CONTENT_TYPES[file.slice(file.lastIndexOf('.') + 1)];
         return new Response(await render(), { headers: type ? { 'Content-Type': type } : undefined });

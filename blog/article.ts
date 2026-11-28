@@ -5,7 +5,9 @@
 // ─────────────────────────────────────────────────────────────────────────────
 
 import { type BundledLanguage, bundledLanguages, createCssVariablesTheme, createHighlighter, type Highlighter } from 'shiki';
+import { domainToUnicode } from 'node:url';
 import { esc, unesc } from './html';
+import { type LinkPreview, pageKey } from './link-preview';
 import { ORIGIN } from '../discovery';
 
 /** Width of the text column in CSS px. Keep in sync with --measure in blog.css. */
@@ -100,6 +102,125 @@ export function resized(src: string, width: number, frame: Frame): { source: str
     };
 }
 
+/**
+ * The body is read inside this element, so that its own paragraphs can be told apart from
+ * those in lists, quotes and tables: `article-root > p`. It is taken off again on the way out.
+ */
+const ROOT = 'article-root';
+
+const rooted = (html: string) => new Response(`<${ROOT}>${html}</${ROOT}>`);
+
+/** The ID of the post that a link to the old blog leads to, when it is one of these posts */
+function movedPost(url: URL, titles: ReadonlyMap<string, string>): string | undefined {
+    if (!OLD_BLOG_HOSTS.includes(url.hostname)) return undefined;
+    const id = url.pathname.split('/').filter(Boolean).at(-1);
+    return id !== undefined && titles.has(id) ? id : undefined;
+}
+
+/** An absolute link to another site; links to this site and to posts brought over from the old blog are not */
+function externalUrl(href: string, titles: ReadonlyMap<string, string>): URL | null {
+    if (!/^https?:\/\//i.test(href) || !URL.canParse(href)) return null;
+    const url = new URL(href);
+    return url.origin === ORIGIN || movedPost(url, titles) !== undefined ? null : url;
+}
+
+/** A link standing alone in a paragraph: its URL and the rel the editor gave it, both decoded */
+interface StandaloneLink {
+    href: string;
+    rel: string;
+}
+
+/**
+ * The paragraphs of the body that are nothing but a link to another site, written out as its URL
+ * (`<p><a href="https://…">https://…</a></p>`, as the rich editor makes of a pasted URL), by their
+ * position among the paragraphs at the top level of the body. Paragraphs in lists, quotes and tables,
+ * a link with text of its own, and a link beside anything else, even a <br>, are left out.
+ */
+async function standaloneParagraphs(html: string, titles: ReadonlyMap<string, string>): Promise<Map<number, StandaloneLink>> {
+    const found = new Map<number, StandaloneLink>();
+    let index = -1;
+    let paragraph: { links: number; href: string; rel: string; text: string; besides: boolean } | null = null;
+    let inLink = false;
+
+    await new HTMLRewriter()
+        .on(`${ROOT} > p`, {
+            element(el) {
+                const at = ++index;
+                const current = (paragraph = { links: 0, href: '', rel: '', text: '', besides: false });
+                el.onEndTag(() => {
+                    paragraph = null;
+                    if (current.links !== 1 || current.besides) return;
+                    const url = externalUrl(current.href, titles);
+                    const text = unesc(current.text).trim();
+                    if (url && URL.canParse(text) && new URL(text).href === url.href) found.set(at, { href: current.href, rel: current.rel });
+                });
+            },
+            // Text inside the link and around it: around it, only white space is allowed
+            text(chunk) {
+                if (!paragraph) return;
+                if (inLink) paragraph.text += chunk.text;
+                else if (unesc(chunk.text).trim()) paragraph.besides = true;
+            },
+        })
+        .on(`${ROOT} > p *`, {
+            element(el) {
+                // Formatting inside the link is its own business
+                if (!paragraph || inLink) return;
+                if (el.tagName !== 'a' || paragraph.links++ > 0) {
+                    paragraph.besides = true;
+                    return;
+                }
+                paragraph.href = unesc(el.getAttribute('href') ?? '');
+                paragraph.rel = unesc(el.getAttribute('rel') ?? '');
+                inLink = true;
+                el.onEndTag(() => {
+                    inLink = false;
+                });
+            },
+        })
+        .transform(rooted(html))
+        .text();
+    return found;
+}
+
+/** The links of the body that are shown as a card when the page they lead to can be read, in order */
+export async function standaloneLinks(html: string, titles: ReadonlyMap<string, string>): Promise<string[]> {
+    return [...(await standaloneParagraphs(html, titles)).values()].map(({ href }) => href);
+}
+
+/** Box of the picture on a card and of the icon, in CSS px: blog.css sizes them the same */
+const CARD_IMAGE = { width: 176, height: 92 };
+const CARD_ICON = 16;
+
+/** An image from another site: never in the way of the page, and told nothing of it */
+function foreignImage(className: string, src: string, width: number, height: number): string {
+    return `<img class="${className}" src="${esc(src)}" alt="" width="${width}" height="${height}" loading="lazy" decoding="async" referrerpolicy="no-referrer">`;
+}
+
+/**
+ * A link that stands alone in its paragraph, as a card: the title of its page, a line of its
+ * description, its domain with its icon, and its picture. Everything from the page is escaped.
+ */
+function linkCard(link: StandaloneLink, preview: LinkPreview): string {
+    const url = new URL(link.href);
+    const domain = domainToUnicode(url.hostname).replace(/^www\./, '') || url.hostname;
+    // Other sites open in a new tab, as the links in the text do
+    const rel = [...new Set([...link.rel.split(/\s+/).filter(Boolean), 'noopener'])].join(' ');
+    return (
+        `<p class="link-card"><a href="${esc(link.href)}" target="_blank" rel="${esc(rel)}">` +
+        '<span class="link-card-text">' +
+        `<span class="link-card-title">${esc(preview.title)}</span>` +
+        (preview.description && `<span class="link-card-desc">${esc(preview.description)}</span>`) +
+        '<span class="link-card-site">' +
+        (preview.icon ? foreignImage('link-card-icon', preview.icon, CARD_ICON, CARD_ICON) : '') +
+        `<span class="link-card-domain">${esc(domain)}</span>` +
+        '</span>' +
+        '</span>' +
+        (preview.image ? `<span class="link-card-image">${foreignImage('link-card-picture', preview.image, CARD_IMAGE.width, CARD_IMAGE.height)}</span>` : '') +
+        '</a></p>'
+    );
+}
+
 /** Body images: AVIF or WebP at the widths the column shows. */
 function sizeImage(image: HTMLRewriterTypes.Element): void {
     const sources = resized(unesc(image.getAttribute('src') ?? ''), Number(image.getAttribute('width')), COLUMN);
@@ -114,21 +235,37 @@ function sizeImage(image: HTMLRewriterTypes.Element): void {
  * `titles` maps the ID of every post to its title, to resolve links between posts.
  * Images load lazily, except the first when `eagerFirstImage`: with nothing above the
  * article's text, it is likely on the first screen, so it is fetched at once and first.
+ * A link standing alone in a paragraph becomes a card when `previews` has its page (by `pageKey`).
  */
 export async function renderArticle(
     html: string,
     titles: ReadonlyMap<string, string>,
-    { eagerFirstImage = false }: { eagerFirstImage?: boolean } = {},
+    { eagerFirstImage = false, previews = new Map() }: { eagerFirstImage?: boolean; previews?: ReadonlyMap<string, LinkPreview> } = {},
 ): Promise<string> {
     const highlighter = await highlighterFor(html);
+    const cards = previews.size > 0 ? await standaloneParagraphs(html, titles) : new Map<number, StandaloneLink>();
 
     // What the stream is currently inside of
     let filename: string | null = null;
     let code: { source: string; language: string | null } | null = null;
     let moved: { from: string; title: string } | null = null;
     let images = 0;
+    let paragraphs = -1;
 
     const rewriter = new HTMLRewriter()
+        .on(ROOT, {
+            element(el) {
+                el.removeAndKeepContent();
+            },
+        })
+        // Counted as standaloneParagraphs counts them
+        .on(`${ROOT} > p`, {
+            element(el) {
+                const link = cards.get(++paragraphs);
+                const preview = link && previews.get(pageKey(link.href));
+                if (link && preview) el.replace(linkCard(link, preview), { html: true });
+            },
+        })
         // The page's h1 is the article title
         .on('h1', {
             element(el) {
@@ -208,10 +345,9 @@ export async function renderArticle(
                 if (url.origin === ORIGIN) return;
 
                 // A link to one of these posts on the old blog: keep the reader here
-                const id = OLD_BLOG_HOSTS.includes(url.hostname) ? url.pathname.split('/').filter(Boolean).at(-1) : undefined;
-                const title = id === undefined ? undefined : titles.get(id);
-                if (title !== undefined) {
-                    moved = { from: href, title };
+                const id = movedPost(url, titles);
+                if (id !== undefined) {
+                    moved = { from: href, title: titles.get(id)! };
                     el.setAttribute('href', `/blog/${id}${esc(url.hash)}`);
                     el.removeAttribute('target');
                     el.removeAttribute('rel');
@@ -232,5 +368,5 @@ export async function renderArticle(
             },
         });
 
-    return rewriter.transform(new Response(html)).text();
+    return rewriter.transform(rooted(html)).text();
 }

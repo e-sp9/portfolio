@@ -100,6 +100,13 @@ in `hire-page.ts`), built alongside the top page and linked from its LINKS panel
 and writes plain HTML plus one stylesheet ([blog.css](blog.css)). The only script on these pages
 is the theme toggle, which loads its 3D switch ([theme-switch.ts](theme-switch.ts)) once the page is idle.
 
+A link pasted on a line of its own (a paragraph that holds nothing but a URL to another site) is shown
+as a small card: the title of the page it leads to, a line of its description, the domain, and the
+page's icon and picture. The build reads each of those pages once, for at most 3 seconds
+([blog/link-preview.ts](blog/link-preview.ts)), and checks that the icon and the picture would load
+here; a page it cannot read leaves the link as plain text, and never stops the build. Links within a
+sentence stay as they are.
+
 The microCMS credentials are kept in a local `.env` (git-ignored), and as GitHub Secrets for the deploy workflow:
 
 ```bash
