@@ -62,8 +62,8 @@ export async function buildBlog(env: Env, dist: string, { works = [], previews: 
 
 if (import.meta.main) {
     try {
-        // The step after this one (work/build.ts) reads the cases again for /work. A case changed in between
-        // is in its pages and not yet in the sitemap; its change starts another deploy, which has it in both.
+        // Run alone, the blog reads the cases for the sitemap itself. `bun run build` runs it from
+        // cms/build.ts instead, with the cases that step reads once for /work too.
         await buildBlog(process.env, join(import.meta.dir, '../dist'), { works: await fetchWorks(process.env) });
     } catch (error) {
         if (!(error instanceof BlogSourceError)) throw error;

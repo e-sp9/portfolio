@@ -81,9 +81,16 @@ type Env = Record<string, string | undefined>;
 /** What a case's content ID may be: it becomes a file name and the URL /work/<slug>, which analytics.ts counts as a case page */
 export const WORK_SLUG = /^[a-z0-9]+(-[a-z0-9]+)*$/;
 
+/**
+ * Content IDs the static assets give a meaning of their own, so a case cannot have them:
+ * work/404.html would be served for every missing /work/… (not_found_handling in wrangler.jsonc),
+ * and work/index.html at /work/ (html_handling).
+ */
+export const RESERVED_SLUGS = ['404', 'index'];
+
 const WORKS = 'works';
 const PROFILE = 'profile';
-const WORK_FIELDS = 'id,order,title,summary,problem,work,outcome';
+const WORK_FIELDS = 'id,publishedAt,order,title,summary,problem,work,outcome';
 const PAGE_SIZE = 100;
 
 /**
@@ -197,6 +204,17 @@ function entries<T>(profile: Fields, key: string, atLeastOne: boolean, toEntry: 
 
 const YEAR = [1900, 2100] as const;
 
+/** A month (2026-07) or a day (2024-10-04) that is on the calendar */
+function monthOrDay(item: Fields, key: string, where: string): string {
+    const value = text(item, key, where);
+    const [, year, month, day] = /^(\d{4})-(\d{2})(?:-(\d{2}))?$/.exec(value) ?? [];
+    const date = new Date(Date.UTC(Number(year), Number(month) - 1, Number(day ?? 1)));
+    const real = year !== undefined && date.getUTCFullYear() === Number(year) && date.getUTCMonth() === Number(month) - 1
+        && date.getUTCDate() === Number(day ?? 1);
+    if (!real) throw new BlogSourceError(`${where} has a ${key} that is not a month like 2026-07 or a day like 2024-10-04 on the calendar.`);
+    return value;
+}
+
 /** The profile as microCMS answers GET /api/v1/profile */
 export function toProfile(answer: unknown): Profile {
     const profile = fields(answer, `/${PROFILE}`);
@@ -217,11 +235,12 @@ export function toProfile(answer: unknown): Profile {
             tech: text(item, 'tech', where),
             repoUrl: given(item.repoUrl) ? link(item, 'repoUrl', where) : null,
         })),
-        writing: entries(profile, 'writing', false, (item, where) => {
-            const date = text(item, 'date', where);
-            if (!/^\d{4}-\d{2}(-\d{2})?$/.test(date)) throw new BlogSourceError(`${where} has a date that is not written as 2026-07 or 2024-10-04.`);
-            return { title: text(item, 'title', where), url: link(item, 'url', where), date, site: text(item, 'site', where) };
-        }),
+        writing: entries(profile, 'writing', false, (item, where) => ({
+            title: text(item, 'title', where),
+            url: link(item, 'url', where),
+            date: monthOrDay(item, 'date', where),
+            site: text(item, 'site', where),
+        })),
         operations: {
             title: text(profile, 'operationsTitle', `/${PROFILE}`),
             paragraphs: paragraphs(profile, 'operations', `/${PROFILE}`),
@@ -229,8 +248,9 @@ export function toProfile(answer: unknown): Profile {
     };
 }
 
-/** The cases as microCMS lists them, in their 表示順 (order). Content IDs break ties. */
+/** The cases as microCMS lists them, in their 表示順 (order). Content IDs break ties. None is fine: the pages say there is none yet. */
 export function toWorks(contents: unknown[]): Work[] {
+    const seen = new Set<string>();
     const works = contents.map((content, index) => {
         const item = fields(content, `/${WORKS} [${index}]`);
         const slug = item.id;
@@ -239,6 +259,11 @@ export function toWorks(contents: unknown[]): Work[] {
                 `/${WORKS} has the content ID ${JSON.stringify(slug)}, which cannot be a URL here: use lowercase letters, digits and hyphens (staffing-db).`,
             );
         }
+        if (RESERVED_SLUGS.includes(slug)) {
+            throw new BlogSourceError(`/${WORKS} has the content ID ${JSON.stringify(slug)}, which the site keeps for itself: use another (not ${RESERVED_SLUGS.join(' or ')}).`);
+        }
+        if (seen.has(slug)) throw new BlogSourceError(`/${WORKS} lists the content ID ${JSON.stringify(slug)} twice.`);
+        seen.add(slug);
         const where = `/${WORKS}/${slug}`;
         return {
             order: number(item, 'order', where, 1, Number.MAX_SAFE_INTEGER),
@@ -252,27 +277,47 @@ export function toWorks(contents: unknown[]): Work[] {
             },
         };
     });
-    // A list with nothing in it is more likely a mistake than an intent: /work would go out empty
-    if (works.length === 0) throw new BlogSourceError(`/${WORKS} has no published content: /work needs at least one case.`);
     return works
         .sort((a, b) => a.order - b.order || (a.work.slug < b.work.slug ? -1 : 1))
         .map(({ work }) => work);
 }
 
-/** Fetches every published case */
+/** Whether a content has ever been published. A key allowed to read every draft also gets the ones never published, which have no publishedAt. */
+function published(content: unknown): boolean {
+    return typeof (content as Fields | null)?.publishedAt === 'string';
+}
+
+/**
+ * Fetches every published case, page by page. The list has to come whole: when microCMS answers
+ * with something else than a list, or with fewer or more contents than its totalCount, or with a
+ * totalCount that changes from one page to the next, nothing is used and the build stops.
+ */
 export async function fetchWorks(env: Env = process.env): Promise<Work[]> {
     const contents: unknown[] = [];
+    let total: number | undefined;
     for (;;) {
         const query = new URLSearchParams({ fields: WORK_FIELDS, orders: 'order', limit: String(PAGE_SIZE), offset: String(contents.length) });
         const page = fields(await read(env, WORKS, query), `/${WORKS}`);
-        const got = list(page.contents, `/${WORKS} contents`);
-        contents.push(...got);
-        if (got.length === 0 || contents.length >= Number(page.totalCount)) return toWorks(contents);
+        if (!Array.isArray(page.contents) || !Number.isInteger(page.totalCount) || (page.totalCount as number) < 0) {
+            throw new BlogSourceError(`microCMS answered /${WORKS} without a list of contents and a totalCount.`);
+        }
+        if (total !== undefined && page.totalCount !== total) {
+            throw new BlogSourceError(`/${WORKS} changed while it was being read (${total} contents, then ${page.totalCount}). The next build reads it again.`);
+        }
+        total = page.totalCount as number;
+        contents.push(...page.contents);
+        if (contents.length > total || (page.contents.length === 0 && contents.length < total)) {
+            throw new BlogSourceError(`microCMS listed ${contents.length} of the ${total} contents of /${WORKS}. The next build reads it again.`);
+        }
+        // Drafts that were never published come only to a key allowed to read every draft; they are left out
+        if (contents.length === total) return toWorks(contents.filter(published));
     }
 }
 
 export async function fetchProfile(env: Env = process.env): Promise<Profile> {
-    return toProfile(await read(env, PROFILE, new URLSearchParams()));
+    const answer = await read(env, PROFILE, new URLSearchParams());
+    if (!published(answer)) throw new BlogSourceError(`/${PROFILE} has never been published: publish it in microCMS.`);
+    return toProfile(answer);
 }
 
 /** Both APIs, read once for everything a build writes from them */

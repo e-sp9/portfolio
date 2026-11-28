@@ -87,22 +87,6 @@ describe('pages', () => {
     });
 });
 
-const env = { MICROCMS_SERVICE_DOMAIN: 'hidden-domain', MICROCMS_API_KEY: 'hidden-key' };
-
-/** microCMS with the seed in it: the works as a list, the profile as an object */
-async function seeded(): Promise<void> {
-    const seed = {
-        works: await Bun.file(join(import.meta.dir, '../cms/seed/works.json')).json(),
-        profile: await Bun.file(join(import.meta.dir, '../cms/seed/profile.json')).json(),
-    };
-    spyOn(globalThis, 'fetch').mockImplementation((async (url: string) => {
-        const endpoint = new URL(url).pathname.split('/').pop();
-        if (endpoint === 'works') return Response.json({ contents: seed.works, totalCount: seed.works.length, offset: 0, limit: 100 });
-        if (endpoint === 'profile') return Response.json(seed.profile);
-        return Response.json({ message: 'Not found' }, { status: 404 });
-    }) as unknown as typeof fetch);
-}
-
 describe('build', () => {
     let dist: string;
 
@@ -117,10 +101,9 @@ describe('build', () => {
     });
 
     test('writes the list, a page per case and the stylesheet, where the static assets look for /work and /work/<slug>, and the panels of the top page', async () => {
-        await seeded();
         await Bun.write(join(dist, 'work/renamed.html'), 'left by an earlier build');
         await Bun.write(join(dist, 'index.html'), Bun.file(join(import.meta.dir, '../index.html')));
-        await buildWork(env, dist);
+        await buildWork(dist, SEED);
         expect((await readdir(dist, { recursive: true })).sort()).toEqual(
             ['index.html', 'work', 'work.css', 'work.html', ...works.map((item) => `work/${item.slug}.html`)].sort(),
         );
@@ -133,25 +116,15 @@ describe('build', () => {
         expect(top).toContain('<span class="skill-name">TypeScript</span>');
     });
 
-    test('without the credentials, the build stops and names them, and writes nothing', async () => {
-        const fetched = spyOn(globalThis, 'fetch');
-        await expect(buildWork({}, dist)).rejects.toThrow('Missing MICROCMS_SERVICE_DOMAIN and MICROCMS_API_KEY.');
-        await expect(buildWork({ ...env, MICROCMS_API_KEY: '' }, dist)).rejects.toThrow('Missing MICROCMS_API_KEY.');
-        expect(fetched).not.toHaveBeenCalled();
-        expect(await readdir(dist)).toEqual([]);
-    });
-
-    test('when microCMS cannot be read, the build stops and leaves the earlier /work and top page as they are', async () => {
-        spyOn(globalThis, 'fetch').mockResolvedValue(Response.json({ message: 'API not found.' }, { status: 404 }));
-        await Bun.write(join(dist, 'work/staffing-db.html'), 'left by an earlier build');
-        await Bun.write(join(dist, 'index.html'), 'bundled');
-
-        const error = await buildWork(env, dist).catch((reason) => reason);
-        expect(error).toBeInstanceOf(BlogSourceError);
-        expect(error.message).toContain('404');
-        expect(error.message).not.toContain('hidden');
-        expect((await readdir(dist, { recursive: true })).sort()).toEqual(['index.html', 'work', 'work/staffing-db.html']);
-        expect(await Bun.file(join(dist, 'index.html')).text()).toBe('bundled');
+    test('with no case, writes /work saying so, and no page of a case', async () => {
+        await Bun.write(join(dist, 'index.html'), Bun.file(join(import.meta.dir, '../index.html')));
+        await buildWork(dist, { ...SEED, works: [] });
+        expect((await readdir(dist, { recursive: true })).sort()).toEqual(['index.html', 'work.css', 'work.html']);
+        const list = await Bun.file(join(dist, 'work.html')).text();
+        expect(list).toContain('<span class="work-count">00 CASES</span>');
+        expect(list).toContain('<p class="case-summary">まだありません。</p>');
+        expect(list).not.toContain('cases-grid');
+        expect(list).toContain(`<h2>${operations.title}</h2>`);
     });
 });
 

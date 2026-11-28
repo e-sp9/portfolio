@@ -9,6 +9,9 @@ import { join } from 'node:path';
 import { esc } from '../blog/html';
 import type { CareerEntry, MakingEntry, SiteContent, Skill, Work, WritingEntry } from './content';
 
+/** Said where the cases go while there is none: on the top page and at /work */
+export const NONE_YET = 'まだありません。';
+
 /** Lines of a panel's entries, indented as in index.html; `depth` is the indentation of the place they go into */
 function inside(depth: number, entries: string[]): string {
     return entries.length === 0 ? '' : `\n${entries.join('\n')}\n${' '.repeat(depth)}`;
@@ -37,6 +40,9 @@ export function renderCareer({ startYear, endYear, role, company }: CareerEntry)
                         </div>`;
 }
 
+/** What the WORK panel says while there is no case */
+export const NO_WORK = `                        <span class="work-desc">${NONE_YET}</span>`;
+
 export function renderWork({ slug, title, summary }: Work): string {
     return `                        <a class="work-entry" href="/work/${slug}">
                             <span class="work-name">${esc(title)}</span>
@@ -61,12 +67,20 @@ export function renderWriting({ title, url, date, site }: WritingEntry): string 
                             </a>`;
 }
 
+/**
+ * Rows of SKILLS where the wide-and-short layout sets it in two columns (style.css), filled column
+ * by column: half the skills, rounded up, so the ten of now stay five by two and an eleventh adds a row.
+ */
+export function skillRows(count: number): number {
+    return Math.max(1, Math.ceil(count / 2));
+}
+
 /** Each place in index.html, what goes into it, and how deep it sits */
 function places({ works, profile }: SiteContent): [selector: string, depth: number, entries: string[]][] {
     return [
         ['#skills', 20, profile.skills.map(renderSkill)],
         ['#career', 20, profile.career.map(renderCareer)],
-        ['#works', 20, works.map(renderWork)],
+        ['#works', 20, works.length === 0 ? [NO_WORK] : works.map(renderWork)],
         ['#making', 20, profile.making.map(renderMaking)],
         ['#writing-elsewhere', 24, profile.writing.map(renderWriting)],
     ];
@@ -82,8 +96,12 @@ export function renderHome(page: string, content: SiteContent): string {
             element(place) {
                 missing.delete(selector);
                 // With no post on another site, the rule above them goes too
-                if (selector === '#writing-elsewhere' && entries.length === 0) place.remove();
-                else place.setInnerContent(inside(depth, entries), { html: true });
+                if (selector === '#writing-elsewhere' && entries.length === 0) {
+                    place.remove();
+                    return;
+                }
+                place.setInnerContent(inside(depth, entries), { html: true });
+                if (selector === '#skills') place.setAttribute('style', `--skill-rows: ${skillRows(entries.length)}`);
             },
         });
     }

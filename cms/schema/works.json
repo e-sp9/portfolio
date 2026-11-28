@@ -18,7 +18,7 @@
       "fieldId": "title",
       "name": "見出し",
       "kind": "text",
-      "description": "事例の名前。コンテンツIDがページのURL（/work/コンテンツID）になるので、IDは英小文字・数字・ハイフンで付ける",
+      "description": "事例の名前。コンテンツIDがページのURL（/work/コンテンツID）になるので、IDは英小文字・数字・ハイフンで付ける。404 と index は使えない",
       "required": true,
       "isUnique": false,
       "patternMatchValidation": null,

@@ -1120,9 +1120,10 @@ body.dark-mode .panel:hover {
         --fit-space: 228;
     }
 
+    /* Filled column by column; the build gives the number of rows, half the skills rounded up (cms/home.ts) */
     #sidebar-l .panel:first-child .pc {
         display: grid;
-        grid-template-rows: repeat(5, auto);
+        grid-template-rows: repeat(var(--skill-rows, 5), auto);
         grid-auto-flow: column;
         grid-auto-columns: 1fr;
         column-gap: 16px;

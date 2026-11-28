@@ -8,6 +8,7 @@
 import { esc } from '../blog/html';
 import { PAGE_ICONS, renderFonts, renderPageShell } from '../page-shell';
 import type { Operations, Work } from '../cms/content';
+import { NONE_YET } from '../cms/home';
 
 const SITE_URL = 'https://esp-9.dev';
 export const WORK_TITLE = 'RYOTA KATADA / WORK';
@@ -101,9 +102,9 @@ export function renderIndex(works: Work[], operations: Operations): string {
         </div>
 
         <div class="work-column">
-            <div class="cases-grid">
+${works.length === 0 ? `            <p class="case-summary">${NONE_YET}</p>` : `            <div class="cases-grid">
 ${works.map(card).join('\n')}
-            </div>
+            </div>`}
 
             <section class="sheet sheet-body work-ops">
 ${section(operations.title, operations.paragraphs)}
