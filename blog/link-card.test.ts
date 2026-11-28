@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test';
 import { renderArticle, standaloneLinks } from './article';
-import { connectTo, fetchPreviews, isPublicAddress, type LinkPreview, parsePreview, readPreview } from './link-preview';
+import { connectTo, fetchPreviews, isPublicAddress, type LinkPreview, pageKey, parsePreview, readPreview } from './link-preview';
 import { SITE_URL } from './pages';
 
 const titles = new Map([['abc123', 'Another post']]);
@@ -126,6 +126,16 @@ describe('link cards in the article body', () => {
         expect(await standaloneLinks(bare('https://orca.dev/#bots'), titles)).toEqual(['https://orca.dev/#bots']);
     });
 
+    test('the card leads where the link did: its href is not decoded and written again', async () => {
+        // &nbsp; in a URL is the no-break space, %C2%A0 to a browser, not a plain space (%20)
+        const written = 'https://example.com/a&nbsp;b?q=1&amp;r=2';
+        const body = `<p><a href="${written}">${written}</a></p>`;
+        const [link] = await standaloneLinks(body, titles);
+        expect(pageKey(link!)).toBe('https://example.com/a%C2%A0b?q=1&r=2');
+        const html = await renderArticle(body, titles, { previews: new Map([[pageKey(link!), orca]]) });
+        expect(html).toStartWith(`<p class="link-card"><a href="${written}" target="_blank" rel="noopener">`);
+    });
+
     test('keeps the rel the editor gave the link, and shows the domain without www', async () => {
         const html = await renderArticle(
             '<p><a href="https://www.example.com/?a=1&amp;b=2" target="_blank" rel="noopener noreferrer nofollow">https://www.example.com/?a=1&amp;b=2</a></p>',
@@ -197,9 +207,20 @@ describe('reading a page for its card', () => {
         expect(await parsePreview(`<html><head><meta charset="utf-8">${body}</html>`, 'https://example.com/')).toBeNull();
     });
 
+    test('where neither </head> nor <body> is written, the head ends at the first element of the body, as in a browser', async () => {
+        const page = '<!doctype html><title>Page</title><meta name="description" content="Head"><p>Hello</p>' +
+            '<meta property="og:title" content="Footer"><meta property="og:description" content="Body"><svg><title>Logo</title></svg>';
+        expect(await parsePreview(page, 'https://example.com/')).toEqual({ title: 'Page', description: 'Head', image: null, icon: null });
+        expect(await parsePreview('<!doctype html><meta charset="utf-8"><div><svg><title>Footer</title></svg></div>', 'https://example.com/')).toBeNull();
+        // What a head may hold does not end it: a tracking pixel in <noscript>, a <template>
+        const kept = '<!doctype html><html><head><noscript><img src="https://px.example/p.gif"></noscript>' +
+            '<template><div><meta property="og:title" content="Template"></div></template><meta property="og:title" content="After the pixel"></head><body></body></html>';
+        expect(await parsePreview(kept, 'https://example.com/')).toMatchObject({ title: 'After the pixel' });
+    });
+
     test('decodes named character references', async () => {
-        const preview = await parsePreview(page('<title>&copy; 2026 Example &mdash; Top&hellip;</title><meta name="description" content="Caf&eacute; &amp; &lt;b&gt; &apos;x&apos; &nbsp;&#x2192;&#8594; &constructor; &nosuch;">'), 'https://example.com/');
-        expect(preview).toMatchObject({ title: '© 2026 Example — Top…', description: "Café & <b> 'x' →→ &constructor; &nosuch;" });
+        const preview = await parsePreview(page('<title>&copy; 2026 Example &mdash; Top&hellip; &check;&bigstar;</title><meta name="description" content="Caf&eacute; &amp; &lt;b&gt; &apos;x&apos; &nbsp;&#x2192;&#8594; &constructor; &nosuch;">'), 'https://example.com/');
+        expect(preview).toMatchObject({ title: '© 2026 Example — Top… ✓★', description: "Café & <b> 'x' →→ &constructor; &nosuch;" });
     });
 
     test('a page without a title gives no card', async () => {
@@ -407,6 +428,8 @@ describe('only the open internet', () => {
             '127.0.0.1', '10.0.0.5', '172.16.0.1', '192.168.1.1', '169.254.169.254', '100.100.100.200', '0.0.0.0', '224.0.0.1',
             '255.255.255.255', '192.0.2.1', '::', '::1', 'fe80::1', 'fd00:ec2::254', 'fc00::1', 'ff02::1', '::ffff:127.0.0.1',
             '::ffff:169.254.169.254', '64:ff9b::a00:5', '2001:db8::1', 'localhost', '', 'not an address',
+            // Azure's host, which GitHub's runners can reach
+            '168.63.129.16', '::ffff:168.63.129.16',
         ]) expect(isPublicAddress(address)).toBe(false);
     });
 
@@ -419,12 +442,14 @@ describe('only the open internet', () => {
             'mixed.example': [PUBLIC, '192.168.1.1'],
             'ula.example': ['fd00:ec2::254'],
             'mapped.example': ['::ffff:127.0.0.1'],
+            'azure.example': ['168.63.129.16'],
             'nowhere.example': [],
         };
         const connected: string[] = [];
         const previews = await fetchPreviews([
             'https://public.example/', 'https://loopback.example/', 'https://private.example/', 'https://metadata.example/',
             'https://mixed.example/', 'https://ula.example/', 'https://mapped.example/', 'https://nowhere.example/',
+            'https://azure.example/', 'http://168.63.129.16/machine?comp=goalstate',
             'http://127.0.0.1:8080/', 'http://[::1]/', 'http://169.254.169.254/latest/meta-data/', 'http://user:pass@public.example/x',
             // 127.0.0.1, spelled otherwise
             'http://2130706433/', 'http://0x7f.0.0.1/', 'http://127.1/',

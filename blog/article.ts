@@ -6,7 +6,7 @@
 
 import { type BundledLanguage, bundledLanguages, createCssVariablesTheme, createHighlighter, type Highlighter } from 'shiki';
 import { domainToUnicode } from 'node:url';
-import { esc, unesc } from './html';
+import { esc, unesc, unescUrl } from './html';
 import { type LinkPreview, pageKey } from './link-preview';
 import { ORIGIN } from '../discovery';
 
@@ -124,10 +124,12 @@ function externalUrl(href: string, titles: ReadonlyMap<string, string>): URL | n
     return url.origin === ORIGIN || movedPost(url, titles) !== undefined ? null : url;
 }
 
-/** A link standing alone in a paragraph: its URL and the rel the editor gave it, both decoded */
+/** A link standing alone in a paragraph: its URL and the rel the editor gave it, both decoded, and its href as written */
 interface StandaloneLink {
     href: string;
     rel: string;
+    /** The card links to this, so it leads exactly where the link did */
+    written: string;
 }
 
 /** Elements that only style text. The URL of a link may be written in them; anything else in a link would be lost with its card. */
@@ -143,20 +145,22 @@ const FORMATTING = new Set(['b', 'strong', 'i', 'em', 'u', 's', 'strike', 'del',
 async function standaloneParagraphs(html: string, titles: ReadonlyMap<string, string>): Promise<Map<number, StandaloneLink>> {
     const found = new Map<number, StandaloneLink>();
     let index = -1;
-    let paragraph: { links: number; href: string; rel: string; text: string; besides: boolean } | null = null;
+    let paragraph: { links: number; written: string; rel: string; text: string; besides: boolean } | null = null;
     let inLink = false;
 
     await new HTMLRewriter()
         .on(`${ROOT} > p`, {
             element(el) {
                 const at = ++index;
-                const current = (paragraph = { links: 0, href: '', rel: '', text: '', besides: false });
+                const current = (paragraph = { links: 0, written: '', rel: '', text: '', besides: false });
                 el.onEndTag(() => {
                     paragraph = null;
                     if (current.links !== 1 || current.besides) return;
-                    const url = externalUrl(current.href, titles);
-                    const text = unesc(current.text).trim();
-                    if (url && URL.canParse(text) && new URL(text).href === url.href) found.set(at, { href: current.href, rel: current.rel });
+                    // Both read as URLs, as a browser reads them
+                    const href = unescUrl(current.written);
+                    const url = externalUrl(href, titles);
+                    const text = unescUrl(current.text).trim();
+                    if (url && URL.canParse(text) && new URL(text).href === url.href) found.set(at, { href, rel: current.rel, written: current.written });
                 });
             },
             // Text inside the link and around it: around it, only white space is allowed
@@ -177,7 +181,7 @@ async function standaloneParagraphs(html: string, titles: ReadonlyMap<string, st
                     paragraph.besides = true;
                     return;
                 }
-                paragraph.href = unesc(el.getAttribute('href') ?? '');
+                paragraph.written = el.getAttribute('href') ?? '';
                 paragraph.rel = unesc(el.getAttribute('rel') ?? '');
                 inLink = true;
                 el.onEndTag(() => {
@@ -214,7 +218,8 @@ function linkCard(link: StandaloneLink, preview: LinkPreview): string {
     // Other sites open in a new tab, as the links in the text do
     const rel = [...new Set([...link.rel.split(/\s+/).filter(Boolean), 'noopener'])].join(' ');
     return (
-        `<p class="link-card"><a href="${esc(link.href)}" target="_blank" rel="${esc(rel)}">` +
+        // As written: its character references stay as they were. A quote it may hold is the only character that could end the attribute.
+        `<p class="link-card"><a href="${link.written.replaceAll('"', '&quot;')}" target="_blank" rel="${esc(rel)}">` +
         '<span class="link-card-text">' +
         `<span class="link-card-title">${esc(preview.title)}</span>` +
         (preview.description && `<span class="link-card-desc">${esc(preview.description)}</span>`) +

@@ -77,15 +77,18 @@ interface Network {
 
 /**
  * Addresses that are not on the open internet: this machine, private and shared networks, link-local
- * ones (where clouds answer with their metadata, 169.254.169.254), multicast, and those set aside for
- * documentation, benchmarks and the like. A link may lead anywhere, so the build connects to none of them.
- * IPv4 addresses written as IPv6 (::ffff:10.0.0.1) are held to the IPv4 ranges.
+ * ones (where clouds answer with their metadata, 169.254.169.254), the address through which Azure's
+ * hosts serve the machines on them (168.63.129.16; GitHub's runners are such machines), multicast, and
+ * those set aside for documentation, benchmarks and the like. A link may lead anywhere, so the build
+ * connects to none of them. IPv4 addresses written as IPv6 (::ffff:10.0.0.1) are held to the IPv4 ranges.
  */
 const INTERNAL = new BlockList();
 for (const [network, prefix] of [
     ['0.0.0.0', 8], ['10.0.0.0', 8], ['100.64.0.0', 10], ['127.0.0.0', 8], ['169.254.0.0', 16], ['172.16.0.0', 12],
     ['192.0.0.0', 24], ['192.0.2.0', 24], ['192.88.99.0', 24], ['192.168.0.0', 16], ['198.18.0.0', 15],
     ['198.51.100.0', 24], ['203.0.113.0', 24], ['224.0.0.0', 4], ['240.0.0.0', 4],
+    // Azure's host: DNS, DHCP and the agent's channel of each virtual machine
+    ['168.63.129.16', 32],
 ] as const) INTERNAL.addSubnet(network, prefix, 'ipv4');
 for (const [network, prefix] of [
     // Unspecified, loopback, and the old IPv4-compatible form
@@ -184,6 +187,13 @@ function rankIcon(rel: string, sizes: string): number {
 }
 
 /**
+ * The elements a head may hold (with <html> and <head> themselves). A browser takes any other element,
+ * where neither </head> nor <body> is written, for the start of the body. The content of a <noscript>
+ * comes to HTMLRewriter as text, so an <img> in one does not end the head.
+ */
+const HEAD_ELEMENTS = new Set(['html', 'head', 'base', 'link', 'meta', 'noscript', 'script', 'style', 'template', 'title']);
+
+/**
  * What a card shows of a page, read from its <head>: Open Graph first, then the Twitter card,
  * then the plain title and description. Null when the page has no title. Nothing is taken from the
  * body, where an <svg> may have a <title> of its own. `base` is the URL the page came from, for its relative URLs.
@@ -193,10 +203,26 @@ export async function parsePreview(html: string, base: string): Promise<LinkPrev
     const icons: { href: string; rank: number }[] = [];
     let title: string | null = null;
     let reading = false;
-    // Until </head>, or <body> where the end of the head is left out
+    // Until </head>, <body>, or the first element that has no place in a head, as a browser reads it
     let inHead = true;
+    // The contents of a <template> in the head are not the page's
+    let inTemplate = 0;
+    const inThePagesHead = () => inHead && inTemplate === 0;
 
     await new HTMLRewriter()
+        .on('*', {
+            element(el) {
+                if (inTemplate > 0 || !inHead) return;
+                if (el.tagName === 'template') {
+                    inTemplate++;
+                    el.onEndTag(() => {
+                        inTemplate--;
+                    });
+                } else if (!HEAD_ELEMENTS.has(el.tagName)) {
+                    inHead = false;
+                }
+            },
+        })
         .on('head', {
             element(el) {
                 el.onEndTag(() => {
@@ -212,25 +238,25 @@ export async function parsePreview(html: string, base: string): Promise<LinkPrev
         .on('base[href]', {
             element(el) {
                 const href = unesc(el.getAttribute('href') ?? '');
-                if (inHead && URL.canParse(href, base)) base = new URL(href, base).href;
+                if (inThePagesHead() && URL.canParse(href, base)) base = new URL(href, base).href;
             },
         })
         .on('meta[content]', {
             element(el) {
                 const key = (el.getAttribute('property') ?? el.getAttribute('name') ?? '').trim().toLowerCase();
-                if (inHead && key && !meta.has(key)) meta.set(key, el.getAttribute('content')!);
+                if (inThePagesHead() && key && !meta.has(key)) meta.set(key, el.getAttribute('content')!);
             },
         })
         .on('link[rel][href]', {
             element(el) {
                 const rel = el.getAttribute('rel')!.toLowerCase().split(/\s+/);
-                if (!inHead || (!rel.includes('icon') && !rel.includes('apple-touch-icon'))) return;
+                if (!inThePagesHead() || (!rel.includes('icon') && !rel.includes('apple-touch-icon'))) return;
                 icons.push({ href: el.getAttribute('href')!, rank: rankIcon(rel.join(' '), el.getAttribute('sizes') ?? '') });
             },
         })
         .on('title', {
             element(el) {
-                if (!inHead || title !== null) return;
+                if (!inThePagesHead() || title !== null) return;
                 title = '';
                 reading = true;
                 el.onEndTag(() => {

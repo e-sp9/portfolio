@@ -1,21 +1,30 @@
-import { characterEntitiesHtml4 } from 'character-entities-html4';
+import { characterEntities } from 'character-entities';
 
 /** Escapes text for HTML or XML, in element content and in quoted attributes. */
 export function esc(text: string): string {
     return text.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c] as string));
 }
 
-/**
- * The named character references decoded: those of HTML 4 (&copy;, &mdash;, &hellip; …), and &apos;.
- * &nbsp; is a plain space, as the rich editor means it.
- */
-const ENTITIES: Readonly<Record<string, string>> = { ...characterEntitiesHtml4, apos: "'", nbsp: ' ' };
+/** The named character references of HTML (&copy;, &mdash;, &check; …), each as the character it stands for */
+const EXACT: Readonly<Record<string, string>> = characterEntities;
 
-/** Decodes character references: those the rich editor writes, and those other sites' pages do. */
-export function unesc(html: string): string {
+/** The same, but &nbsp; a plain space: what the rich editor means by it in text */
+const TEXT: Readonly<Record<string, string>> = { ...characterEntities, nbsp: ' ' };
+
+function decode(html: string, entities: Readonly<Record<string, string>>): string {
     return html.replace(/&(?:#(\d+)|#x([\da-f]+)|(\w+));/gi, (reference, dec, hex, name) => {
-        if (name) return Object.hasOwn(ENTITIES, name) ? ENTITIES[name]! : reference;
+        if (name) return Object.hasOwn(entities, name) ? entities[name]! : reference;
         const codePoint = dec ? Number(dec) : parseInt(hex, 16);
         return codePoint <= 0x10ffff ? String.fromCodePoint(codePoint) : reference;
     });
+}
+
+/** Decodes character references in text: those the rich editor writes, and those other sites' pages do. */
+export function unesc(html: string): string {
+    return decode(html, TEXT);
+}
+
+/** Decodes character references in a URL, where &nbsp; is the no-break space it encodes (%C2%A0), as a browser reads it. */
+export function unescUrl(value: string): string {
+    return decode(value, EXACT);
 }

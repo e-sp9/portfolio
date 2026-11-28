@@ -102,12 +102,13 @@ is the theme toggle, which loads its 3D switch ([theme-switch.ts](theme-switch.t
 
 A link pasted on a line of its own (a paragraph that holds nothing but a URL to another site) is shown
 as a small card: the title of the page it leads to, a line of its description, the domain, and the
-page's icon and picture. The build reads each of those pages once, for at most 3 seconds and
-60 seconds for all of them ([blog/link-preview.ts](blog/link-preview.ts)), and checks that the icon and
-the picture would load here; a page it cannot read in time leaves the link as plain text, and never
-stops the build. It connects only to public addresses: a host that resolves to a loopback, private or
-link-local address (cloud metadata included) is not read, and each redirect is checked the same way
-before it is followed. Links within a sentence stay as they are.
+page's icon and picture. The build reads each of those pages once, for at most 3 seconds and 60 seconds
+for all of them ([blog/link-preview.ts](blog/link-preview.ts)), and checks that the icon and the
+picture would load here; a page it cannot read in time leaves the link as plain text, and never stops
+the build. It connects only to public addresses: a host that resolves to a loopback, private or
+link-local address (cloud metadata included), or to the address through which Azure's hosts serve their
+machines (168.63.129.16, which GitHub's runners can reach), is not read, and each redirect is checked
+the same way before it is followed. Links within a sentence stay as they are.
 
 The microCMS credentials are kept in a local `.env` (git-ignored), and as GitHub Secrets for the deploy workflow:
 
