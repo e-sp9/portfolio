@@ -8,7 +8,7 @@ import { renderIndex as renderWorkIndex } from './work/pages';
 const post: Post = {
     id: 'fixture-post', title: 'A [post] </script>', description: '', content: '<p>Hello</p>',
     publishedAt: '2025-01-01T00:00:00Z', revisedAt: '2025-02-01T00:00:00Z',
-    category: null, tags: [], eyecatch: null,
+    category: null, tags: [], eyecatch: null, ogImage: null,
 };
 const index = await Bun.file(new URL('./index.html', import.meta.url)).text();
 const hire = await Bun.file(new URL('./hire.html', import.meta.url)).text();

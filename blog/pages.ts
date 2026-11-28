@@ -8,7 +8,7 @@ import { type Frame, renderArticle, resized, WIDE_SCALE } from './article';
 import { esc } from './html';
 import type { LinkPreview } from './link-preview';
 import { PAGE_ICONS, renderFonts, renderPageShell } from '../page-shell';
-import type { Eyecatch, Post } from './microcms';
+import type { MediaImage, Post } from './microcms';
 import { jsonLd } from '../discovery';
 import { blogPagePath, paginate, renderPagination } from './pagination';
 
@@ -120,7 +120,7 @@ const SHEET: Frame = {
 const EAGER_CARDS = 6;
 
 /** The eyecatch as an image sized for its frame. It stands for the post, so its alt is the title. */
-function eyecatch(image: Eyecatch, title: string, frame: Frame, loading: string): string {
+function eyecatch(image: MediaImage, title: string, frame: Frame, loading: string): string {
     const sources = resized(image.url, image.width, frame);
     const attributes = [
         ...(sources ? sources.img.map(([name, value]) => `${name}="${value}"`) : [`src="${esc(image.url)}"`]),
@@ -205,6 +205,9 @@ export async function renderPost(posts: Post[], index: number, previews: Readonl
     const sub = tags(post) + (revised === formatDate(post.publishedAt)
         ? ''
         : `<span class="article-revised">UPDATED <time datetime="${esc(post.revisedAt)}">${revised}</time></span>`);
+    // The picture of a shared link: the OGP image as it is in microCMS, else the eyecatch. Only the eyecatch shows on the page.
+    // A post with neither has no picture: the site has no image of its own for shared links.
+    const shared = post.ogImage ?? post.eyecatch;
 
     return layout({
         title: `${post.title} | RYOTA KATADA`,
@@ -224,8 +227,7 @@ export async function renderPost(posts: Post[], index: number, previews: Readonl
         datePublished: post.publishedAt,
         ...(revised === formatDate(post.publishedAt) ? {} : { dateModified: post.revisedAt }),
     })}`,
-        // The eyecatch as it is in microCMS. A post without one has no picture: the site has no image of its own for shared links.
-        image: post.eyecatch ? { ...post.eyecatch, alt: post.title } : undefined,
+        image: shared ? { ...shared, alt: post.title } : undefined,
         main: `        <div class="blog-head">
             <a class="blog-link" href="/blog">&#x2190; ALL POSTS</a>
             <div class="blog-sub">

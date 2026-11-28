@@ -21,6 +21,7 @@ function post(fields: Partial<Post> = {}): Post {
         category: 'technology',
         tags: ['Remix'],
         eyecatch: null,
+        ogImage: null,
         ...fields,
     };
 }
@@ -190,6 +191,8 @@ describe('pages', () => {
     const IMAGES = 'https://images.microcms-assets.io/assets/a/b';
     /** An eyecatch as they are made for the posts: 1200×630 */
     const eyecatch = { url: `${IMAGES}/eyecatch-newer.png`, width: 1200, height: 630 };
+    /** An OGP image, the picture of a shared link: as large, with the title on it */
+    const ogImage = { url: `${IMAGES}/ogp-newer.png`, width: 1200, height: 630 };
 
     test('a card shows the eyecatch small, as AVIF or WebP, and keeps the frame when there is none', () => {
         const html = renderIndex([
@@ -212,6 +215,13 @@ describe('pages', () => {
         );
         expect(html).toContain('<div class="post-eyecatch post-eyecatch-none" aria-hidden="true">NO SIGNAL</div>');
         expect(html.match(/class="post-eyecatch/g)).toHaveLength(3);
+    });
+
+    test('a card shows the eyecatch, never the OGP image', () => {
+        const html = renderIndex([post({ id: 'newer', eyecatch, ogImage }), post({ ogImage })]);
+        expect(html).toContain(`<div class="post-eyecatch"><picture><source type="image/avif" srcset="${IMAGES}/eyecatch-newer.png?fm=avif&amp;w=400 400w, `);
+        expect(html).toContain('<div class="post-eyecatch post-eyecatch-none" aria-hidden="true">NO SIGNAL</div>');
+        expect(html).not.toContain('ogp-newer');
     });
 
     test('the cards of the first screen load at once, the first one first, and the rest lazily', () => {
@@ -250,7 +260,7 @@ describe('pages', () => {
         expect(withEyecatch.indexOf('fetchpriority="high"')).toBeLessThan(withEyecatch.indexOf('class="article-body"'));
     });
 
-    test('a shared article shows its eyecatch as it is in microCMS, on the large card when it is big enough', async () => {
+    test('without an OGP image, a shared article shows its eyecatch as it is in microCMS, on the large card when it is big enough', async () => {
         const html = await renderPost([post({ eyecatch })], 0);
         expect(html).toContain(
             `<meta property="og:image" content="${IMAGES}/eyecatch-newer.png">\n` +
@@ -269,12 +279,54 @@ describe('pages', () => {
         expect(small).toContain('<meta property="og:image:width" content="330">');
         expect(small).toContain('<meta name="twitter:card" content="summary">');
 
-        // Without an eyecatch there is no picture: the site has none of its own for shared links
-        for (const page of [await renderPost([post()], 0), renderIndex([post({ eyecatch })])]) {
+        // With neither there is no picture: the site has none of its own for shared links, and the list has none either
+        for (const page of [await renderPost([post()], 0), renderIndex([post({ eyecatch, ogImage })])]) {
             expect(page).not.toContain('og:image');
             expect(page).not.toContain('twitter:image');
             expect(page).toContain('<meta name="twitter:card" content="summary">');
         }
+    });
+
+    test('a shared article shows its OGP image when it has one, at its own size, while the page shows the eyecatch', async () => {
+        const html = await renderPost([post({ eyecatch, ogImage })], 0);
+        expect(html).toContain(
+            `<meta property="og:image" content="${IMAGES}/ogp-newer.png">\n` +
+            '    <meta property="og:image:width" content="1200">\n' +
+            '    <meta property="og:image:height" content="630">\n' +
+            '    <meta property="og:image:alt" content="Another post">\n' +
+            '    <meta name="twitter:card" content="summary_large_image">\n' +
+            '    <meta name="twitter:site" content="@e___sp9">\n' +
+            `    <meta name="twitter:image" content="${IMAGES}/ogp-newer.png">\n` +
+            '    <meta name="twitter:image:alt" content="Another post">',
+        );
+        // In the head only: the page shows the eyecatch, as it does without an OGP image
+        expect(html.match(/ogp-newer/g)).toHaveLength(2);
+        const body = (page: string) => page.slice(page.indexOf('<body'));
+        expect(body(html)).toBe(body(await renderPost([post({ eyecatch })], 0)));
+
+        // The size and the card go by the OGP image: a small one makes the small card, whatever the eyecatch
+        const small = await renderPost([post({ eyecatch, ogImage: { url: `${IMAGES}/ogp-small.png`, width: 330, height: 180 } })], 0);
+        expect(small).toContain(`<meta property="og:image" content="${IMAGES}/ogp-small.png">`);
+        expect(small).toContain('<meta property="og:image:width" content="330">');
+        expect(small).toContain('<meta property="og:image:height" content="180">');
+        expect(small).toContain('<meta name="twitter:card" content="summary">');
+
+        // Without an eyecatch, the OGP image is still shared, and the page has nothing above the title
+        const noEyecatch = await renderPost([post({ ogImage })], 0);
+        expect(noEyecatch).toContain(`<meta property="og:image" content="${IMAGES}/ogp-newer.png">`);
+        expect(noEyecatch).toContain(`<meta name="twitter:image" content="${IMAGES}/ogp-newer.png">`);
+        expect(noEyecatch).not.toContain('eyecatch');
+        expect(noEyecatch).not.toContain('<img');
+    });
+
+    test.each(['eyecatch', 'ogImage'] as const)('the large card takes a shared %s from 600×315, and a smaller one makes the small card', async (field) => {
+        const card = async (width: number, height: number) => {
+            const html = await renderPost([post({ [field]: { url: `${IMAGES}/shared.png`, width, height } })], 0);
+            return /<meta name="twitter:card" content="([^"]+)">/.exec(html)![1];
+        };
+        expect(await card(600, 315)).toBe('summary_large_image');
+        expect(await card(599, 315)).toBe('summary');
+        expect(await card(600, 314)).toBe('summary');
     });
 
     test('the feed lists every post', () => {
@@ -390,19 +442,57 @@ describe('microCMS', () => {
         expect((fetched.mock.calls[0] as unknown as [string, RequestInit])[1].redirect).toBe('error');
     });
 
-    test('reads the eyecatch of a post as it is, or that it has none', async () => {
-        const image = { url: 'https://images.microcms-assets.io/assets/service/media/eyecatch-a.png', width: 1200, height: 630 };
+    test.each(['eyecatch', 'ogImage'] as const)('reads the %s of a post as it is, or that it has none', async (field) => {
+        const image = { url: `https://images.microcms-assets.io/assets/service/media/${field}-a.png`, width: 1200, height: 630 };
         const contents = [
-            { ...apiPost, id: 'a', eyecatch: image },
+            { ...apiPost, id: 'a', [field]: image },
+            // Without the key, as microCMS answers for an empty image field
             { ...apiPost, id: 'none' },
-            { ...apiPost, id: 'emptied', eyecatch: null },
-            { ...apiPost, id: 'unsized', eyecatch: { url: image.url } },
+            { ...apiPost, id: 'emptied', [field]: null },
         ];
         const fetched = spyOn(globalThis, 'fetch').mockResolvedValue(Response.json({ contents, totalCount: contents.length }));
         const posts = await fetchPosts(env);
-        expect(posts.map((post) => post.eyecatch)).toEqual([image, null, null, { url: image.url, width: 0, height: 0 }]);
+        expect(posts.map((post) => post[field])).toEqual([image, null, null]);
+        // The two fields stay apart
+        const other = field === 'eyecatch' ? 'ogImage' : 'eyecatch';
+        expect(posts.map((post) => post[other])).toEqual([null, null, null]);
         const [url] = fetched.mock.calls[0] as unknown as [string];
-        expect(new URL(url).searchParams.get('fields')!.split(',')).toContain('eyecatch');
+        expect(new URL(url).searchParams.get('fields')!.split(',')).toContain(field);
+    });
+
+    test('reads an eyecatch without its size as one of size 0: it is shown all the same', async () => {
+        const url = 'https://images.microcms-assets.io/assets/service/media/eyecatch-a.png';
+        spyOn(globalThis, 'fetch').mockResolvedValue(Response.json({ contents: [{ ...apiPost, eyecatch: { url } }], totalCount: 1 }));
+        const [read] = await fetchPosts(env);
+        expect(read!.eyecatch).toEqual({ url, width: 0, height: 0 });
+    });
+
+    test('takes no OGP image that a shared link could not show, so the eyecatch is shared instead', async () => {
+        const eyecatch = { url: 'https://images.microcms-assets.io/assets/service/media/eyecatch-a.png', width: 1200, height: 630 };
+        const ogImage = { url: 'https://images.microcms-assets.io/assets/service/media/ogp-a.png', width: 1200, height: 630 };
+        const broken: Record<string, unknown>[] = [
+            { ...ogImage, url: 42 },
+            { ...ogImage, url: '   ' },
+            { ...ogImage, url: '' },
+            { ...ogImage, url: ` ${ogImage.url}` },
+            { ...ogImage, url: '/assets/ogp-a.png' },
+            { ...ogImage, url: 'data:image/png;base64,iVBORw0KGgo=' },
+            { ...ogImage, width: '1200' },
+            { ...ogImage, height: '630' },
+            { url: ogImage.url },
+            { url: ogImage.url, width: 1200 },
+            { ...ogImage, width: 0 },
+            { ...ogImage, height: -630 },
+            { ...ogImage, width: 1200.5 },
+            { ...ogImage, height: Number.NaN },
+        ];
+        const contents = broken.map((image, i) => ({ ...apiPost, id: `broken${i}`, eyecatch, ogImage: image }));
+        contents.push({ ...apiPost, id: 'fine', eyecatch, ogImage: { ...ogImage, url: 'HTTP://images.example/ogp-a.png' } });
+        spyOn(globalThis, 'fetch').mockResolvedValue(Response.json({ contents, totalCount: contents.length }));
+
+        const posts = await fetchPosts(env);
+        expect(posts.map((post) => post.ogImage)).toEqual([...broken.map(() => null), { ...ogImage, url: 'HTTP://images.example/ogp-a.png' }]);
+        expect(posts.every((post) => post.eyecatch?.url === eyecatch.url)).toBe(true);
     });
 
     test('reads every page of the list', async () => {
@@ -424,6 +514,7 @@ describe('microCMS', () => {
             category: 'technology',
             tags: ['Remix'],
             eyecatch: null,
+            ogImage: null,
         });
         expect(fetched).toHaveBeenCalledTimes(2);
         const [url, init] = fetched.mock.calls[0] as unknown as [string, RequestInit];
@@ -485,6 +576,49 @@ describe('build', () => {
         expect(await Bun.file(join(dist, 'sitemap.xml')).text()).toContain('https://esp-9.dev/blog/pick1');
         expect(await Bun.file(join(dist, 'llms.txt')).text()).toContain('https://esp-9.dev/blog/abc123');
         expect(await Bun.file(join(dist, 'index.html')).text()).toContain('<a class="writing-entry" href="/blog/pick1">');
+    });
+
+    test('shares the OGP image of an article, else its eyecatch, else nothing, and shows only the eyecatch', async () => {
+        const media = 'https://images.microcms-assets.io/assets/service/media';
+        const eyecatch = { url: `${media}/eyecatch-a.png`, width: 1200, height: 630 };
+        const ogImage = { url: `${media}/ogp-a.png`, width: 1600, height: 840 };
+        spyOn(globalThis, 'fetch').mockResolvedValue(Response.json({
+            contents: [
+                { ...apiPost, id: 'both', eyecatch, ogImage },
+                // No ogImage in the answer, as for an empty field
+                { ...apiPost, id: 'eyecatch', eyecatch },
+                { ...apiPost, id: 'neither' },
+                // An OGP image a shared link could not show counts as none
+                { ...apiPost, id: 'broken', eyecatch, ogImage: { ...ogImage, url: 42 } },
+                { ...apiPost, id: 'blank', ogImage: { ...ogImage, url: ' ' } },
+            ],
+            totalCount: 5,
+        }));
+        spyOn(console, 'log').mockImplementation(() => {});
+        await Bun.write(join(dist, 'index.html'), '<body><div id="writing-picks"></div></body>');
+
+        await buildBlog(env, dist);
+        const page = (id: string) => Bun.file(join(dist, `blog/${id}.html`)).text();
+        const shared = async (id: string) => [...(await page(id)).matchAll(/<meta (?:property|name)="((?:og|twitter):image(?::\w+)?)" content="([^"]*)">/g)]
+            .map(([, name, value]) => `${name} ${value}`);
+        expect(await shared('both')).toEqual([
+            `og:image ${ogImage.url}`, 'og:image:width 1600', 'og:image:height 840', 'og:image:alt T', `twitter:image ${ogImage.url}`, 'twitter:image:alt T',
+        ]);
+        expect(await shared('eyecatch')).toEqual([
+            `og:image ${eyecatch.url}`, 'og:image:width 1200', 'og:image:height 630', 'og:image:alt T', `twitter:image ${eyecatch.url}`, 'twitter:image:alt T',
+        ]);
+        expect(await shared('neither')).toEqual([]);
+        expect(await shared('broken')).toEqual(await shared('eyecatch'));
+        expect(await shared('blank')).toEqual([]);
+
+        // On the page and in the list, the eyecatch only
+        const both = await page('both');
+        expect(both).toContain(`<div class="article-eyecatch"><picture><source type="image/avif" srcset="${eyecatch.url}?fm=avif&amp;w=800 800w, `);
+        expect(both.match(/ogp-a\.png/g)).toHaveLength(2);
+        expect(await Bun.file(join(dist, 'blog.html')).text()).not.toContain('ogp-a.png');
+        for (const file of ['blog/feed.xml', 'sitemap.xml', 'llms.txt', 'index.html']) {
+            expect(await Bun.file(join(dist, file)).text()).not.toContain('ogp-a.png');
+        }
     });
 
     test('only reads from microCMS, even with a write key in the environment, and shows each eyecatch as it is set there', async () => {

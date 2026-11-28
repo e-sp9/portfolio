@@ -131,14 +131,20 @@ next deploy, and the webhook starts that deploy. With no post tagged, or no such
 panel starts with the link to `/blog`. `bun run dev` serves `index.html` as it is, without the tagged
 posts; to see them, build and serve `dist/`.
 
-### Eyecatches
+### Eyecatches and shared pictures
 
 A post's eyecatch is the image set in its `eyecatch` field in microCMS, one made for each post
-(1200×630). The build only reads it: it never makes or sets one. It shows on the post's card in the
-list and above the title of its article, sized by the image API like the other pictures, and it is
-the picture of a shared link to the article (`og:image` and `twitter:image`) at its own URL.
-A post without one keeps the frame on its card, with `NO SIGNAL` in it, has nothing above its title,
-and has no picture when shared: the site has no image of its own for shared links.
+(1200×630). It shows on the post's card in the list and above the title of its article, sized by
+the image API like the other pictures. A post without one keeps the frame on its card, with
+`NO SIGNAL` in it, and has nothing above its title.
+
+The picture of a shared link to the article (`og:image` and `twitter:image`) is the image set in its
+`ogImage` field ("OGP" in the microCMS admin), one made for each post with its title on it, at its
+own URL. It never shows on the page. A post without one is shared with its eyecatch instead, and so
+is a post whose `ogImage` has no http(s) URL or no size in whole pixels. A post with neither has no
+picture when shared: the site has no image of its own for shared links.
+
+The build only reads both fields: it never makes or sets an image.
 
 ## Design
 

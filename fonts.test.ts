@@ -24,7 +24,7 @@ test('generated blog, work and 404 pages load fonts the same way', async () => {
     const post: Post = {
         id: 'fonts-test', title: 'Fonts', description: '', content: '<p>Hello</p>',
         publishedAt: '2025-01-01T00:00:00Z', revisedAt: '2025-01-01T00:00:00Z',
-        category: null, tags: [], eyecatch: null,
+        category: null, tags: [], eyecatch: null, ogImage: null,
     };
     const pages = [blogIndex([post]), await renderPost([post], 0), workIndex(),
         ...CASES.map((_, index) => renderCase(index)), renderNotFound()];
