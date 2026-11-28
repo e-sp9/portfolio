@@ -232,7 +232,7 @@ microCMS で書いた記事の一覧(`/blog`)、記事ページ(`/blog/<記事ID
 - 更新: microCMS で記事を公開・更新・公開終了・削除すると、Webhook(`repository_dispatch`)でデプロイのワークフローが起動する(`docs/DEPLOY.md`)
 - 生成: `blog/build.ts` が `dist/blog.html`、`dist/blog/<記事ID>.html`、`dist/blog/feed.xml`、`dist/blog.css` を書き出し、`dist/index.html` の WRITING に「おすすめ」の記事を書き込む(8 章)。そのため、ビルドはページをバンドルしてからブログを生成する。`blog.css` は `style.css` を取り込んだ 1 ファイル。ページは静的 HTML で、スクリプトはテーマ切り替え(インラインのスクリプトと、3D のスイッチを読み込む `/theme-switch.js`)だけ
 - アイキャッチ: microCMS の `eyecatch` に入っている画像を、一覧と記事ページに出す。共有に使うのは、`ogImage` が空の記事だけである(出し方は上の「画像」と「共有」)。画像は記事ごとに作って `eyecatch` に入れる(1200×630)。ビルドは microCMS から記事を読むだけで、画像を作ったり `eyecatch` に書き込んだりしない。`eyecatch` が空の記事は、一覧では枠に `NO SIGNAL` と出し、記事ページには何も置かない。`ogImage` も空なら `og:image` を付けない
-- OGP 画像: microCMS の `ogImage`(管理画面の表示名は「OGP」)に入っている、共有のための画像。題名の入った画像を記事ごとに作って `ogImage` に入れる。画面には出さず、`og:image` と `twitter:image` にだけ使う。ビルドは読むだけで、`ogImage` に書き込まない。`ogImage` が空の記事では、代わりにアイキャッチを使う
+- OGP 画像: microCMS の `ogImage`(管理画面の表示名は「OGP」)に入っている、共有のための画像。題名の入った画像を記事ごとに作って `ogImage` に入れる。画面には出さず、`og:image` と `twitter:image` にだけ使う。ビルドは読むだけで、`ogImage` に書き込まない。`ogImage` が空の記事では、代わりにアイキャッチを使う。URL が http(s) でない、または幅と高さが正の整数でない `ogImage` も、空と同じに扱う
 - 開発: `bun run dev` は同じファイルをリクエストのたびに描画する(`blog/dev.ts`)。microCMS から取得した記事は 60 秒間キャッシュする
 - テーマ: `localStorage` の `portfolio-theme` をほかのページと共有する
 - 配信: Cloudflare Workers の assets が `/blog` を `blog.html` に、`/blog/<記事ID>` を `blog/<記事ID>.html` に解決する

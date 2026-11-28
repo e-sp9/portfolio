@@ -319,6 +319,16 @@ describe('pages', () => {
         expect(noEyecatch).not.toContain('<img');
     });
 
+    test.each(['eyecatch', 'ogImage'] as const)('the large card takes a shared %s from 600×315, and a smaller one makes the small card', async (field) => {
+        const card = async (width: number, height: number) => {
+            const html = await renderPost([post({ [field]: { url: `${IMAGES}/shared.png`, width, height } })], 0);
+            return /<meta name="twitter:card" content="([^"]+)">/.exec(html)![1];
+        };
+        expect(await card(600, 315)).toBe('summary_large_image');
+        expect(await card(599, 315)).toBe('summary');
+        expect(await card(600, 314)).toBe('summary');
+    });
+
     test('the feed lists every post', () => {
         const xml = renderFeed(posts);
         expect(xml).toContain('<title>Newer &lt;b&gt;&amp;&lt;/b&gt;</title>');
@@ -439,16 +449,50 @@ describe('microCMS', () => {
             // Without the key, as microCMS answers for an empty image field
             { ...apiPost, id: 'none' },
             { ...apiPost, id: 'emptied', [field]: null },
-            { ...apiPost, id: 'unsized', [field]: { url: image.url } },
         ];
         const fetched = spyOn(globalThis, 'fetch').mockResolvedValue(Response.json({ contents, totalCount: contents.length }));
         const posts = await fetchPosts(env);
-        expect(posts.map((post) => post[field])).toEqual([image, null, null, { url: image.url, width: 0, height: 0 }]);
+        expect(posts.map((post) => post[field])).toEqual([image, null, null]);
         // The two fields stay apart
         const other = field === 'eyecatch' ? 'ogImage' : 'eyecatch';
-        expect(posts.map((post) => post[other])).toEqual([null, null, null, null]);
+        expect(posts.map((post) => post[other])).toEqual([null, null, null]);
         const [url] = fetched.mock.calls[0] as unknown as [string];
         expect(new URL(url).searchParams.get('fields')!.split(',')).toContain(field);
+    });
+
+    test('reads an eyecatch without its size as one of size 0: it is shown all the same', async () => {
+        const url = 'https://images.microcms-assets.io/assets/service/media/eyecatch-a.png';
+        spyOn(globalThis, 'fetch').mockResolvedValue(Response.json({ contents: [{ ...apiPost, eyecatch: { url } }], totalCount: 1 }));
+        const [read] = await fetchPosts(env);
+        expect(read!.eyecatch).toEqual({ url, width: 0, height: 0 });
+    });
+
+    test('takes no OGP image that a shared link could not show, so the eyecatch is shared instead', async () => {
+        const eyecatch = { url: 'https://images.microcms-assets.io/assets/service/media/eyecatch-a.png', width: 1200, height: 630 };
+        const ogImage = { url: 'https://images.microcms-assets.io/assets/service/media/ogp-a.png', width: 1200, height: 630 };
+        const broken: Record<string, unknown>[] = [
+            { ...ogImage, url: 42 },
+            { ...ogImage, url: '   ' },
+            { ...ogImage, url: '' },
+            { ...ogImage, url: ` ${ogImage.url}` },
+            { ...ogImage, url: '/assets/ogp-a.png' },
+            { ...ogImage, url: 'data:image/png;base64,iVBORw0KGgo=' },
+            { ...ogImage, width: '1200' },
+            { ...ogImage, height: '630' },
+            { url: ogImage.url },
+            { url: ogImage.url, width: 1200 },
+            { ...ogImage, width: 0 },
+            { ...ogImage, height: -630 },
+            { ...ogImage, width: 1200.5 },
+            { ...ogImage, height: Number.NaN },
+        ];
+        const contents = broken.map((image, i) => ({ ...apiPost, id: `broken${i}`, eyecatch, ogImage: image }));
+        contents.push({ ...apiPost, id: 'fine', eyecatch, ogImage: { ...ogImage, url: 'HTTP://images.example/ogp-a.png' } });
+        spyOn(globalThis, 'fetch').mockResolvedValue(Response.json({ contents, totalCount: contents.length }));
+
+        const posts = await fetchPosts(env);
+        expect(posts.map((post) => post.ogImage)).toEqual([...broken.map(() => null), { ...ogImage, url: 'HTTP://images.example/ogp-a.png' }]);
+        expect(posts.every((post) => post.eyecatch?.url === eyecatch.url)).toBe(true);
     });
 
     test('reads every page of the list', async () => {
@@ -544,8 +588,11 @@ describe('build', () => {
                 // No ogImage in the answer, as for an empty field
                 { ...apiPost, id: 'eyecatch', eyecatch },
                 { ...apiPost, id: 'neither' },
+                // An OGP image a shared link could not show counts as none
+                { ...apiPost, id: 'broken', eyecatch, ogImage: { ...ogImage, url: 42 } },
+                { ...apiPost, id: 'blank', ogImage: { ...ogImage, url: ' ' } },
             ],
-            totalCount: 3,
+            totalCount: 5,
         }));
         spyOn(console, 'log').mockImplementation(() => {});
         await Bun.write(join(dist, 'index.html'), '<body><div id="writing-picks"></div></body>');
@@ -561,6 +608,8 @@ describe('build', () => {
             `og:image ${eyecatch.url}`, 'og:image:width 1200', 'og:image:height 630', 'og:image:alt T', `twitter:image ${eyecatch.url}`, 'twitter:image:alt T',
         ]);
         expect(await shared('neither')).toEqual([]);
+        expect(await shared('broken')).toEqual(await shared('eyecatch'));
+        expect(await shared('blank')).toEqual([]);
 
         // On the page and in the list, the eyecatch only
         const both = await page('both');

@@ -140,8 +140,9 @@ the image API like the other pictures. A post without one keeps the frame on its
 
 The picture of a shared link to the article (`og:image` and `twitter:image`) is the image set in its
 `ogImage` field ("OGP" in the microCMS admin), one made for each post with its title on it, at its
-own URL. It never shows on the page. A post without one is shared with its eyecatch instead, and a
-post with neither has no picture when shared: the site has no image of its own for shared links.
+own URL. It never shows on the page. A post without one is shared with its eyecatch instead, and so
+is a post whose `ogImage` has no http(s) URL or no size in whole pixels. A post with neither has no
+picture when shared: the site has no image of its own for shared links.
 
 The build only reads both fields: it never makes or sets an image.
 

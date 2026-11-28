@@ -165,13 +165,27 @@ function toPost(post: ApiPost): Post {
         revisedAt: post.revisedAt ?? post.publishedAt,
         category: post.category?.slug ?? post.category?.name ?? null,
         tags: (post.tags ?? []).map((tag) => tag.name),
-        eyecatch: toImage(post.eyecatch),
-        ogImage: toImage(post.ogImage),
+        eyecatch: toEyecatch(post.eyecatch),
+        ogImage: toOgImage(post.ogImage),
     };
 }
 
-/** An image field as microCMS returns it; null when the field is empty or missing */
-function toImage(image: ApiImage | null | undefined): MediaImage | null {
+/** The eyecatch as microCMS returns it; null when the field is empty */
+function toEyecatch(image: ApiImage | null | undefined): MediaImage | null {
     const url = image?.url;
     return url ? { url, width: image?.width ?? 0, height: image?.height ?? 0 } : null;
+}
+
+/**
+ * The OGP image, only when a shared link can show it: an http(s) URL with the size of the image in px.
+ * Anything else counts as no OGP image, so the article is shared with its eyecatch instead.
+ */
+function toOgImage(image: ApiImage | null | undefined): MediaImage | null {
+    const { url, width, height } = image ?? {};
+    if (typeof url !== 'string' || !/^https?:\/\/\S+$/i.test(url) || !URL.canParse(url)) return null;
+    return isSize(width) && isSize(height) ? { url, width, height } : null;
+}
+
+function isSize(value: unknown): value is number {
+    return Number.isInteger(value) && (value as number) > 0;
 }
