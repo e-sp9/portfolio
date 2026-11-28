@@ -159,7 +159,7 @@ The microCMS credentials are kept in a local `.env` (git-ignored), and as GitHub
 
 ```bash
 MICROCMS_SERVICE_DOMAIN=...   # the "xxx" of xxx.microcms.io
-MICROCMS_API_KEY=...          # a key that can GET the `blogs` API
+MICROCMS_API_KEY=...          # a key that can GET the `blogs`, `works` and `profile` APIs (GET only: docs/DEPLOY.md)
 ```
 
 They are used at build time only; the deploy workflow passes them to its build step alone.

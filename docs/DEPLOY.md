@@ -28,7 +28,7 @@
 | `CLOUDFLARE_API_TOKEN` | 下記の権限で作成した API トークン |
 | `CLOUDFLARE_ACCOUNT_ID` | Cloudflare のアカウント ID |
 | `MICROCMS_SERVICE_DOMAIN` | microCMS のサービスドメイン（`xxx.microcms.io` の `xxx`） |
-| `MICROCMS_API_KEY` | `blogs` API を GET できる microCMS の API キー |
+| `MICROCMS_API_KEY` | `blogs`、`works`、`profile` の3つの API を GET できる microCMS の API キー。付けるのは GET だけ（下の「4. works と profile を用意する」） |
 
 ### 1. Cloudflare の API トークンを作成する
 

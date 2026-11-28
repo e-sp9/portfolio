@@ -233,12 +233,31 @@ describe('reading microCMS', () => {
 
     test('leaves out what has never been published, which only a key allowed to read every draft gets', async () => {
         const [first, second] = seed.works;
-        microcms({ works: [{ ...first, ...PUBLISHED }, { ...second, publishedAt: undefined }], profile: { ...seed.profile, ...PUBLISHED } });
-        expect((await fetchSiteContent(env)).works.map((work) => work.slug)).toEqual([first!.id as string]);
+        for (const unpublished of [{ publishedAt: undefined }, { publishedAt: null }, { publishedAt: '' }, { publishedAt: ' ' }]) {
+            microcms({ works: [{ ...first, ...PUBLISHED }, { ...second, ...unpublished }], profile: { ...seed.profile, ...PUBLISHED } });
+            expect((await fetchSiteContent(env)).works.map((work) => work.slug)).toEqual([first!.id as string]);
+            mock.restore();
 
+            microcms({ works: [], profile: { ...seed.profile, ...unpublished } });
+            await expect(fetchSiteContent(env)).rejects.toThrow('/profile has never been published');
+            mock.restore();
+        }
+    });
+
+    test('checks the whole list, drafts included, before it leaves the drafts out', async () => {
+        const [first] = seed.works;
+        // Something in the list that is not a content: it does not pass for a draft
+        for (const contents of [[null], [{ ...first, ...PUBLISHED }, null], ['staffing-db']]) {
+            spyOn(globalThis, 'fetch').mockResolvedValue(Response.json({ contents, totalCount: contents.length }));
+            await expect(fetchWorks(env)).rejects.toThrow('is not an object');
+            mock.restore();
+        }
+        spyOn(globalThis, 'fetch').mockResolvedValue(Response.json({ contents: [{ ...first, ...PUBLISHED, id: undefined }], totalCount: 1 }));
+        await expect(fetchWorks(env)).rejects.toThrow('/works [0] has no content ID.');
         mock.restore();
-        microcms({ works: [], profile: seed.profile });
-        await expect(fetchSiteContent(env)).rejects.toThrow('/profile has never been published');
+        // The same content ID once published and once as a draft
+        microcms({ works: [{ ...first, ...PUBLISHED }, { ...first, publishedAt: undefined }] });
+        await expect(fetchWorks(env)).rejects.toThrow(`/works lists the content ID ${JSON.stringify(first!.id)} twice.`);
     });
 
     test('takes no case as no case, when microCMS says there is none', async () => {

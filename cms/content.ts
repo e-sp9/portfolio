@@ -282,9 +282,29 @@ export function toWorks(contents: unknown[]): Work[] {
         .map(({ work }) => work);
 }
 
-/** Whether a content has ever been published. A key allowed to read every draft also gets the ones never published, which have no publishedAt. */
+/**
+ * Whether a content has ever been published. A key allowed to read every draft also gets the ones
+ * never published, which have no publishedAt; an empty one counts as none.
+ */
 function published(content: unknown): boolean {
-    return typeof (content as Fields | null)?.publishedAt === 'string';
+    const publishedAt = (content as Fields | null)?.publishedAt;
+    return typeof publishedAt === 'string' && publishedAt.trim() !== '';
+}
+
+/**
+ * Checks the whole list as microCMS gave it, drafts included, before any is left out: every
+ * content an object with a content ID, and no ID twice. A draft that shares its ID with a
+ * published case, or something in the list that is not a content, means the list cannot be trusted.
+ */
+function wholeList(contents: unknown[]): Fields[] {
+    const seen = new Set<string>();
+    return contents.map((content, index) => {
+        const item = fields(content, `/${WORKS} [${index}]`);
+        if (typeof item.id !== 'string' || item.id === '') throw new BlogSourceError(`/${WORKS} [${index}] has no content ID.`);
+        if (seen.has(item.id)) throw new BlogSourceError(`/${WORKS} lists the content ID ${JSON.stringify(item.id)} twice.`);
+        seen.add(item.id);
+        return item;
+    });
 }
 
 /**
@@ -309,8 +329,9 @@ export async function fetchWorks(env: Env = process.env): Promise<Work[]> {
         if (contents.length > total || (page.contents.length === 0 && contents.length < total)) {
             throw new BlogSourceError(`microCMS listed ${contents.length} of the ${total} contents of /${WORKS}. The next build reads it again.`);
         }
-        // Drafts that were never published come only to a key allowed to read every draft; they are left out
-        if (contents.length === total) return toWorks(contents.filter(published));
+        // Drafts that were never published come only to a key allowed to read every draft; they are left out,
+        // once the list as a whole has been checked
+        if (contents.length === total) return toWorks(wholeList(contents).filter(published));
     }
 }
 
