@@ -513,4 +513,30 @@ describe('build', () => {
         expect(bare).not.toContain('og:image');
         expect(bare).not.toContain('eyecatch');
     });
+
+    test('reads the pages of links standing alone in a post, once each, for their cards; one it cannot read stays a link', async () => {
+        const content = '<p><a href="https://orca.dev/">https://orca.dev/</a></p><p><a href="https://down.example/">https://down.example/</a></p>';
+        const other = { ...apiPost, id: 'other', content: '<p><a href="https://orca.dev/#bots">https://orca.dev/#bots</a></p>' };
+        spyOn(globalThis, 'fetch').mockResolvedValue(Response.json({ contents: [{ ...apiPost, content }, other], totalCount: 2 }));
+        // The pages linked to, on the open internet
+        const connected: string[] = [];
+        const connect = async (url: string) => {
+            connected.push(url);
+            if (url === 'https://orca.dev/') return new Response('<head><meta property="og:title" content="Orca &amp; Bots"></head>', { headers: { 'content-type': 'text/html' } });
+            return new Response('', { status: 503 });
+        };
+        const log = spyOn(console, 'log').mockImplementation(() => {});
+        await Bun.write(join(dist, 'index.html'), '<body><div id="writing-picks"></div></body>');
+
+        await buildBlog(env, dist, { connect, resolve: async () => ['93.184.215.14'] });
+        const html = await Bun.file(join(dist, 'blog/abc123.html')).text();
+        expect(html).toContain('<p class="link-card"><a href="https://orca.dev/" target="_blank" rel="noopener">');
+        expect(html).toContain('<span class="link-card-title">Orca &amp; Bots</span>');
+        expect(html).toContain('<p><a href="https://down.example/" target="_blank" rel="noopener">https://down.example/</a></p>');
+        expect(await Bun.file(join(dist, 'blog/other.html')).text()).toContain('<p class="link-card"><a href="https://orca.dev/#bots" target="_blank" rel="noopener">');
+        expect(connected.sort()).toEqual(['https://down.example/', 'https://orca.dev/']);
+        expect(log.mock.calls.map(([line]) => String(line)).find((line) => line.startsWith('Link cards:'))).toMatch(
+            /^Link cards: 1 of 2 pages read in \d+\.\ds\. Left as links: https:\/\/down\.example\/$/,
+        );
+    });
 });
