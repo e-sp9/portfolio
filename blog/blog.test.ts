@@ -188,11 +188,12 @@ describe('pages', () => {
     });
 
     const IMAGES = 'https://images.microcms-assets.io/assets/a/b';
-    const generated = { url: `${IMAGES}/eyecatch-newer.png`, width: 1200, height: 630 };
+    /** An eyecatch as they are made for the posts: 1200×630 */
+    const eyecatch = { url: `${IMAGES}/eyecatch-newer.png`, width: 1200, height: 630 };
 
     test('a card shows the eyecatch small, as AVIF or WebP, and keeps the frame when there is none', () => {
         const html = renderIndex([
-            post({ id: 'newer', title: 'Newer <b>&</b>', eyecatch: generated }),
+            post({ id: 'newer', title: 'Newer <b>&</b>', eyecatch }),
             post({ eyecatch: { url: `${IMAGES}/small.webp`, width: 330, height: 180 } }),
             post({ id: 'bare' }),
         ]);
@@ -214,13 +215,13 @@ describe('pages', () => {
     });
 
     test('the cards of the first screen load at once, the first one first, and the rest lazily', () => {
-        const html = renderIndex(Array.from({ length: 8 }, (_, i) => post({ id: `p${i}`, eyecatch: generated })));
+        const html = renderIndex(Array.from({ length: 8 }, (_, i) => post({ id: `p${i}`, eyecatch })));
         const loading = [...html.matchAll(/<img [^>]*>/g)].map(([img]) => /fetchpriority="high"|loading="lazy"/.exec(img)?.[0] ?? 'eager');
         expect(loading).toEqual(['fetchpriority="high"', 'eager', 'eager', 'eager', 'eager', 'eager', 'loading="lazy"', 'loading="lazy"']);
     });
 
     test('an article shows its eyecatch above the title, and nothing when it has none', async () => {
-        const html = await renderPost([post({ eyecatch: generated })], 0);
+        const html = await renderPost([post({ eyecatch })], 0);
         const at = (format: string, w: number) => `${IMAGES}/eyecatch-newer.png?fm=${format}&amp;w=${w}`;
         const sizes = 'sizes="(min-width: 1441px) 1024px, (min-width: 860px) 800px, (min-width: 769px) calc(100vw - 60px), calc(100vw - 40px)"';
         expect(html).toContain(
@@ -243,32 +244,33 @@ describe('pages', () => {
         expect(bare).toContain('<img src="https://example.com/b.png" loading="lazy" decoding="async">');
 
         // With one, the eyecatch is the only image that goes first
-        const withEyecatch = await renderPost([post({ content, eyecatch: generated })], 0);
+        const withEyecatch = await renderPost([post({ content, eyecatch })], 0);
         expect(withEyecatch.match(/loading="lazy"/g)).toHaveLength(2);
         expect(withEyecatch.match(/fetchpriority="high"/g)).toHaveLength(1);
         expect(withEyecatch.indexOf('fetchpriority="high"')).toBeLessThan(withEyecatch.indexOf('class="article-body"'));
     });
 
-    test('a shared article shows its eyecatch as JPEG, large when it is big enough', async () => {
-        const html = await renderPost([post({ eyecatch: { url: `${IMAGES}/photo.png`, width: 2400, height: 1260 } })], 0);
+    test('a shared article shows its eyecatch as it is in microCMS, on the large card when it is big enough', async () => {
+        const html = await renderPost([post({ eyecatch })], 0);
         expect(html).toContain(
-            `<meta property="og:image" content="${IMAGES}/photo.png?fm=jpg&amp;w=1200">\n` +
+            `<meta property="og:image" content="${IMAGES}/eyecatch-newer.png">\n` +
             '    <meta property="og:image:width" content="1200">\n' +
             '    <meta property="og:image:height" content="630">\n' +
             '    <meta property="og:image:alt" content="Another post">\n' +
             '    <meta name="twitter:card" content="summary_large_image">\n' +
             '    <meta name="twitter:site" content="@e___sp9">\n' +
-            `    <meta name="twitter:image" content="${IMAGES}/photo.png?fm=jpg&amp;w=1200">\n` +
+            `    <meta name="twitter:image" content="${IMAGES}/eyecatch-newer.png">\n` +
             '    <meta name="twitter:image:alt" content="Another post">',
         );
 
         // A small picture is not stretched: it makes the small card
         const small = await renderPost([post({ eyecatch: { url: `${IMAGES}/small.webp`, width: 330, height: 180 } })], 0);
-        expect(small).toContain(`<meta property="og:image" content="${IMAGES}/small.webp?fm=jpg">`);
+        expect(small).toContain(`<meta property="og:image" content="${IMAGES}/small.webp">`);
         expect(small).toContain('<meta property="og:image:width" content="330">');
         expect(small).toContain('<meta name="twitter:card" content="summary">');
 
-        for (const page of [await renderPost([post()], 0), renderIndex([post({ eyecatch: generated })])]) {
+        // Without an eyecatch there is no picture: the site has none of its own for shared links
+        for (const page of [await renderPost([post()], 0), renderIndex([post({ eyecatch })])]) {
             expect(page).not.toContain('og:image');
             expect(page).not.toContain('twitter:image');
             expect(page).toContain('<meta name="twitter:card" content="summary">');
@@ -374,6 +376,35 @@ describe('microCMS', () => {
         expect(refused.message).toContain('401');
     });
 
+    test('quotes what microCMS says is wrong, as one line without the domain or the key', async () => {
+        const message = "'fields' is invalid\n  for hidden-domain (hidden-key)";
+        spyOn(globalThis, 'fetch').mockResolvedValue(Response.json({ message }, { status: 400 }));
+        const error = await fetchPosts(env).catch((reason) => reason);
+        expect(error).toBeInstanceOf(BlogSourceError);
+        expect(error.message).toBe("microCMS answered 400 for /blogs. It said: 'fields' is invalid for *** (***).");
+    });
+
+    test('follows no redirect: it would take the key to another host', async () => {
+        const fetched = spyOn(globalThis, 'fetch').mockResolvedValue(Response.json({ contents: [], totalCount: 0 }));
+        await fetchPosts(env);
+        expect((fetched.mock.calls[0] as unknown as [string, RequestInit])[1].redirect).toBe('error');
+    });
+
+    test('reads the eyecatch of a post as it is, or that it has none', async () => {
+        const image = { url: 'https://images.microcms-assets.io/assets/service/media/eyecatch-a.png', width: 1200, height: 630 };
+        const contents = [
+            { ...apiPost, id: 'a', eyecatch: image },
+            { ...apiPost, id: 'none' },
+            { ...apiPost, id: 'emptied', eyecatch: null },
+            { ...apiPost, id: 'unsized', eyecatch: { url: image.url } },
+        ];
+        const fetched = spyOn(globalThis, 'fetch').mockResolvedValue(Response.json({ contents, totalCount: contents.length }));
+        const posts = await fetchPosts(env);
+        expect(posts.map((post) => post.eyecatch)).toEqual([image, null, null, { url: image.url, width: 0, height: 0 }]);
+        const [url] = fetched.mock.calls[0] as unknown as [string];
+        expect(new URL(url).searchParams.get('fields')!.split(',')).toContain('eyecatch');
+    });
+
     test('reads every page of the list', async () => {
         const fetched = spyOn(globalThis, 'fetch').mockImplementation((async (url: string) => {
             const offset = Number(new URL(url).searchParams.get('offset'));
@@ -454,5 +485,32 @@ describe('build', () => {
         expect(await Bun.file(join(dist, 'sitemap.xml')).text()).toContain('https://esp-9.dev/blog/pick1');
         expect(await Bun.file(join(dist, 'llms.txt')).text()).toContain('https://esp-9.dev/blog/abc123');
         expect(await Bun.file(join(dist, 'index.html')).text()).toContain('<a class="writing-entry" href="/blog/pick1">');
+    });
+
+    test('only reads from microCMS, even with a write key in the environment, and shows each eyecatch as it is set there', async () => {
+        const image = { url: 'https://images.microcms-assets.io/assets/service/media/eyecatch-dressed.png', width: 1200, height: 630 };
+        const fetched = spyOn(globalThis, 'fetch').mockResolvedValue(
+            Response.json({ contents: [{ ...apiPost, id: 'dressed', eyecatch: image }, { ...apiPost, id: 'bare' }], totalCount: 2 }),
+        );
+        spyOn(console, 'log').mockImplementation(() => {});
+        await Bun.write(join(dist, 'index.html'), '<body><div id="writing-picks"></div></body>');
+
+        await buildBlog({ ...env, MICROCMS_WRITE_API_KEY: 'hidden-write-key' }, dist);
+        const calls = fetched.mock.calls as unknown as [string, RequestInit][];
+        expect(calls.map(([url, init]) => `${init.method ?? 'GET'} ${new URL(url).host}${new URL(url).pathname}`)).toEqual([
+            'GET hidden-domain.microcms.io/api/v1/blogs',
+        ]);
+        expect(calls[0]![1].headers).toEqual({ 'X-MICROCMS-API-KEY': 'hidden-key' });
+
+        const list = await Bun.file(join(dist, 'blog.html')).text();
+        expect(list).toContain(`<div class="post-eyecatch"><picture><source type="image/avif" srcset="${image.url}?fm=avif&amp;w=400 400w, `);
+        expect(list).toContain('<div class="post-eyecatch post-eyecatch-none" aria-hidden="true">NO SIGNAL</div>');
+        const dressed = await Bun.file(join(dist, 'blog/dressed.html')).text();
+        expect(dressed).toContain(`<meta property="og:image" content="${image.url}">`);
+        expect(dressed).toContain(`<meta name="twitter:image" content="${image.url}">`);
+        expect(dressed).toContain(`<div class="article-eyecatch"><picture><source type="image/avif" srcset="${image.url}?fm=avif&amp;w=800 800w, `);
+        const bare = await Bun.file(join(dist, 'blog/bare.html')).text();
+        expect(bare).not.toContain('og:image');
+        expect(bare).not.toContain('eyecatch');
     });
 });
