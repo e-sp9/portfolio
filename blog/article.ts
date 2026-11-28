@@ -100,22 +100,6 @@ export function resized(src: string, width: number, frame: Frame): { source: str
     };
 }
 
-/** The widest picture offered with a shared link: the size of og:image that services ask for */
-const SHARED_WIDTH = 1200;
-
-/**
- * An image from microCMS as the picture of a shared link (og:image): JPEG, which every service
- * that shows one can read, and never wider than 1200px. With its size in px; 0 when not known.
- */
-export function shared(src: string, width: number, height: number): { url: string; width: number; height: number } {
-    if (!URL.canParse(src) || new URL(src).hostname !== IMAGE_HOST) return { url: src, width, height };
-    const url = new URL(src);
-    url.searchParams.set('fm', 'jpg');
-    if (width <= SHARED_WIDTH) return { url: url.href, width, height };
-    url.searchParams.set('w', String(SHARED_WIDTH));
-    return { url: url.href, width: SHARED_WIDTH, height: Math.round((height * SHARED_WIDTH) / width) };
-}
-
 /** Body images: AVIF or WebP at the widths the column shows. */
 function sizeImage(image: HTMLRewriterTypes.Element): void {
     const sources = resized(unesc(image.getAttribute('src') ?? ''), Number(image.getAttribute('width')), COLUMN);

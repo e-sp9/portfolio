@@ -4,7 +4,7 @@
 // written out as static HTML: these pages carry no script beyond the theme toggle.
 // ─────────────────────────────────────────────────────────────────────────────
 
-import { type Frame, renderArticle, resized, shared, WIDE_SCALE } from './article';
+import { type Frame, renderArticle, resized, WIDE_SCALE } from './article';
 import { esc } from './html';
 import { PAGE_ICONS, renderFonts, renderPageShell } from '../page-shell';
 import type { Eyecatch, Post } from './microcms';
@@ -215,7 +215,8 @@ export async function renderPost(posts: Post[], index: number): Promise<string> 
         datePublished: post.publishedAt,
         ...(revised === formatDate(post.publishedAt) ? {} : { dateModified: post.revisedAt }),
     })}`,
-        image: post.eyecatch ? { ...shared(post.eyecatch.url, post.eyecatch.width, post.eyecatch.height), alt: post.title } : undefined,
+        // The eyecatch as it is in microCMS. A post without one has no picture: the site has no image of its own for shared links.
+        image: post.eyecatch ? { ...post.eyecatch, alt: post.title } : undefined,
         main: `        <div class="blog-head">
             <a class="blog-link" href="/blog">&#x2190; ALL POSTS</a>
             <div class="blog-sub">
