@@ -8,7 +8,7 @@ import type { Post } from './microcms';
 const posts = (count: number): Post[] => Array.from({ length: count }, (_, index) => ({
     id: `post-${index}`, title: `Post ${index}`, description: '', content: '',
     publishedAt: '2025-01-01T00:00:00Z', revisedAt: '2025-01-01T00:00:00Z',
-    category: null, tags: [], eyecatch: null,
+    category: null, tags: [], eyecatch: null, ogImage: null,
 }));
 
 for (const count of [0, 1, 10, 11, 20, 21]) {

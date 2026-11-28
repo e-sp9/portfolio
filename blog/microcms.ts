@@ -1,7 +1,7 @@
 // ─────────────────────────────────────────────────────────────────────────────
 // microCMS — where the blog posts live. They are fetched at build time only,
 // so the API key never reaches the browser or the Worker. The build only reads:
-// a post's eyecatch is whatever image is set in microCMS, shown as it is.
+// a post's images are whatever is set in microCMS, used as they are.
 // ─────────────────────────────────────────────────────────────────────────────
 
 export interface Post {
@@ -19,11 +19,14 @@ export interface Post {
     /** Category slug (e.g. technology), shown uppercase */
     category: string | null;
     tags: string[];
-    /** The eyecatch image in the media library; null when the post has none */
-    eyecatch: Eyecatch | null;
+    /** The eyecatch, shown on the card and above the title; null when the post has none */
+    eyecatch: MediaImage | null;
+    /** The picture of a shared link (og:image), never shown on the page; null when the post has none */
+    ogImage: MediaImage | null;
 }
 
-export interface Eyecatch {
+/** An image field of a post: an image in the microCMS media library */
+export interface MediaImage {
     url: string;
     /** Size of the image in px; 0 when microCMS does not give it */
     width: number;
@@ -44,7 +47,15 @@ interface ApiPost {
     revisedAt?: string;
     category?: { name?: string; slug?: string } | null;
     tags?: { name: string }[];
-    eyecatch?: { url?: string; width?: number; height?: number } | null;
+    // microCMS leaves an empty image field out of the answer
+    eyecatch?: ApiImage | null;
+    ogImage?: ApiImage | null;
+}
+
+interface ApiImage {
+    url?: string;
+    width?: number;
+    height?: number;
 }
 
 interface ApiList {
@@ -53,7 +64,7 @@ interface ApiList {
 }
 
 const ENDPOINT = 'blogs';
-const FIELDS = 'id,title,description,content,publishedAt,revisedAt,category.name,category.slug,tags.name,eyecatch';
+const FIELDS = 'id,title,description,content,publishedAt,revisedAt,category.name,category.slug,tags.name,eyecatch,ogImage';
 const PAGE_SIZE = 100;
 
 /** What a content ID may be made of. It becomes a file name and a URL path. */
@@ -154,12 +165,13 @@ function toPost(post: ApiPost): Post {
         revisedAt: post.revisedAt ?? post.publishedAt,
         category: post.category?.slug ?? post.category?.name ?? null,
         tags: (post.tags ?? []).map((tag) => tag.name),
-        eyecatch: toEyecatch(post),
+        eyecatch: toImage(post.eyecatch),
+        ogImage: toImage(post.ogImage),
     };
 }
 
-/** The eyecatch as microCMS returns it; null when the field is empty */
-function toEyecatch(post: ApiPost): Eyecatch | null {
-    const url = post.eyecatch?.url;
-    return url ? { url, width: post.eyecatch?.width ?? 0, height: post.eyecatch?.height ?? 0 } : null;
+/** An image field as microCMS returns it; null when the field is empty or missing */
+function toImage(image: ApiImage | null | undefined): MediaImage | null {
+    const url = image?.url;
+    return url ? { url, width: image?.width ?? 0, height: image?.height ?? 0 } : null;
 }

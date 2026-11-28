@@ -9,7 +9,7 @@ import { renderCase, renderIndex as workIndex } from './work/pages';
 const post: Post = {
     id: 'shell-test', title: '技術 & coffee', description: '', content: '<p>Hello</p>',
     publishedAt: '2025-01-01T00:00:00Z', revisedAt: '2025-01-01T00:00:00Z',
-    category: null, tags: [], eyecatch: null,
+    category: null, tags: [], eyecatch: null, ogImage: null,
 };
 
 function expectShell(html: string): void {
