@@ -225,6 +225,12 @@ describe('reading microCMS', () => {
         spyOn(globalThis, 'fetch').mockRejectedValue(Object.assign(new Error('Unable to connect to https://hidden-domain.microcms.io'), { code: 'ConnectionRefused' }));
         const unreachable = await fetchSiteContent(env).catch((error) => error);
         expect(unreachable.message).toMatch(/^No answer from microCMS for \/(works|profile) \(ConnectionRefused\)\.$/);
+
+        mock.restore();
+        spyOn(globalThis, 'fetch').mockImplementation((async () => new Response('<html>maintenance</html>')) as unknown as typeof fetch);
+        const garbled = await fetchSiteContent(env).catch((error) => error);
+        expect(garbled).toBeInstanceOf(BlogSourceError);
+        expect(garbled.message).toMatch(/^microCMS answered \/(works|profile) with something that is not JSON\.$/);
     });
 });
 

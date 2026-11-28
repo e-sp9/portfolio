@@ -128,7 +128,9 @@ async function read(env: Env, endpoint: string, query: URLSearchParams): Promise
             : '';
         throw new BlogSourceError(`microCMS answered ${response.status} for /${endpoint}.${said}${check}`);
     }
-    return response.json();
+    return response.json().catch(() => {
+        throw new BlogSourceError(`microCMS answered /${endpoint} with something that is not JSON.`);
+    });
 }
 
 // ─── Checking what microCMS answered ─────────────────────────────────────────
