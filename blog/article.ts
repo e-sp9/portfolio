@@ -130,11 +130,15 @@ interface StandaloneLink {
     rel: string;
 }
 
+/** Elements that only style text. The URL of a link may be written in them; anything else in a link would be lost with its card. */
+const FORMATTING = new Set(['b', 'strong', 'i', 'em', 'u', 's', 'strike', 'del', 'ins', 'mark', 'span', 'code', 'small', 'sub', 'sup']);
+
 /**
  * The paragraphs of the body that are nothing but a link to another site, written out as its URL
  * (`<p><a href="https://…">https://…</a></p>`, as the rich editor makes of a pasted URL), by their
  * position among the paragraphs at the top level of the body. Paragraphs in lists, quotes and tables,
- * a link with text of its own, and a link beside anything else, even a <br>, are left out.
+ * a link with text of its own, a link beside anything else, even a <br>, and a link that holds
+ * anything but its URL and formatting, such as an image or a <br>, are left out.
  */
 async function standaloneParagraphs(html: string, titles: ReadonlyMap<string, string>): Promise<Map<number, StandaloneLink>> {
     const found = new Map<number, StandaloneLink>();
@@ -164,8 +168,11 @@ async function standaloneParagraphs(html: string, titles: ReadonlyMap<string, st
         })
         .on(`${ROOT} > p *`, {
             element(el) {
-                // Formatting inside the link is its own business
-                if (!paragraph || inLink) return;
+                if (!paragraph) return;
+                if (inLink) {
+                    if (!FORMATTING.has(el.tagName)) paragraph.besides = true;
+                    return;
+                }
                 if (el.tagName !== 'a' || paragraph.links++ > 0) {
                     paragraph.besides = true;
                     return;

@@ -6,7 +6,7 @@
 import { rm } from 'node:fs/promises';
 import { join } from 'node:path';
 import { picks, writeEntrance } from './entrance';
-import { fetchPreviews, type LinkPreview, pageKey } from './link-preview';
+import { fetchPreviews, type LinkPreview, pageKey, type PreviewOptions } from './link-preview';
 import { BlogSourceError, fetchPosts, type Post } from './microcms';
 import { blogFiles, cardLinks } from './site';
 import { discoveryFiles } from '../discovery-site';
@@ -15,15 +15,18 @@ type Env = Record<string, string | undefined>;
 
 /**
  * Reads the pages that links standing alone in a paragraph lead to, for their cards.
- * A page that cannot be read leaves its links as they are: that never stops the build.
+ * A page that cannot be read, or is not read within the budget, leaves its links as they are:
+ * that never stops the build.
  */
-async function readLinkPreviews(posts: Post[]): Promise<Map<string, LinkPreview>> {
+async function readLinkPreviews(posts: Post[], options?: PreviewOptions): Promise<Map<string, LinkPreview>> {
     const links = await cardLinks(posts);
     if (links.length === 0) return new Map();
-    const previews = await fetchPreviews(links);
+    const started = performance.now();
+    const previews = await fetchPreviews(links, options);
+    const seconds = ((performance.now() - started) / 1000).toFixed(1);
     const pages = [...new Set(links.map(pageKey))];
     const unread = pages.filter((page) => !previews.has(page));
-    console.log(`Link cards: ${previews.size} of ${pages.length} pages read${unread.length ? `. Left as links: ${unread.join(', ')}` : ''}`);
+    console.log(`Link cards: ${previews.size} of ${pages.length} pages read in ${seconds}s${unread.length ? `. Left as links: ${unread.join(', ')}` : ''}`);
     return previews;
 }
 
@@ -35,9 +38,9 @@ async function readLinkPreviews(posts: Post[]): Promise<Map<string, LinkPreview>
  * nothing is written, locally and on GitHub Actions alike. The deploy workflow gets the keys
  * from GitHub Secrets, so a failure there stops the deploy and the live /blog stays as it is.
  */
-export async function buildBlog(env: Env, dist: string): Promise<void> {
+export async function buildBlog(env: Env, dist: string, previewOptions?: PreviewOptions): Promise<void> {
     const posts = await fetchPosts(env);
-    const previews = await readLinkPreviews(posts);
+    const previews = await readLinkPreviews(posts, previewOptions);
     // A post unpublished since the last build must not linger in a reused dist/
     await rm(join(dist, 'blog'), { recursive: true, force: true });
     const files = blogFiles(posts, previews);

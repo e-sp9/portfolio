@@ -4,8 +4,12 @@
 // Pages are read at build time, each once, and only for a few seconds: one that
 // cannot be read in that time, or says nothing to show, leaves its link as text.
 // Its picture and icon are checked the same way, and left out when they would not show.
+// Only addresses on the open internet are ever connected to, redirects included.
 // ─────────────────────────────────────────────────────────────────────────────
 
+import { lookup } from 'node:dns/promises';
+import { BlockList, isIP } from 'node:net';
+import { checkServerIdentity } from 'node:tls';
 import { unesc } from './html';
 
 export interface LinkPreview {
@@ -18,14 +22,25 @@ export interface LinkPreview {
     icon: string | null;
 }
 
-/** How long one page may take, from the request to the last byte read, in ms. Its picture and icon get as long again. */
+/** How long one page may take, from looking up its host to the last byte read, in ms. Its picture and icon get as long again. */
 export const PREVIEW_TIMEOUT = 3_000;
+
+/**
+ * How long all the cards of a build may take together, in ms. Pages not read by then leave their
+ * links as text, and the build goes on: the deploy job has 10 minutes in all.
+ */
+export const PREVIEWS_BUDGET = 60_000;
 
 /** Bytes read of a page at most. What a card shows is in <head>, near the top. */
 const MAX_BYTES = 1_000_000;
 
 /** Pages read at the same time */
 const CONCURRENCY = 6;
+
+/** Redirects followed at most; each is checked as the first request is */
+const MAX_REDIRECTS = 5;
+
+const REDIRECT_STATUSES = new Set([301, 302, 303, 307, 308]);
 
 /** Characters kept of a title and a description: what the card can show and some more */
 const TITLE_LENGTH = 160;
@@ -34,14 +49,106 @@ const DESCRIPTION_LENGTH = 240;
 /** A plain name, without anything that tells whose site is asking */
 const USER_AGENT = 'Mozilla/5.0 (compatible; link-preview)';
 
-type Fetch = (url: string, init: RequestInit) => Promise<Response>;
+/**
+ * Sends a request for `url` over a connection to `address`, an address of its host that has been
+ * checked to be on the open internet. Never follows a redirect: where each one leads is checked first.
+ */
+export type Connect = (url: string, init: RequestInit & { address: string }) => Promise<Response>;
+
+/** The addresses of a host name */
+export type Resolve = (hostname: string) => Promise<string[]>;
 
 export interface PreviewOptions {
-    fetch?: Fetch;
-    /** In ms */
+    connect?: Connect;
+    resolve?: Resolve;
+    /** For one page, in ms */
     timeout?: number;
+    /** For all the pages of one call, in ms */
+    budget?: number;
     /** Previews already asked for, by page: the dev server keeps one between requests */
     cache?: Map<string, Promise<LinkPreview | null>>;
+}
+
+interface Network {
+    connect: Connect;
+    resolve: Resolve;
+    timeout: number;
+}
+
+/**
+ * Addresses that are not on the open internet: this machine, private and shared networks, link-local
+ * ones (where clouds answer with their metadata, 169.254.169.254), multicast, and those set aside for
+ * documentation, benchmarks and the like. A link may lead anywhere, so the build connects to none of them.
+ * IPv4 addresses written as IPv6 (::ffff:10.0.0.1) are held to the IPv4 ranges.
+ */
+const INTERNAL = new BlockList();
+for (const [network, prefix] of [
+    ['0.0.0.0', 8], ['10.0.0.0', 8], ['100.64.0.0', 10], ['127.0.0.0', 8], ['169.254.0.0', 16], ['172.16.0.0', 12],
+    ['192.0.0.0', 24], ['192.0.2.0', 24], ['192.88.99.0', 24], ['192.168.0.0', 16], ['198.18.0.0', 15],
+    ['198.51.100.0', 24], ['203.0.113.0', 24], ['224.0.0.0', 4], ['240.0.0.0', 4],
+] as const) INTERNAL.addSubnet(network, prefix, 'ipv4');
+for (const [network, prefix] of [
+    // Unspecified, loopback, and the old IPv4-compatible form
+    ['::', 96],
+    // NAT64, which would pass on to any IPv4 address, private ones too
+    ['64:ff9b::', 96], ['64:ff9b:1::', 48],
+    ['100::', 64], ['2001::', 23], ['2001:db8::', 32], ['2002::', 16], ['3fff::', 20], ['5f00::', 16],
+    ['fc00::', 7], ['fe80::', 10], ['fec0::', 10], ['ff00::', 8],
+] as const) INTERNAL.addSubnet(network, prefix, 'ipv6');
+
+/** Whether an address is on the open internet, so that the build may connect to it */
+export function isPublicAddress(address: string): boolean {
+    const family = isIP(address);
+    if (family === 0) return false;
+    try {
+        return !INTERNAL.check(address, family === 6 ? 'ipv6' : 'ipv4');
+    } catch {
+        return false;
+    }
+}
+
+const resolveHost: Resolve = async (hostname) => (await lookup(hostname, { all: true, verbatim: true })).map(({ address }) => address);
+
+/**
+ * The real connection: to the address, with the host name in the Host header and in TLS, where the
+ * certificate must be the host's. The address is used as it is, never looked up again.
+ */
+export const connectTo: Connect = (url, { address, headers, ...init }) => {
+    const target = new URL(url);
+    const host = target.hostname.replace(/^\[|\]$/g, '');
+    target.hostname = isIP(address) === 6 ? `[${address}]` : address;
+    const request: BunFetchRequestInit = {
+        ...init,
+        headers: { ...(headers as Record<string, string>), Host: new URL(url).host },
+        tls: target.protocol === 'https:'
+            ? { ...(isIP(host) ? {} : { serverName: host }), checkServerIdentity: (_name, cert) => checkServerIdentity(host, cert) }
+            : undefined,
+    };
+    return fetch(target, request);
+};
+
+/**
+ * Fetches `url` from the open internet only. Before each connection, the first and one for every
+ * redirect, the host is looked up and each of its addresses must be public; the connection then goes
+ * to one of those very addresses. Null when the request, or a redirect, would go anywhere else, or
+ * when the redirects go on too long. With the response, the URL it answers for.
+ */
+async function fetchPublic(url: string, init: RequestInit, { connect, resolve }: Network): Promise<{ response: Response; url: string } | null> {
+    let current = new URL(url);
+    for (let redirects = 0; ; redirects++) {
+        if ((current.protocol !== 'https:' && current.protocol !== 'http:') || current.username || current.password) return null;
+        const host = current.hostname.replace(/^\[|\]$/g, '');
+        const addresses = isIP(host) ? [host] : await resolve(host);
+        if (addresses.length === 0 || !addresses.every(isPublicAddress)) return null;
+        // IPv4 first: the build may run where there is no IPv6, as on GitHub's runners
+        const address = addresses.find((a) => isIP(a) === 4) ?? addresses[0]!;
+        const response = await connect(current.href, { ...init, redirect: 'manual', address });
+        const location = REDIRECT_STATUSES.has(response.status) ? response.headers.get('location') : null;
+        if (location === null) return { response, url: current.href };
+        await response.body?.cancel();
+        if (redirects >= MAX_REDIRECTS || !URL.canParse(location, current)) return null;
+        current = new URL(location, current);
+    }
 }
 
 /** The page a link leads to, which its preview is fetched and looked up by: its URL without the fragment */
@@ -78,39 +185,52 @@ function rankIcon(rel: string, sizes: string): number {
 
 /**
  * What a card shows of a page, read from its <head>: Open Graph first, then the Twitter card,
- * then the plain title and description. Null when the page has no title.
- * `base` is the URL the page came from, for its relative URLs.
+ * then the plain title and description. Null when the page has no title. Nothing is taken from the
+ * body, where an <svg> may have a <title> of its own. `base` is the URL the page came from, for its relative URLs.
  */
 export async function parsePreview(html: string, base: string): Promise<LinkPreview | null> {
     const meta = new Map<string, string>();
     const icons: { href: string; rank: number }[] = [];
     let title: string | null = null;
     let reading = false;
+    // Until </head>, or <body> where the end of the head is left out
+    let inHead = true;
 
     await new HTMLRewriter()
+        .on('head', {
+            element(el) {
+                el.onEndTag(() => {
+                    inHead = false;
+                });
+            },
+        })
+        .on('body', {
+            element() {
+                inHead = false;
+            },
+        })
         .on('base[href]', {
             element(el) {
                 const href = unesc(el.getAttribute('href') ?? '');
-                if (URL.canParse(href, base)) base = new URL(href, base).href;
+                if (inHead && URL.canParse(href, base)) base = new URL(href, base).href;
             },
         })
         .on('meta[content]', {
             element(el) {
                 const key = (el.getAttribute('property') ?? el.getAttribute('name') ?? '').trim().toLowerCase();
-                if (key && !meta.has(key)) meta.set(key, el.getAttribute('content')!);
+                if (inHead && key && !meta.has(key)) meta.set(key, el.getAttribute('content')!);
             },
         })
         .on('link[rel][href]', {
             element(el) {
                 const rel = el.getAttribute('rel')!.toLowerCase().split(/\s+/);
-                if (!rel.includes('icon') && !rel.includes('apple-touch-icon')) return;
+                if (!inHead || (!rel.includes('icon') && !rel.includes('apple-touch-icon'))) return;
                 icons.push({ href: el.getAttribute('href')!, rank: rankIcon(rel.join(' '), el.getAttribute('sizes') ?? '') });
             },
         })
-        // The first <title>; an <svg> may have its own further down
         .on('title', {
             element(el) {
-                if (title !== null) return;
+                if (!inHead || title !== null) return;
                 title = '';
                 reading = true;
                 el.onEndTag(() => {
@@ -175,29 +295,36 @@ async function readBytes(response: Response, max: number): Promise<Uint8Array> {
     return bytes;
 }
 
-/** Runs `task` with a signal that aborts after `timeout` ms. Null when it fails or runs out of time. */
-async function within<T>(timeout: number, task: (signal: AbortSignal) => Promise<T>): Promise<T | null> {
+/**
+ * Runs `task` with a signal that aborts after `timeout` ms, or when `stop` does.
+ * Null when it fails or is stopped; a look-up or a body that stalls is not waited for.
+ */
+async function within<T>(timeout: number, task: (signal: AbortSignal) => Promise<T>, stop?: AbortSignal): Promise<T | null> {
     const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), timeout);
-    // A body that stalls is given up on, too: the abort ends the wait
     const deadline = new Promise<null>((resolve) => controller.signal.addEventListener('abort', () => resolve(null)));
+    const timer = setTimeout(() => controller.abort(), timeout);
+    const abort = () => controller.abort();
+    stop?.addEventListener('abort', abort);
+    if (stop?.aborted) abort();
     try {
         return await Promise.race([task(controller.signal), deadline]);
     } catch {
         return null;
     } finally {
         clearTimeout(timer);
+        stop?.removeEventListener('abort', abort);
         controller.abort();
     }
 }
 
 /** What a card would show of a page, before its picture and icon are checked. Null when it is not an HTML page with a title. */
-async function readPage(url: string, fetch: Fetch, signal: AbortSignal): Promise<LinkPreview | null> {
-    const response = await fetch(url, {
+async function readPage(url: string, network: Network, signal: AbortSignal): Promise<LinkPreview | null> {
+    const fetched = await fetchPublic(url, {
         signal,
-        redirect: 'follow',
         headers: { Accept: 'text/html,application/xhtml+xml;q=0.9,*/*;q=0.1', 'Accept-Language': 'ja,en;q=0.8', 'User-Agent': USER_AGENT },
-    });
+    }, network);
+    if (!fetched) return null;
+    const { response } = fetched;
     const type = response.headers.get('content-type') ?? '';
     if (!response.ok || !/^\s*(text\/html|application\/xhtml\+xml)\b/i.test(type)) {
         await response.body?.cancel();
@@ -205,7 +332,7 @@ async function readPage(url: string, fetch: Fetch, signal: AbortSignal): Promise
     }
     const bytes = await readBytes(response, MAX_BYTES);
     const html = new TextDecoder(charsetOf(type, bytes)).decode(bytes);
-    return parsePreview(html, response.url || url);
+    return parsePreview(html, fetched.url);
 }
 
 /**
@@ -213,55 +340,81 @@ async function readPage(url: string, fetch: Fetch, signal: AbortSignal): Promise
  * keep itself to its own site. Browsers hold an <img> to its Cross-Origin-Resource-Policy, and
  * esp-9.dev is never the same site. Only the headers are read.
  */
-async function showsHere(src: string, fetch: Fetch, signal: AbortSignal): Promise<boolean> {
-    const response = await fetch(src, { signal, redirect: 'follow', headers: { Accept: 'image/*', 'User-Agent': USER_AGENT } });
+async function showsHere(src: string, network: Network, signal: AbortSignal): Promise<boolean> {
+    const fetched = await fetchPublic(src, { signal, headers: { Accept: 'image/*', 'User-Agent': USER_AGENT } }, network);
+    if (!fetched) return false;
+    const { response } = fetched;
     await response.body?.cancel();
     const policy = response.headers.get('cross-origin-resource-policy')?.trim().toLowerCase();
     return response.ok && /^\s*image\//i.test(response.headers.get('content-type') ?? '') && policy !== 'same-origin' && policy !== 'same-site';
 }
 
+function networkOf({ connect = connectTo, resolve = resolveHost, timeout = PREVIEW_TIMEOUT }: PreviewOptions): Network {
+    return { connect, resolve, timeout };
+}
+
 /**
- * Reads one page for its preview. Null for any failure: an error, a refusal, too slow, not HTML, no title.
- * Its picture and icon are kept only when they would show; each has `timeout` of its own to answer.
- * `images` holds the checks of pictures and icons, so one that several pages share is checked once.
+ * One page's preview, with its picture and icon kept only when they would show; each has the
+ * timeout of its own to answer. `images` holds the checks of pictures and icons, so one that several
+ * pages share is checked once. Everything stops when `stop` aborts.
  */
-export async function readPreview(
-    url: string,
-    { fetch = globalThis.fetch, timeout = PREVIEW_TIMEOUT }: PreviewOptions = {},
-    images = new Map<string, Promise<boolean>>(),
-): Promise<LinkPreview | null> {
-    const page = await within(timeout, (signal) => readPage(url, fetch, signal));
+async function readOne(url: string, network: Network, images: Map<string, Promise<boolean>>, stop?: AbortSignal): Promise<LinkPreview | null> {
+    const page = await within(network.timeout, (signal) => readPage(url, network, signal), stop);
     if (!page) return null;
     const check = (src: string | null) => {
         if (!src) return false;
-        if (!images.has(src)) images.set(src, within(timeout, (signal) => showsHere(src, fetch, signal)).then(Boolean));
+        if (!images.has(src)) images.set(src, within(network.timeout, (signal) => showsHere(src, network, signal), stop).then(Boolean));
         return images.get(src)!;
     };
     const [image, icon] = await Promise.all([check(page.image), check(page.icon)]);
     return { ...page, image: image ? page.image : null, icon: icon ? page.icon : null };
 }
 
+/** Reads one page for its preview. Null for any failure: an error, a refusal, an internal address, too slow, not HTML, no title. */
+export function readPreview(url: string, options: PreviewOptions = {}): Promise<LinkPreview | null> {
+    return readOne(url, networkOf(options), new Map());
+}
+
 /**
  * Previews of the pages these links lead to, by `pageKey`. Each page is read once, however
- * many links lead to it, and a few at a time. Pages that could not be read are left out.
+ * many links lead to it, and a few at a time. Pages that could not be read are left out, and so are
+ * those still being read when the budget runs out.
  */
 export async function fetchPreviews(links: Iterable<string>, options: PreviewOptions = {}): Promise<Map<string, LinkPreview>> {
+    const network = networkOf(options);
     const cache = options.cache ?? new Map<string, Promise<LinkPreview | null>>();
     const images = new Map<string, Promise<boolean>>();
     const pages = [...new Set([...links].map(pageKey))];
+
+    const budget = new AbortController();
+    const outOfTime = new Promise<null>((resolve) => budget.signal.addEventListener('abort', () => resolve(null)));
+    const timer = setTimeout(() => budget.abort(), options.budget ?? PREVIEWS_BUDGET);
     let next = 0;
     const worker = async () => {
-        while (next < pages.length) {
+        while (next < pages.length && !budget.signal.aborted) {
             const page = pages[next++]!;
-            if (!cache.has(page)) cache.set(page, readPreview(page, options, images));
-            await cache.get(page);
+            if (!cache.has(page)) {
+                const reading = readOne(page, network, images, budget.signal);
+                cache.set(page, reading);
+                // A page cut short by the budget is read again when asked again
+                void reading.then((preview) => {
+                    if (preview === null && budget.signal.aborted && cache.get(page) === reading) cache.delete(page);
+                });
+            }
+            await Promise.race([cache.get(page), outOfTime]);
         }
     };
-    await Promise.all(Array.from({ length: Math.min(CONCURRENCY, pages.length) }, worker));
+    try {
+        await Promise.race([Promise.all(Array.from({ length: Math.min(CONCURRENCY, pages.length) }, worker)), outOfTime]);
+    } finally {
+        clearTimeout(timer);
+    }
 
     const previews = new Map<string, LinkPreview>();
     for (const page of pages) {
-        const preview = await cache.get(page)!;
+        const reading = cache.get(page);
+        // When the budget has run out, what has not come in by now is not waited for
+        const preview = reading && (await Promise.race(budget.signal.aborted ? [reading, Promise.resolve(null)] : [reading]));
         if (preview) previews.set(page, preview);
     }
     return previews;
