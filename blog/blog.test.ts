@@ -392,7 +392,6 @@ describe('top page entrance', () => {
         const panel = html.slice(html.indexOf('<div class="panel" id="writing">'), html.indexOf('<!-- LINKS Panel -->'));
         const [pick, all, elsewhere] = ['href="/blog/abc123"', 'href="/blog"', 'class="writing-elsewhere"'].map((part) => panel.indexOf(part));
         expect(0 < pick! && pick! < all! && all! < elsewhere!).toBe(true);
-        expect(panel.match(/<a class="writing-entry" href="https:\/\/[^"]+" target="_blank" rel="noopener">/g)).toHaveLength(4);
     });
 });
 
@@ -662,7 +661,7 @@ describe('build', () => {
         const log = spyOn(console, 'log').mockImplementation(() => {});
         await Bun.write(join(dist, 'index.html'), '<body><div id="writing-picks"></div></body>');
 
-        await buildBlog(env, dist, { connect, resolve: async () => ['93.184.215.14'] });
+        await buildBlog(env, dist, { previews: { connect, resolve: async () => ['93.184.215.14'] } });
         const html = await Bun.file(join(dist, 'blog/abc123.html')).text();
         expect(html).toContain('<p class="link-card"><a href="https://orca.dev/" target="_blank" rel="noopener">');
         expect(html).toContain('<span class="link-card-title">Orca &amp; Bots</span>');

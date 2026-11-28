@@ -1,0 +1,335 @@
+{
+  "apiFields": [
+    {
+      "fieldId": "skills",
+      "name": "スキル（SKILLS）",
+      "kind": "repeater",
+      "description": "トップの左上。上から順に並ぶ",
+      "required": true,
+      "customFieldIds": [
+        "skillItem"
+      ],
+      "repeaterCountLimitValidation": {
+        "repeatCount": {
+          "min": 1,
+          "max": 50
+        }
+      }
+    },
+    {
+      "fieldId": "career",
+      "name": "経歴（CAREER）",
+      "kind": "repeater",
+      "description": "トップの左下。上から順に並ぶ（新しいものを上に）",
+      "required": true,
+      "customFieldIds": [
+        "careerItem"
+      ],
+      "repeaterCountLimitValidation": {
+        "repeatCount": {
+          "min": 1,
+          "max": 50
+        }
+      }
+    },
+    {
+      "fieldId": "making",
+      "name": "作っているもの（MAKING）",
+      "kind": "repeater",
+      "description": "トップの右、WORK の下。上から順に並ぶ",
+      "required": true,
+      "customFieldIds": [
+        "makingItem"
+      ],
+      "repeaterCountLimitValidation": {
+        "repeatCount": {
+          "min": 1,
+          "max": 50
+        }
+      }
+    },
+    {
+      "fieldId": "writing",
+      "name": "ほかのサイトの記事（WRITING）",
+      "kind": "repeater",
+      "description": "トップの WRITING の下側。このサイトのブログ記事はここに入れない",
+      "required": false,
+      "customFieldIds": [
+        "writingItem"
+      ],
+      "repeaterCountLimitValidation": null
+    },
+    {
+      "fieldId": "operationsTitle",
+      "name": "/work の最後の節の見出し",
+      "kind": "text",
+      "description": "事例のカードの下に出る節",
+      "required": true,
+      "isUnique": false,
+      "patternMatchValidation": null,
+      "textSizeLimitValidation": null,
+      "initialValue": null
+    },
+    {
+      "fieldId": "operations",
+      "name": "/work の最後の節の本文",
+      "kind": "textArea",
+      "description": "改行で段落を分ける",
+      "required": true,
+      "patternMatchValidation": null,
+      "textSizeLimitValidation": null,
+      "initialValue": null
+    }
+  ],
+  "customFields": [
+    {
+      "fieldId": "skillItem",
+      "name": "スキル",
+      "fieldOrderByColumn": [
+        [
+          "name",
+          "level"
+        ]
+      ],
+      "fields": [
+        {
+          "fieldId": "name",
+          "name": "名前",
+          "kind": "text",
+          "description": null,
+          "required": true,
+          "isUnique": false,
+          "patternMatchValidation": null,
+          "textSizeLimitValidation": null,
+          "initialValue": null
+        },
+        {
+          "fieldId": "level",
+          "name": "習熟度（%）",
+          "kind": "number",
+          "description": "バーの長さ。0〜100",
+          "required": true,
+          "numberSizeLimitValidation": {
+            "numberSize": {
+              "min": 0,
+              "max": 100
+            }
+          },
+          "initialValue": null
+        }
+      ]
+    },
+    {
+      "fieldId": "careerItem",
+      "name": "経歴",
+      "fieldOrderByColumn": [
+        [
+          "startYear",
+          "endYear",
+          "role",
+          "company"
+        ]
+      ],
+      "fields": [
+        {
+          "fieldId": "startYear",
+          "name": "開始年",
+          "kind": "number",
+          "description": null,
+          "required": true,
+          "numberSizeLimitValidation": {
+            "numberSize": {
+              "min": 1900,
+              "max": 2100
+            }
+          },
+          "initialValue": null
+        },
+        {
+          "fieldId": "endYear",
+          "name": "終了年",
+          "kind": "number",
+          "description": "いまも続いていれば空にする（「2026 -」と出る）",
+          "required": false,
+          "numberSizeLimitValidation": {
+            "numberSize": {
+              "min": 1900,
+              "max": 2100
+            }
+          },
+          "initialValue": null
+        },
+        {
+          "fieldId": "role",
+          "name": "役職",
+          "kind": "text",
+          "description": null,
+          "required": true,
+          "isUnique": false,
+          "patternMatchValidation": null,
+          "textSizeLimitValidation": null,
+          "initialValue": null
+        },
+        {
+          "fieldId": "company",
+          "name": "会社",
+          "kind": "text",
+          "description": null,
+          "required": true,
+          "isUnique": false,
+          "patternMatchValidation": null,
+          "textSizeLimitValidation": null,
+          "initialValue": null
+        }
+      ]
+    },
+    {
+      "fieldId": "makingItem",
+      "name": "作っているもの",
+      "fieldOrderByColumn": [
+        [
+          "name",
+          "url",
+          "description",
+          "tech",
+          "repoUrl"
+        ]
+      ],
+      "fields": [
+        {
+          "fieldId": "name",
+          "name": "名前",
+          "kind": "text",
+          "description": "名前がリンク先へのリンクになる",
+          "required": true,
+          "isUnique": false,
+          "patternMatchValidation": null,
+          "textSizeLimitValidation": null,
+          "initialValue": null
+        },
+        {
+          "fieldId": "url",
+          "name": "リンク先",
+          "kind": "text",
+          "description": "https:// から",
+          "required": true,
+          "isUnique": false,
+          "patternMatchValidation": {
+            "regexp": {
+              "pattern": "^https?://\\S+$",
+              "flags": null
+            }
+          },
+          "textSizeLimitValidation": null,
+          "initialValue": null
+        },
+        {
+          "fieldId": "description",
+          "name": "説明",
+          "kind": "text",
+          "description": "1文で",
+          "required": true,
+          "isUnique": false,
+          "patternMatchValidation": null,
+          "textSizeLimitValidation": null,
+          "initialValue": null
+        },
+        {
+          "fieldId": "tech",
+          "name": "使っている技術",
+          "kind": "text",
+          "description": "スラッシュで区切る（例：Bun / Three.js / Cloudflare）",
+          "required": true,
+          "isUnique": false,
+          "patternMatchValidation": null,
+          "textSizeLimitValidation": null,
+          "initialValue": null
+        },
+        {
+          "fieldId": "repoUrl",
+          "name": "リポジトリ",
+          "kind": "text",
+          "description": "リンク先とは別にリポジトリがあるときだけ入れる。REPO のリンクになる",
+          "required": false,
+          "isUnique": false,
+          "patternMatchValidation": {
+            "regexp": {
+              "pattern": "^https?://\\S+$",
+              "flags": null
+            }
+          },
+          "textSizeLimitValidation": null,
+          "initialValue": null
+        }
+      ]
+    },
+    {
+      "fieldId": "writingItem",
+      "name": "ほかのサイトの記事",
+      "fieldOrderByColumn": [
+        [
+          "title",
+          "url",
+          "date",
+          "site"
+        ]
+      ],
+      "fields": [
+        {
+          "fieldId": "title",
+          "name": "タイトル",
+          "kind": "text",
+          "description": "<wbr> を書くと、狭い画面でそこで改行できる",
+          "required": true,
+          "isUnique": false,
+          "patternMatchValidation": null,
+          "textSizeLimitValidation": null,
+          "initialValue": null
+        },
+        {
+          "fieldId": "url",
+          "name": "リンク先",
+          "kind": "text",
+          "description": "https:// から",
+          "required": true,
+          "isUnique": false,
+          "patternMatchValidation": {
+            "regexp": {
+              "pattern": "^https?://\\S+$",
+              "flags": null
+            }
+          },
+          "textSizeLimitValidation": null,
+          "initialValue": null
+        },
+        {
+          "fieldId": "date",
+          "name": "掲載年月",
+          "kind": "text",
+          "description": "2026-07 の形（日まで書くなら 2024-10-04）。画面には 2026.07 と出る",
+          "required": true,
+          "isUnique": false,
+          "patternMatchValidation": {
+            "regexp": {
+              "pattern": "^[0-9]{4}-[0-9]{2}(-[0-9]{2})?$",
+              "flags": null
+            }
+          },
+          "textSizeLimitValidation": null,
+          "initialValue": null
+        },
+        {
+          "fieldId": "site",
+          "name": "掲載先",
+          "kind": "text",
+          "description": "例：microCMS Blog",
+          "required": true,
+          "isUnique": false,
+          "patternMatchValidation": null,
+          "textSizeLimitValidation": null,
+          "initialValue": null
+        }
+      ]
+    }
+  ]
+}

@@ -3,6 +3,7 @@ import { join } from 'node:path';
 import { renderIndex as renderBlog } from './blog/pages';
 import { renderIndex as renderWork } from './work/pages';
 import { renderNotFound } from './not-found/page';
+import { SEED } from './cms/seed';
 
 /** The theme switch of a page, whitespace collapsed */
 const toggleOf = (html: string) =>
@@ -15,7 +16,7 @@ describe('theme toggle', () => {
             await read('index.html'),
             await read('things.html'),
             await read('hire.html'),
-            renderWork(),
+            renderWork(SEED.works, SEED.profile.operations),
             renderBlog([]),
             renderNotFound(),
         ].map(toggleOf);
@@ -36,7 +37,7 @@ describe('theme toggle', () => {
     });
 
     test('/blog, /work and the 404 page load the 3D switch, which the build writes to dist/', async () => {
-        for (const page of [renderWork(), renderBlog([]), renderNotFound()]) {
+        for (const page of [renderWork(SEED.works, SEED.profile.operations), renderBlog([]), renderNotFound()]) {
             expect(page).toContain('<script type="module" src="/theme-switch.js"></script>');
         }
         const pkg = await Bun.file(join(import.meta.dir, 'package.json')).json();

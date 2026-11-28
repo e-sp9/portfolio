@@ -4,7 +4,7 @@
 定義は [.github/workflows/deploy.yml](../.github/workflows/deploy.yml) です。
 
 - `main` に push したとき（PR のマージを含む）
-- microCMS で記事を公開・更新・公開終了・削除したとき（[microCMS の Webhook](#microcms-の-webhook) の設定が必要）
+- microCMS で記事（`blogs`）、事例（`works`）、プロフィール（`profile`）を公開・更新・公開終了・削除したとき（[microCMS の Webhook](#microcms-の-webhook) の設定が必要）
 - GitHub の **Actions → Deploy → Run workflow** から手動で起動したとき
 
 ## 動作
@@ -118,6 +118,21 @@ microCMS に渡すトークンを、fine-grained personal access token で作り
 1. microCMS で、公開中の記事を1件更新する。
 2. GitHub の **Actions → Deploy** に、`repository_dispatch` で起動した実行が出ることを確かめる。
 
+### 4. works と profile にも Webhook を足す
+
+/work と、トップの SKILLS・CAREER・WORK・MAKING・WRITING（ほかのサイトの記事）は、ビルドのときに microCMS の `works` API と `profile` API から読みます。この2つを更新したときもデプロイが起動するように、それぞれの API に `blogs` と同じ Webhook を足します。Webhook は API ごとの設定なので、`blogs` に足したものだけでは、`works` と `profile` を更新してもデプロイは起動しません。
+
+この2つの API を読むコードを `main` に入れる前に、API を作ってコンテンツを公開しておいてください。API がないか、コンテンツが公開されていないと、ビルドが失敗してデプロイが毎回止まります。記事を更新しても `/blog` に出なくなります。
+
+1. Secret の `MICROCMS_API_KEY` で `works` と `profile` を GET できるかを確かめる。microCMS の **権限管理 → APIキー** で、このキーのデフォルト権限に GET があれば、新しい API も GET できます。API ごとの個別権限にしているなら、`works` と `profile` に GET を足します。
+2. microCMS の管理画面で `works` API を開き、**API設定 → Webhook** を開く。
+3. **追加** から **GitHub Actions** を選び、手順2の表と同じ値を入れる。GitHubトークンは手順1で作ったものを使い、トリガーイベント名は `microcms-content-changed` にします。
+4. 通知タイミングは `blogs` と同じ3つ（コンテンツの公開時・更新時、コンテンツの公開終了時、公開中コンテンツの削除時）にチェックを入れて、保存する。
+5. `profile` API でも 2〜4 を行う。
+6. `works` と `profile` で、公開中のコンテンツをそれぞれ1件更新し、**Actions → Deploy** に `repository_dispatch` で起動した実行が出ることを確かめる。
+
+`works` か `profile` を読めないときや、読んだ値がサイトに出せない形のとき（必須の項目が空、リンクが `http(s)` でない、コンテンツIDに英大文字や `_` があるなど）は、ビルドが失敗してデプロイしません。本番は前回のデプロイのまま残ります。コードに中身の写しを持たせて、それでビルドを続けることはしません。写しは microCMS より古くなるので、それでデプロイすると、microCMS で直したり外したりした中身が本番に戻るためです。
+
 ### 困ったとき
 
 | 症状 | 直し方 |
@@ -126,6 +141,9 @@ microCMS に渡すトークンを、fine-grained personal access token で作り
 | ビルドのステップが `Missing MICROCMS_...` で失敗する | GitHub に microCMS の Secret が登録されているかを確かめる |
 | ビルドのステップが `microCMS answered 401` などで失敗する | Secret のサービスドメインと API キーの値を確かめる。本番の `/blog` は前回のデプロイのまま |
 | カテゴリやタグの名前を変えても `/blog` に反映されない | カテゴリやタグを別の API で管理している場合、その変更ではこの Webhook は動かない。**Run workflow** から手動で実行する |
+| `works` か `profile` を更新しても Deploy が起動しない | その API に Webhook があるかを確かめる。Webhook は API ごとの設定（手順4） |
+| ビルドのステップが `microCMS answered 404 for /works`（または `/profile`）で失敗する | エンドポイントが `works` と `profile` になっているか、コンテンツが公開されているか、`MICROCMS_API_KEY` で2つの API を GET できるかを確かめる。本番は前回のデプロイのまま |
+| ビルドのステップが `/profile skills[2] has no level between 0 and 100.` のように、API と項目の名前を出して失敗する | エラーに出た API と項目の値を microCMS で直して公開する。本番は前回のデプロイのまま |
 
 ## 注意
 

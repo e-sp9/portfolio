@@ -1,0 +1,280 @@
+// ─────────────────────────────────────────────────────────────────────────────
+// What the site shows besides the blog, kept in microCMS: the cases at /work
+// (the `works` API, one content per case) and the rest of the top page (the
+// `profile` API, one object). The build reads both once; nothing is written.
+// The schemas are in cms/schema/, the content they started with in cms/seed/.
+// ─────────────────────────────────────────────────────────────────────────────
+
+import { BlogSourceError } from '../blog/microcms';
+
+/** A case at /work, with a page of its own at /work/<slug> */
+export interface Work {
+    /** microCMS content ID. The page is at /work/<slug> */
+    slug: string;
+    /** The heading of the case */
+    title: string;
+    /** For the cards on /work and on the top page, and the description of the case page */
+    summary: string;
+    /** 先方の困りごと, one string per paragraph */
+    problem: string[];
+    /** やったこと */
+    work: string[];
+    /** いまどうなったか */
+    outcome: string[];
+}
+
+export interface Skill {
+    name: string;
+    /** Length of the bar, in % */
+    level: number;
+}
+
+export interface CareerEntry {
+    startYear: number;
+    /** Null while it goes on */
+    endYear: number | null;
+    role: string;
+    company: string;
+}
+
+export interface MakingEntry {
+    name: string;
+    url: string;
+    description: string;
+    tech: string;
+    /** A repository besides `url`, linked as REPO; null when there is none */
+    repoUrl: string | null;
+}
+
+/** A post on another site, listed in the WRITING panel */
+export interface WritingEntry {
+    /** May hold <wbr>, where the title may break; nothing else is markup */
+    title: string;
+    url: string;
+    /** 2026-07, or 2024-10-04 */
+    date: string;
+    /** Where it was published */
+    site: string;
+}
+
+/** The closing section of /work: how the cases are run */
+export interface Operations {
+    title: string;
+    paragraphs: string[];
+}
+
+export interface Profile {
+    skills: Skill[];
+    career: CareerEntry[];
+    making: MakingEntry[];
+    writing: WritingEntry[];
+    operations: Operations;
+}
+
+export interface SiteContent {
+    works: Work[];
+    profile: Profile;
+}
+
+type Env = Record<string, string | undefined>;
+
+/** What a case's content ID may be: it becomes a file name and the URL /work/<slug>, which analytics.ts counts as a case page */
+export const WORK_SLUG = /^[a-z0-9]+(-[a-z0-9]+)*$/;
+
+const WORKS = 'works';
+const PROFILE = 'profile';
+const WORK_FIELDS = 'id,order,title,summary,problem,work,outcome';
+const PAGE_SIZE = 100;
+
+/**
+ * Reads one API of microCMS and returns its JSON. Errors name the API and never the URL,
+ * so the service domain and the key stay out of logs. blog/microcms.ts reads the posts the same way.
+ */
+async function read(env: Env, endpoint: string, query: URLSearchParams): Promise<unknown> {
+    const domain = env.MICROCMS_SERVICE_DOMAIN;
+    const apiKey = env.MICROCMS_API_KEY;
+    if (!domain || !apiKey) {
+        const missing = ['MICROCMS_SERVICE_DOMAIN', 'MICROCMS_API_KEY'].filter((name) => !env[name]).join(' and ');
+        throw new BlogSourceError(
+            `Missing ${missing}. The top page and /work are built from microCMS: ` +
+            'set both variables in .env, or as GitHub Secrets for the deploy workflow.',
+        );
+    }
+    // The key is only ever sent to <domain>.microcms.io
+    if (!/^[a-z0-9-]+$/i.test(domain)) {
+        throw new BlogSourceError('MICROCMS_SERVICE_DOMAIN must be the subdomain only: the "xxx" of xxx.microcms.io.');
+    }
+    let response: Response;
+    try {
+        response = await fetch(`https://${domain}.microcms.io/api/v1/${endpoint}?${query}`, {
+            headers: { 'X-MICROCMS-API-KEY': apiKey },
+            // A redirect would take the key to another host
+            redirect: 'error',
+            signal: AbortSignal.timeout(15_000),
+        });
+    } catch (error) {
+        const code = (error as { code?: unknown }).code;
+        throw new BlogSourceError(`No answer from microCMS for /${endpoint} (${typeof code === 'string' ? code : (error as Error).name}).`);
+    }
+    if (!response.ok) {
+        // microCMS explains itself in `message`, quoted as one short line without the domain or the key
+        const body = (await response.json().catch(() => null)) as { message?: unknown } | null;
+        const message = typeof body?.message === 'string'
+            ? body.message.replaceAll(domain, '***').replaceAll(apiKey, '***').replace(/\s+/g, ' ').trim().slice(0, 200)
+            : '';
+        const said = message && ` It said: ${message.replace(/\.?$/, '.')}`;
+        const check = [401, 403, 404].includes(response.status)
+            ? ` Check that the ${endpoint} API exists, that its content is published, and that MICROCMS_API_KEY may GET it.`
+            : '';
+        throw new BlogSourceError(`microCMS answered ${response.status} for /${endpoint}.${said}${check}`);
+    }
+    return response.json();
+}
+
+// ─── Checking what microCMS answered ─────────────────────────────────────────
+// The answers become HTML, so every value is checked for what the pages need.
+// A value that does not fit stops the build with the place it was found.
+
+type Fields = Record<string, unknown>;
+
+function fields(value: unknown, where: string): Fields {
+    if (typeof value !== 'object' || value === null || Array.isArray(value)) throw new BlogSourceError(`${where} is not an object.`);
+    return value as Fields;
+}
+
+function given(value: unknown): boolean {
+    return value !== undefined && value !== null && value !== '';
+}
+
+function text(item: Fields, key: string, where: string): string {
+    const value = item[key];
+    if (typeof value !== 'string' || value.trim() === '') throw new BlogSourceError(`${where} has no ${key}.`);
+    return value.trim();
+}
+
+/** A text area, one paragraph per line; empty lines are left out */
+function paragraphs(item: Fields, key: string, where: string): string[] {
+    return text(item, key, where).split(/\s*\n\s*/).filter(Boolean);
+}
+
+function number(item: Fields, key: string, where: string, min: number, max: number, integer = false): number {
+    const value = item[key];
+    if (typeof value !== 'number' || !Number.isFinite(value) || value < min || value > max || (integer && !Number.isInteger(value))) {
+        throw new BlogSourceError(`${where} has no ${key} ${integer ? 'whole number ' : ''}between ${min} and ${max}.`);
+    }
+    return value;
+}
+
+/** A link to another site: http or https, nothing a browser would run */
+function link(item: Fields, key: string, where: string): string {
+    const value = text(item, key, where);
+    let url: URL | undefined;
+    try {
+        url = new URL(value);
+    } catch {}
+    if (!url || !['https:', 'http:'].includes(url.protocol)) throw new BlogSourceError(`${where} has a ${key} that is not an http(s) URL.`);
+    return value;
+}
+
+function list(value: unknown, where: string): unknown[] {
+    // microCMS answers an empty repeater with [] or null, or leaves it out
+    if (value === undefined || value === null) return [];
+    if (!Array.isArray(value)) throw new BlogSourceError(`${where} is not a list.`);
+    return value;
+}
+
+/** The entries of a repeater; `atLeastOne` for the panels that are not designed to stand empty */
+function entries<T>(profile: Fields, key: string, atLeastOne: boolean, toEntry: (item: Fields, where: string) => T): T[] {
+    const items = list(profile[key], `/${PROFILE} ${key}`).map((item, index) => {
+        const where = `/${PROFILE} ${key}[${index}]`;
+        return toEntry(fields(item, where), where);
+    });
+    if (atLeastOne && items.length === 0) throw new BlogSourceError(`/${PROFILE} has no ${key}: its panel on the top page needs at least one.`);
+    return items;
+}
+
+const YEAR = [1900, 2100] as const;
+
+/** The profile as microCMS answers GET /api/v1/profile */
+export function toProfile(answer: unknown): Profile {
+    const profile = fields(answer, `/${PROFILE}`);
+    return {
+        skills: entries(profile, 'skills', true, (item, where) => ({
+            name: text(item, 'name', where),
+            level: number(item, 'level', where, 0, 100),
+        })),
+        career: entries(profile, 'career', true, (item, where) => {
+            const startYear = number(item, 'startYear', where, ...YEAR, true);
+            const endYear = given(item.endYear) ? number(item, 'endYear', where, startYear, YEAR[1], true) : null;
+            return { startYear, endYear, role: text(item, 'role', where), company: text(item, 'company', where) };
+        }),
+        making: entries(profile, 'making', true, (item, where) => ({
+            name: text(item, 'name', where),
+            url: link(item, 'url', where),
+            description: text(item, 'description', where),
+            tech: text(item, 'tech', where),
+            repoUrl: given(item.repoUrl) ? link(item, 'repoUrl', where) : null,
+        })),
+        writing: entries(profile, 'writing', false, (item, where) => {
+            const date = text(item, 'date', where);
+            if (!/^\d{4}-\d{2}(-\d{2})?$/.test(date)) throw new BlogSourceError(`${where} has a date that is not written as 2026-07 or 2024-10-04.`);
+            return { title: text(item, 'title', where), url: link(item, 'url', where), date, site: text(item, 'site', where) };
+        }),
+        operations: {
+            title: text(profile, 'operationsTitle', `/${PROFILE}`),
+            paragraphs: paragraphs(profile, 'operations', `/${PROFILE}`),
+        },
+    };
+}
+
+/** The cases as microCMS lists them, in their 表示順 (order). Content IDs break ties. */
+export function toWorks(contents: unknown[]): Work[] {
+    const works = contents.map((content, index) => {
+        const item = fields(content, `/${WORKS} [${index}]`);
+        const slug = item.id;
+        if (typeof slug !== 'string' || !WORK_SLUG.test(slug)) {
+            throw new BlogSourceError(
+                `/${WORKS} has the content ID ${JSON.stringify(slug)}, which cannot be a URL here: use lowercase letters, digits and hyphens (staffing-db).`,
+            );
+        }
+        const where = `/${WORKS}/${slug}`;
+        return {
+            order: number(item, 'order', where, 1, Number.MAX_SAFE_INTEGER),
+            work: {
+                slug,
+                title: text(item, 'title', where),
+                summary: text(item, 'summary', where),
+                problem: paragraphs(item, 'problem', where),
+                work: paragraphs(item, 'work', where),
+                outcome: paragraphs(item, 'outcome', where),
+            },
+        };
+    });
+    // A list with nothing in it is more likely a mistake than an intent: /work would go out empty
+    if (works.length === 0) throw new BlogSourceError(`/${WORKS} has no published content: /work needs at least one case.`);
+    return works
+        .sort((a, b) => a.order - b.order || (a.work.slug < b.work.slug ? -1 : 1))
+        .map(({ work }) => work);
+}
+
+/** Fetches every published case */
+export async function fetchWorks(env: Env = process.env): Promise<Work[]> {
+    const contents: unknown[] = [];
+    for (;;) {
+        const query = new URLSearchParams({ fields: WORK_FIELDS, orders: 'order', limit: String(PAGE_SIZE), offset: String(contents.length) });
+        const page = fields(await read(env, WORKS, query), `/${WORKS}`);
+        const got = list(page.contents, `/${WORKS} contents`);
+        contents.push(...got);
+        if (got.length === 0 || contents.length >= Number(page.totalCount)) return toWorks(contents);
+    }
+}
+
+export async function fetchProfile(env: Env = process.env): Promise<Profile> {
+    return toProfile(await read(env, PROFILE, new URLSearchParams()));
+}
+
+/** Both APIs, read once for everything a build writes from them */
+export async function fetchSiteContent(env: Env = process.env): Promise<SiteContent> {
+    const [works, profile] = await Promise.all([fetchWorks(env), fetchProfile(env)]);
+    return { works, profile };
+}

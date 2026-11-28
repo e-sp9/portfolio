@@ -1,0 +1,70 @@
+{
+  "apiFields": [
+    {
+      "fieldId": "order",
+      "name": "表示順",
+      "kind": "number",
+      "description": "小さい順に並ぶ。CASE 01、02…の番号はこの順に振られる",
+      "required": true,
+      "numberSizeLimitValidation": {
+        "numberSize": {
+          "min": 1,
+          "max": 999
+        }
+      },
+      "initialValue": null
+    },
+    {
+      "fieldId": "title",
+      "name": "見出し",
+      "kind": "text",
+      "description": "事例の名前。コンテンツIDがページのURL（/work/コンテンツID）になるので、IDは英小文字・数字・ハイフンで付ける",
+      "required": true,
+      "isUnique": false,
+      "patternMatchValidation": null,
+      "textSizeLimitValidation": null,
+      "initialValue": null
+    },
+    {
+      "fieldId": "summary",
+      "name": "概要",
+      "kind": "textArea",
+      "description": "トップと /work のカードの説明。事例ページの説明文（検索結果やシェアに出る）にも使う",
+      "required": true,
+      "patternMatchValidation": null,
+      "textSizeLimitValidation": null,
+      "initialValue": null
+    },
+    {
+      "fieldId": "problem",
+      "name": "先方の困りごと",
+      "kind": "textArea",
+      "description": "事例ページの1つ目の節。改行で段落を分ける",
+      "required": true,
+      "patternMatchValidation": null,
+      "textSizeLimitValidation": null,
+      "initialValue": null
+    },
+    {
+      "fieldId": "work",
+      "name": "やったこと",
+      "kind": "textArea",
+      "description": "事例ページの2つ目の節。改行で段落を分ける",
+      "required": true,
+      "patternMatchValidation": null,
+      "textSizeLimitValidation": null,
+      "initialValue": null
+    },
+    {
+      "fieldId": "outcome",
+      "name": "いまどうなったか",
+      "kind": "textArea",
+      "description": "事例ページの3つ目の節。改行で段落を分ける",
+      "required": true,
+      "patternMatchValidation": null,
+      "textSizeLimitValidation": null,
+      "initialValue": null
+    }
+  ],
+  "customFields": []
+}

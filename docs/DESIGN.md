@@ -178,9 +178,10 @@ GLB のマテリアルは使わず、部品ごとに `MeshPhysicalMaterial` を�
 
 - 左: **SKILLS**(スキル名 + プログレスバー)、**CAREER**(タイムライン形式)
 - 右: **WORK**(仕事の事例のカード)、**MAKING**(趣味で作っているもの。名前リンク + 説明 + 技術タグ。WIP は `IN DEV` タグ付き・リンクなし)、**WRITING**(ブログへの入口。下記)、**LINKS**(GitHub / X / Blog / Hire me)
-- WORK: 右のサイドバーの先頭に置く。カード 1 枚は事例のタイトル(→)と、プロジェクトの概要を書いた要約で、MAKING と同じく区切り線で分ける。カード全体が事例のページ(`/work/<名前>`)へのリンク。`/work` へのリンクは、パネルのヘッダーの右端に `ALL →` として置き、行を増やさない。タイトルと要約は日本語なので、`--font-ja`(`style.css`)で日本語のゴシック体を指定し、パネルに `lang="ja"` を付ける。要約は `work/cases.ts` の `summary` の写しで、`work/work.test.ts` がカードごとにリンク・タイトル・要約の組を照合する
+- 中身: SKILLS、CAREER、WORK、MAKING の項目と、WRITING のほかのサイトの記事は `index.html` に書かない。ビルドが microCMS の `works` API と `profile` API から読み、`dist/index.html` の空けてある場所(`#skills`、`#career`、`#works`、`#making`、`#writing-elsewhere`)に書き込む(`cms/home.ts`)。項目の HTML は `index.html` に手で書いていたときと同じ。`bun run dev` は `index.html` をそのまま出すので、これらのパネルは中身のない枠になる
+- WORK: 右のサイドバーの先頭に置く。カード 1 枚は事例のタイトル(→)と、プロジェクトの概要を書いた要約で、MAKING と同じく区切り線で分ける。カード全体が事例のページ(`/work/<名前>`)へのリンク。`/work` へのリンクは、パネルのヘッダーの右端に `ALL →` として置き、行を増やさない。タイトルと要約は日本語なので、`--font-ja`(`style.css`)で日本語のゴシック体を指定し、パネルに `lang="ja"` を付ける。カードは `/work` と同じ `works` API の事例から作り、タイトルと要約も `/work` のカードと同じ文を使う
 - MAKING: 説明は日本語なので、パネルの中身に `lang="ja"` を付け、`--font-ja`(`style.css`)で日本語のゴシック体を指定し、文節で折り返す(`word-break: auto-phrase`、対応ブラウザのみ)。名前は 1 行に収める。名前がサイトに向かう項目は、リポジトリへのリンクを技術タグの行の右端に `REPO →` として置き、行を増やさない
-- WRITING: 上から、microCMS で「おすすめ」タグを付けた記事(タイトルと `/blog/<記事ID>` へのリンク。新しい順)、`/blog` へのリンク(All posts)、区切り線の下にほかのサイトの記事(タイトル、年月、掲載先。別タブで開き、→ の代わりに ↗ を付ける)。「おすすめ」の記事は、ビルドが `dist/index.html` の `#writing-picks` に書き込む(`blog/entrance.ts`)。タグは名前で照合する。タグを付けた記事がないときやタグ自体がないときは、All posts から始まる。タグを付け外しすると記事が更新され、Webhook でデプロイが起動するので、載せる記事はコードを変えずに入れ替えられる。ほかのサイトの記事は `index.html` に直接書く。`bun run dev` は `index.html` をそのまま出すので、「おすすめ」の記事は出ない
+- WRITING: 上から、microCMS で「おすすめ」タグを付けた記事(タイトルと `/blog/<記事ID>` へのリンク。新しい順)、`/blog` へのリンク(All posts)、区切り線の下にほかのサイトの記事(タイトル、年月、掲載先。別タブで開き、→ の代わりに ↗ を付ける)。「おすすめ」の記事は、ビルドが `dist/index.html` の `#writing-picks` に書き込む(`blog/entrance.ts`)。タグは名前で照合する。タグを付けた記事がないときやタグ自体がないときは、All posts から始まる。タグを付け外しすると記事が更新され、Webhook でデプロイが起動するので、載せる記事はコードを変えずに入れ替えられる。ほかのサイトの記事は `profile` API の `writing` から、ビルドが `#writing-elsewhere` に書き込む。1 件もないときは区切り線ごと出さない。`bun run dev` は `index.html` をそのまま出すので、「おすすめ」の記事もほかのサイトの記事も出ない
 - WRITING のタイトルは日本語なので、`lang="ja"` と `word-break: auto-phrase` で文節の切れ目で折り返す。Share Tech Mono にない日本語は `--font-ja` のゴシック体で出す
 - サイドバーの高さが画面に収まらないときは、サイドバーの中が縦にスクロールする。左はスクロールバーを出さない。右は WORK、MAKING、WRITING、LINKS が並んで左より長いので、続きがあると分かるように細いスクロールバーを出す。Chrome と Safari では、幅 4px のバーをパネルと枠のあいだの隙間に置き、パネルの位置と幅は変えない。バーの場所はいつも空けておき、つまみは続きがあるときだけ出る。Firefox ではブラウザの細いスクロールバーを使う。macOS の初期設定では、このバーはスクロールしている間だけ出る
 - パネル共通: 半透明背景 + blur、`1px solid var(--border)`、ヘッダーに pulse する dot indicator + 下線
@@ -245,9 +246,9 @@ microCMS で書いた記事の一覧(`/blog`)、記事ページ(`/blog/<記事ID
 - 一覧: 枠の中央に、記事のシートと同じ最大幅 800px の列を置く。列の中に事例のカード(`.case`)を並べ、その下に「この2件を支えているボット運用」の節をシートで置く。カードは `.panel` を継承し、`CASE 01` のタグ → タイトル(→)→ 要約。カード全体が事例のページへのリンク。グリッドは 1 カラム(〜640px)/ 2 カラム(640px〜)
 - 事例のページ: /blog の記事と同じシート(`.sheet`)に、`CASE 01` のタグとタイトルを置き、本文は「先方の困りごと」「やったこと」「いまどうなったか」の 3 節。本文の組み方(Inter 16px、行間 1.9、幅 720px、h2 に四角のマーカーと下線)も記事と同じ。下に前後の事例へのリンクを置く
 - 文章: 確認済みの原稿のとおりにする。原稿から変えるのは、「本人」を「私」にすることと、事例を見出しの名前(大手人材会社向けの人材紹介データベース、ベンチャーキャピタル向けCRM)で呼ぶことだけ。客先名と客先のシステム名は出さない。カードの要約は本文の一節ではなく、本人が決めたプロジェクトの概要の文を一字も変えずに使う。事例のページの `description` にも使う
-- データ: `work/cases.ts` の `CASES` に事例を、`OPERATIONS` にボット運用の節を持つ。事例を 1 件足すと、一覧のカードとページが増える。トップの WORK パネル(8. Information Panels)は `index.html` に手で足す
+- データ: 事例は microCMS の `works` API(リスト形式。1 件が 1 事例)に、ボット運用の節は `profile` API(オブジェクト形式)の `operationsTitle` と `operations` に持ち、ビルドのときに読む(`cms/content.ts`)。コンテンツ ID がページの `<名前>` になる。事例は `order`(表示順)の小さい順に並び、`CASE 01`、`02` の番号もこの順で振る。本文は改行で段落を分ける。事例を 1 件足すと、一覧のカード、ページ、トップの WORK パネル(8. Information Panels)のカードが増える。どちらかの API を読めないときや、読んだ値がページに出せない形のときは、ビルドがエラーで止まる
 - 生成: `work/build.ts` が `dist/work.html`、`dist/work/<名前>.html`、`dist/work.css` を書き出す。`work.css` は `style.css` を取り込んだ 1 ファイル。ページは静的 HTML で、スクリプトはテーマ切り替え(インラインのスクリプトと、3D のスイッチを読み込む `/theme-switch.js`)だけ
-- 開発: `bun run dev` は同じファイルをリクエストのたびに描画する(`work/site.ts`)
+- 開発: `bun run dev` は同じファイルをリクエストのたびに描画する(`work/site.ts`)。microCMS から読んだ中身は 60 秒間キャッシュする
 - テーマ: `localStorage` の `portfolio-theme` をほかのページと共有する
 - 配信: Cloudflare Workers の assets が `/work` を `work.html` に、`/work/<名前>` を `work/<名前>.html` に解決する。/blog と同じ仕組みなので、`worker.ts` と `wrangler.jsonc` は変えていない
 
@@ -285,5 +286,6 @@ microCMS で書いた記事の一覧(`/blog`)、記事ページ(`/blog/<記事ID
 | 3D | Three.js (GLTFLoader / LineSegments2 / RoomEnvironment) |
 | Styling | Vanilla CSS (CSS Custom Properties) |
 | Blog | microCMS (記事。ビルド時に取得) / Shiki (コードの色付け) |
+| Content | microCMS (`works` の事例と `profile` のトップのパネル。ビルド時に取得) |
 | Deploy | Cloudflare Workers (static assets via wrangler) |
 | Build | `bun build ./index.html ./things.html ./hire.html ./theme-switch.ts --outdir ./dist --splitting && bun ./blog/build.ts && bun ./work/build.ts && bun ./not-found/build.ts && cp -r ./public/* ./dist/` |
