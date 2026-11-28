@@ -172,6 +172,10 @@ describe('reading a page for its card', () => {
         expect(preview!.title).toBe('A title on lines');
         expect([...preview!.description]).toHaveLength(240);
         expect(preview!.description).toEndWith('…');
+
+        // Bidirectional overrides would turn the card's text around
+        const turned = await parsePreview(page('<title>Safe &#x202E;txt.exe&#x202C; title</title><meta name="description" content="a⁧b⁩c">'), 'https://example.com/');
+        expect(turned).toMatchObject({ title: 'Safe txt.exe title', description: 'abc' });
     });
 
     test('takes pictures and icons over https only, resolved against the page or its <base>', async () => {

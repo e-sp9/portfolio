@@ -53,7 +53,8 @@ export function pageKey(href: string): string {
 
 /** Text from a page as one line, at most `length` characters */
 function clean(text: string, length: number): string {
-    const line = unesc(text).replace(/[\s\p{Cc}]+/gu, ' ').trim();
+    // Without the controls that would turn the text around, or the text after it on the card
+    const line = unesc(text).replace(/[‪-‮⁦-⁩]/g, '').replace(/[\s\p{Cc}]+/gu, ' ').trim();
     const chars = [...line];
     return chars.length > length ? `${chars.slice(0, length - 1).join('').trimEnd()}…` : line;
 }
