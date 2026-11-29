@@ -31,6 +31,7 @@ const PROBE = `function handleResize() { window.__settle = () => {
     renderDirty = true;
     return true;
 };
+window.__angles = () => ({ azimuth: controls.getAzimuthalAngle(), polar: controls.getPolarAngle() });
 window.__orbit = (theta, phi) => {
     lowerCamera(-applied);
     orbit.setFromVector3(offset.subVectors(camera.position, controls.target));
@@ -99,6 +100,35 @@ function expectInRoom({ drawn, room }: Framing) {
 function expectSameDrawing(a: Framing, b: Framing) {
     expect(a.drawn && b.drawn).not.toBeNull();
     for (const key of ['left', 'right', 'top', 'bottom'] as const) expect(Math.abs(a.drawn![key] - b.drawn![key])).toBeLessThanOrEqual(1);
+}
+
+/** The camera's angles around the model once the drag's inertia has run out */
+async function angles(page: Page) {
+    await page.waitForFunction(() => (window as unknown as { __settle(): boolean }).__settle());
+    return page.evaluate(() => (window as unknown as { __angles(): { azimuth: number; polar: number } }).__angles());
+}
+
+/** Moves a finger from (x, y) by (dx, dy) in the viewport, through the browser's own touch input, which scrolls the page where it may */
+async function swipe(page: Page, x: number, y: number, dx: number, dy: number) {
+    const cdp = await page.context().newCDPSession(page);
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x, y }] });
+    for (let i = 1; i <= 10; i++) {
+        await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x: x + dx * i / 10, y: y + dy * i / 10 }] });
+    }
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+    await cdp.detach();
+    await page.waitForTimeout(500);
+}
+
+/** The page's scroll position once a fling has come to rest */
+async function scrollAtRest(page: Page) {
+    let last = NaN;
+    for (;;) {
+        const y = await page.evaluate(() => window.scrollY);
+        if (y === last) return y;
+        last = y;
+        await page.waitForTimeout(300);
+    }
 }
 
 /** Switches to the next model and waits until it is shown */
@@ -207,3 +237,29 @@ test('at 2x, turned 60° to 90° either way and tilted as far as it goes, the 3D
         for (const shot of shots) expectInRoom(shot);
     });
 }, 120_000);
+
+for (const [width, height] of [[375, 667], [390, 844]] as const) {
+    test(`at ${width}×${height}, a finger moving up the model scrolls the page, one moving across turns the model without tilting it, and the mouse still tilts it`, async () => {
+        await withPage({ width, height }, phone, async (page) => {
+            const start = await angles(page);
+            const box = (await page.locator('#three-canvas').boundingBox())!;
+            // Up from the middle of the model, at the top of the page
+            await swipe(page, box.width / 2, box.height / 2, 0, -200);
+            expect(await scrollAtRest(page)).toBeGreaterThan(100);
+            const scrolled = await angles(page);
+            expect(scrolled.azimuth).toBeCloseTo(start.azimuth, 6);
+            expect(scrolled.polar).toBeCloseTo(start.polar, 6);
+            // Across, a little slanted
+            await page.evaluate(() => window.scrollTo(0, 0));
+            expect(await scrollAtRest(page)).toBe(0);
+            await swipe(page, box.width * 0.75, box.height / 2, -box.width / 2, 30);
+            expect(await scrollAtRest(page)).toBe(0);
+            const turned = await angles(page);
+            expect(Math.abs(turned.azimuth - start.azimuth)).toBeGreaterThan(0.3);
+            expect(turned.polar).toBeCloseTo(start.polar, 6);
+            // The mouse turns and tilts as before
+            await drag(page, 0, -box.height / 4);
+            expect(Math.abs((await angles(page)).polar - start.polar)).toBeGreaterThan(0.1);
+        });
+    }, 60_000);
+}

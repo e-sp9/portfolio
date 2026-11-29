@@ -101,6 +101,7 @@ function initThree() {
         state: number;
         _sphericalDelta: THREE.Spherical;
         _getAutoRotationAngle(deltaTime: number | null): number;
+        _rotateUp(angle: number): void;
     };
     const update = controls.update.bind(controls);
     // Pointer handlers also call update(), so track their damping steps too.
@@ -116,6 +117,16 @@ function initThree() {
         const changed = update(deltaTime);
         autoMomentum = advanceAutoMomentum(autoMomentum, angle, controls.enableDamping ? controls.dampingFactor : 1);
         return changed;
+    };
+
+    // On a touch screen a finger moving up or down scrolls the page, and one moving
+    // across turns the model without tilting it: the browser pans the page vertically
+    // (pan-y), and a touch drag leaves the polar angle alone. The mouse turns and tilts as before.
+    canvas.style.touchAction = 'pan-y';
+    const rotateUp = orbitControls._rotateUp.bind(controls);
+    orbitControls._rotateUp = (angle) => {
+        // The controls' states from TOUCH_ROTATE (3) on are touches
+        if (orbitControls.state < 3) rotateUp(angle);
     };
 
     // Lighting
