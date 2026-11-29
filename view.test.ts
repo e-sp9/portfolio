@@ -25,13 +25,48 @@ const VIEWPORTS = [
     })),
 ];
 type Viewport = (typeof VIEWPORTS)[number];
+const MOBILE = VIEWPORTS.filter(({ w }) => w <= MOBILE_BP);
 
 /** Phones, where a model takes about 80% of the width unless its height stops it first (Issue #90) */
-const PHONES = VIEWPORTS.filter(({ w }) => w >= 375 && w <= 430);
+const PHONES = MOBILE.filter(({ w }) => w >= 375 && w <= 430);
 
-const degrees = (a: number) => a * 180 / Math.PI;
+/** How far a model reaches from the middle of the view, as tangents of the angle off the view axis (as turnReach) */
+interface Spread { up: number; down: number; left: number; right: number; faceOn: number }
 
-/** Each model as placed on the page: the corners of its hull at either end of its bob, and its reach on mobile */
+/** Projects onto the plane one unit in front of the camera: x and y of a point there are the tangents */
+const unit = new THREE.PerspectiveCamera(90, 1, 0.01, 100);
+
+/**
+ * How far `points` reach through a whole turn of the camera around the y
+ * axis, seen from `position` swung to each polar angle of `phis`, in steps of
+ * `step` degrees. faceOn is the width seen from the first angle, not turned.
+ */
+function spread(points: Iterable<THREE.Vector3>, position: readonly [number, number, number], phis: number[], step: number): Spread {
+    const orbit = new THREE.Spherical().setFromVector3(new THREE.Vector3(...position));
+    const v = new THREE.Vector3();
+    const out = { up: -Infinity, down: -Infinity, left: -Infinity, right: -Infinity, faceOn: 0 };
+    for (const phi of phis) {
+        for (let deg = 0; deg < 360; deg += step) {
+            unit.position.setFromSpherical(new THREE.Spherical(orbit.radius, phi, orbit.theta + deg * Math.PI / 180));
+            unit.lookAt(0, 0, 0);
+            unit.updateMatrixWorld(true);
+            let left = -Infinity, right = -Infinity;
+            for (const p of points) {
+                v.copy(p).project(unit);
+                if (v.y > out.up) out.up = v.y;
+                if (-v.y > out.down) out.down = -v.y;
+                if (-v.x > left) left = -v.x;
+                if (v.x > right) right = v.x;
+            }
+            out.left = Math.max(out.left, left);
+            out.right = Math.max(out.right, right);
+            if (phi === phis[0] && deg === 0) out.faceOn = left + right;
+        }
+    }
+    return out;
+}
+
+/** Each model as placed on the page, how far its hull reaches through the turn, and its reach on mobile from turnReach */
 const placed = await Promise.all(MODELS.map(async (def) => {
     const model = (await new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).parseAsync(await Bun.file(`public${def.path}`).arrayBuffer(), '')).scene;
     model.scale.setScalar(placeModel(model, def));
@@ -56,68 +91,49 @@ const placed = await Promise.all(MODELS.map(async (def) => {
     // The camera's polar angle as shown, and every one the user can turn it to: their
     // own within POLAR, lowered by lookUp and cut at the same limits (main.ts)
     const lowered = (phi: number) => THREE.MathUtils.clamp(phi + (def.lookUp ?? 0), POLAR.min, POLAR.max);
-    const shownPhi = lowered(new THREE.Spherical().setFromVector3(new THREE.Vector3(...CAMERA.mobile.position)).phi);
+    const polar = (position: readonly [number, number, number]) => new THREE.Spherical().setFromVector3(new THREE.Vector3(...position)).phi;
     const low = lowered(POLAR.min), high = lowered(POLAR.max);
-    const steps = Math.ceil(degrees(high - low));
-    const tiltedPhis = Array.from({ length: steps + 1 }, (_, i) => low + (high - low) * i / steps);
-    return { def, points, reach, shownPhi, tiltedPhis };
+    const steps = Math.ceil((high - low) * 180 / Math.PI);
+    const tilts = Array.from({ length: steps + 1 }, (_, i) => low + (high - low) * i / steps);
+    return {
+        def, points, reach,
+        desktop: spread(points, CAMERA.desktop.position, [lowered(polar(CAMERA.desktop.position))], 1),
+        shown: spread(points, CAMERA.mobile.position, [lowered(polar(CAMERA.mobile.position))], 1),
+        // The sweep takes the tilts 1° apart and the turn in 2° steps, so it may fall a little short
+        tilted: spread(points, CAMERA.mobile.position, tilts, 2),
+    };
 }));
 type Placed = (typeof placed)[number];
 
-/**
- * Where the model reaches on the canvas through a whole turn, in px from its
- * top left, framed as main.ts frames it. `phis` are the camera's polar angles
- * (as shown, lowered by lookUp, by default).
- */
-function sweep(model: Placed, { w, h, band }: Viewport, phis?: number[], step = 1) {
+/** The camera main.ts frames for `model` on `viewport` */
+function frame(model: Placed, { w, h, band }: Viewport) {
     const mobile = w <= MOBILE_BP;
     const view = mobile ? CAMERA.mobile : CAMERA.desktop;
     const canvasH = mobile ? h * MOBILE_CANVAS : h;
-    const camera = new THREE.PerspectiveCamera(view.fov, w / canvasH, 0.1, 100);
-    if (mobile) {
-        const { zoom, shift } = mobileFraming(model.reach, w, canvasH, MOBILE_HEADER);
-        camera.zoom = zoom;
-        camera.setViewOffset(w, canvasH, 0, -shift, w, canvasH);
-    } else {
-        camera.zoom = frameZoom(h, band[1]! - band[0]!);
-    }
-    camera.updateProjectionMatrix();
-    const orbit = new THREE.Spherical().setFromVector3(new THREE.Vector3(...view.position));
-    const turned = orbit.clone(), v = new THREE.Vector3();
-    const reached = { top: Infinity, bottom: -Infinity, left: Infinity, right: -Infinity, faceOn: 0 };
-    for (const phi of phis ?? [orbit.phi + (model.def.lookUp ?? 0)]) {
-        turned.phi = phi;
-        // The auto-rotation turns the camera around the model
-        for (let deg = 0; deg < 360; deg += step) {
-            turned.theta = orbit.theta + deg * Math.PI / 180;
-            camera.position.setFromSpherical(turned);
-            camera.lookAt(0, 0, 0);
-            camera.updateMatrixWorld(true);
-            let left = Infinity, right = -Infinity;
-            for (const p of model.points) {
-                v.copy(p).project(camera);
-                const x = (v.x + 1) / 2 * w, y = (1 - v.y) / 2 * canvasH;
-                reached.top = Math.min(reached.top, y);
-                reached.bottom = Math.max(reached.bottom, y);
-                left = Math.min(left, x);
-                right = Math.max(right, x);
-            }
-            reached.left = Math.min(reached.left, left);
-            reached.right = Math.max(reached.right, right);
-            if (deg === 0 && !phis) reached.faceOn = right - left;
-        }
-    }
-    return { ...reached, canvasH };
+    const { zoom, shift } = mobile ? mobileFraming(model.reach, w, canvasH, MOBILE_HEADER) : { zoom: frameZoom(h, band[1]! - band[0]!), shift: 0 };
+    const focal = canvasH / 2 / Math.tan(THREE.MathUtils.degToRad(view.fov / 2)) * zoom;
+    return { w, canvasH, view, zoom, shift, focal };
 }
 
-const span = ({ left, right, top, bottom }: ReturnType<typeof sweep>) => `${left.toFixed(1)}..${right.toFixed(1)} × ${top.toFixed(1)}..${bottom.toFixed(1)}`;
+/** Where `s` lands on the canvas framed by `f`, in px from its top left */
+function onCanvas(s: Spread, { w, canvasH, shift, focal }: ReturnType<typeof frame>) {
+    return {
+        top: canvasH / 2 + shift - focal * s.up,
+        bottom: canvasH / 2 + shift + focal * s.down,
+        left: w / 2 - focal * s.left,
+        right: w / 2 + focal * s.right,
+        faceOn: focal * s.faceOn,
+    };
+}
+
+const span = ({ left, right, top, bottom }: ReturnType<typeof onCanvas>) => `${left.toFixed(1)}..${right.toFixed(1)} × ${top.toFixed(1)}..${bottom.toFixed(1)}`;
 
 test('every model stays inside the frame through a whole turn, at either end of its bob', () => {
     const out: string[] = [];
     for (const model of placed) {
         for (const viewport of VIEWPORTS) {
             const { w, h, band } = viewport;
-            const shown = sweep(model, viewport);
+            const shown = onCanvas(viewport.w <= MOBILE_BP ? model.shown : model.desktop, frame(model, viewport));
             if (shown.top < band[0]! || shown.bottom > band[1]! || shown.left < 0 || shown.right > w) {
                 out.push(`${model.def.label} at ${w}×${h}: ${span(shown)}, frame 0..${w} × ${band[0]}..${band[1]!.toFixed(1)}`);
             }
@@ -129,11 +145,11 @@ test('every model stays inside the frame through a whole turn, at either end of 
 test('on mobile, turned up or down as far as it goes, every model stays on the canvas below the header', () => {
     const out: string[] = [];
     for (const model of placed) {
-        for (const viewport of VIEWPORTS.filter(({ w }) => w <= MOBILE_BP)) {
-            const { w, h } = viewport;
-            const tilted = sweep(model, viewport, model.tiltedPhis, 2);
-            if (tilted.top < MOBILE_HEADER || tilted.bottom > tilted.canvasH || tilted.left < 0 || tilted.right > w) {
-                out.push(`${model.def.label} at ${w}×${h}: ${span(tilted)}, canvas 0..${w} × ${MOBILE_HEADER}..${tilted.canvasH.toFixed(1)}`);
+        for (const viewport of MOBILE) {
+            const f = frame(model, viewport);
+            const tilted = onCanvas(model.tilted, f);
+            if (tilted.top < MOBILE_HEADER || tilted.bottom > f.canvasH || tilted.left < 0 || tilted.right > f.w) {
+                out.push(`${model.def.label} at ${viewport.w}×${viewport.h}: ${span(tilted)}, canvas 0..${f.w} × ${MOBILE_HEADER}..${f.canvasH.toFixed(1)}`);
             }
         }
     }
@@ -145,13 +161,14 @@ test('on phones every model is as large as the frame lets it be, about 80% of th
     for (const model of placed) {
         for (const viewport of PHONES) {
             const { w, h, band } = viewport;
-            const shown = sweep(model, viewport);
-            const tilted = sweep(model, viewport, model.tiltedPhis, 2);
+            const f = frame(model, viewport);
+            const shown = onCanvas(model.shown, f);
+            const tilted = onCanvas(model.tilted, f);
             // A limit it touches, give or take the steps of the sweeps
             const touches = (a: number, b: number) => Math.abs(a - b) < 1;
             const byWidth = touches(shown.right - shown.left, MOBILE_WIDTH * w) || touches(tilted.left, 0);
             const byHeight = (touches(shown.top, band[0]!) || touches(tilted.top, MOBILE_HEADER))
-                && (touches(shown.bottom, band[1]!) || touches(tilted.bottom, tilted.canvasH));
+                && (touches(shown.bottom, band[1]!) || touches(tilted.bottom, f.canvasH));
             if (!byWidth && !byHeight) {
                 out.push(`${model.def.label} at ${w}×${h}: ${span(shown)} as shown, ${span(tilted)} tilted, touching no limit`);
             }
@@ -164,29 +181,48 @@ test('on phones every model is as large as the frame lets it be, about 80% of th
 });
 
 test('turnReach finds how far the hull reaches through the turn', () => {
+    // At 390×844, where a tangent of 0.001 is about 0.5px
     const out: string[] = [];
-    const viewport = VIEWPORTS.find(({ w, h }) => w === 390 && h === 844)!;
-    const canvasH = viewport.h * MOBILE_CANVAS;
-    const focal = canvasH / 2 / Math.tan(THREE.MathUtils.degToRad(CAMERA.mobile.fov / 2));
     for (const model of placed) {
-        const { zoom, shift } = mobileFraming(model.reach, viewport.w, canvasH, MOBILE_HEADER);
-        for (const [name, reach, phis, tolerance] of [
-            ['shown', model.reach.shown, undefined, 0.5],
-            // The sweep takes the tilts 1° apart, so it may fall a little short
-            ['tilted', model.reach.tilted, model.tiltedPhis, 1],
+        for (const [name, reach, swept, tolerance] of [
+            ['shown', model.reach.shown, model.shown, 0.001],
+            ['tilted', model.reach.tilted, model.tilted, 0.002],
         ] as const) {
-            const found = sweep(model, viewport, phis && [...phis]);
-            const expected = {
-                top: canvasH / 2 + shift - zoom * focal * reach.up,
-                bottom: canvasH / 2 + shift + zoom * focal * reach.down,
-                left: viewport.w / 2 - zoom * focal * reach.side,
-                right: viewport.w / 2 + zoom * focal * reach.side,
-            };
-            for (const key of ['top', 'bottom', 'left', 'right'] as const) {
-                if (Math.abs(found[key] - expected[key]) > tolerance) {
-                    out.push(`${model.def.label} ${name} ${key}: ${found[key].toFixed(2)} swept, ${expected[key].toFixed(2)} from turnReach`);
+            const found = { up: swept.up, down: swept.down, side: Math.max(swept.left, swept.right) };
+            for (const key of ['up', 'down', 'side'] as const) {
+                if (Math.abs(found[key] - reach[key]) > tolerance) {
+                    out.push(`${model.def.label} ${name} ${key}: ${found[key].toFixed(4)} swept, ${reach[key].toFixed(4)} from turnReach`);
                 }
             }
+        }
+    }
+    expect(out).toEqual([]);
+});
+
+test('the mobile camera, zoomed and shifted as main.ts does, puts the model where the framing says', () => {
+    const out: string[] = [];
+    for (const model of placed) {
+        for (const viewport of MOBILE) {
+            const f = frame(model, viewport);
+            const camera = new THREE.PerspectiveCamera(f.view.fov, f.w / f.canvasH, 0.1, 100);
+            camera.zoom = f.zoom;
+            camera.setViewOffset(f.w, f.canvasH, 0, -f.shift, f.w, f.canvasH);
+            camera.updateProjectionMatrix();
+            camera.position.set(...f.view.position);
+            camera.lookAt(0, 0, 0);
+            camera.updateMatrixWorld(true);
+            unit.position.copy(camera.position);
+            unit.lookAt(0, 0, 0);
+            unit.updateMatrixWorld(true);
+            const v = new THREE.Vector3(), t = new THREE.Vector3();
+            let worst = 0;
+            for (const p of model.points) {
+                v.copy(p).project(camera);
+                t.copy(p).project(unit);
+                const at = onCanvas({ up: t.y, down: -t.y, left: -t.x, right: t.x, faceOn: 0 }, f);
+                worst = Math.max(worst, Math.abs((v.x + 1) / 2 * f.w - at.right), Math.abs((1 - v.y) / 2 * f.canvasH - at.top));
+            }
+            if (worst > 0.01) out.push(`${model.def.label} at ${viewport.w}×${viewport.h}: ${worst.toFixed(3)}px off`);
         }
     }
     expect(out).toEqual([]);
