@@ -247,3 +247,20 @@ test('the camera, zoomed and shifted as main.ts does, puts the model where the f
     }
     expect(out).toEqual([]);
 });
+
+test('on a screen too short for the gaps, every model still shows, smaller, in what room there is', () => {
+    const out: string[] = [];
+    for (const model of placed) {
+        // The desktop layout's bands (72px) leave 32px, 16px and nothing at all of these
+        for (const h of [176, 160, 140]) {
+            const screen: Screen = { w: 1280, h, canvasH: h, view: CAMERA.desktop, room: { top: 72, bottom: h - 72, side: 640 - 300 } };
+            const f = frame(model, screen);
+            const tilted = onCanvas(model.seen.get(CAMERA.desktop)!.tilted, f);
+            const [top, bottom] = h - 72 > 72 ? [72, h - 72] : [0, h];
+            if (!(f.zoom > 0) || !within(tilted.top, top, bottom) || !within(tilted.bottom, top, bottom)) {
+                out.push(`${name(model, screen)}: zoom ${f.zoom.toFixed(3)}, ${span(tilted)} tilted, room ${top}..${bottom}`);
+            }
+        }
+    }
+    expect(out).toEqual([]);
+});

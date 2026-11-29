@@ -1,6 +1,7 @@
 import { expect, test } from 'bun:test';
 import { chromium, type Browser, type BrowserContextOptions, type Page } from '@playwright/test';
 import { startDevServer } from './dev-server';
+import { FLOAT, POLAR } from './view';
 
 /** What the page draws, read back from the canvas in CSS px from the canvas's top left */
 interface Framing {
@@ -9,13 +10,16 @@ interface Framing {
     zoom: number;
     /** The view offset's y (main.ts shifts the view down by its negative), or null without one */
     offsetY: number | null;
-    drawn: { left: number; right: number; top: number; bottom: number };
+    /** Where any pixel of the model is drawn, or null without one */
+    drawn: { left: number; right: number; top: number; bottom: number } | null;
     /** The room around the model on the canvas: below the header, above the model selector, between the sidebars */
     room: { top: number; bottom: number; left: number; right: number };
 }
 
 // Exposes main.ts's renderer and camera: ends the model's pop-in and swing at once (software WebGL
-// draws them slowly) and the drag's inertia as animate() would, and draws a frame and reads it back in the same task
+// draws them slowly) and the drag's inertia as animate() would; turns the camera to a user's angle
+// (polar angle cut at the controls' limits, the model's lookUp on top) as animate() would; and draws
+// a frame, the model raised by bob, and reads it back in the same task
 const PROBE = `function handleResize() { window.__settle = () => {
     if (!model) return false;
     model.scale.setScalar(targetScale);
@@ -27,21 +31,34 @@ const PROBE = `function handleResize() { window.__settle = () => {
     renderDirty = true;
     return true;
 };
-window.__framing = () => {
+window.__orbit = (theta, phi) => {
+    lowerCamera(-applied);
+    orbit.setFromVector3(offset.subVectors(camera.position, controls.target));
+    orbit.theta = theta;
+    orbit.phi = phi;
+    camera.position.copy(controls.target).add(offset.setFromSpherical(orbit));
+    for (let i = 0; i < 400; i++) controls.update();
+    applied = lowerCamera(lookUp);
+    camera.lookAt(controls.target);
+};
+window.__framing = (bob = 0) => {
     const c = renderer.domElement, box = c.getBoundingClientRect();
+    const y = model.position.y;
+    model.position.y = y + bob;
     renderer.render(scene, camera);
+    model.position.y = y;
     const o = document.createElement('canvas'); o.width = c.width; o.height = c.height;
     const g = o.getContext('2d'); g.drawImage(c, 0, 0);
     const d = g.getImageData(0, 0, c.width, c.height).data;
     let x0 = c.width, y0 = c.height, x1 = -1, y1 = -1;
-    for (let y = 0; y < c.height; y++) for (let x = 0; x < c.width; x++) if (d[(y * c.width + x) * 4 + 3] > 8) { x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y); }
+    for (let y = 0; y < c.height; y++) for (let x = 0; x < c.width; x++) if (d[(y * c.width + x) * 4 + 3] > 0) { x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y); }
     const sx = box.width / c.width, sy = box.height / c.height;
     const rect = (id) => document.getElementById(id).getBoundingClientRect();
     const bars = [rect('sidebar-l'), rect('sidebar-r')].filter((r) => r.width);
     return {
         box: { width: box.width, height: box.height }, buffer: [c.width, c.height], zoom: camera.zoom,
         offsetY: camera.view && camera.view.enabled ? camera.view.offsetY : null,
-        drawn: { left: x0 * sx, right: (x1 + 1) * sx, top: y0 * sy, bottom: (y1 + 1) * sy },
+        drawn: x1 < 0 ? null : { left: x0 * sx, right: (x1 + 1) * sx, top: y0 * sy, bottom: (y1 + 1) * sy },
         room: {
             top: document.getElementById('exp-header').offsetHeight, bottom: Math.min(box.height, rect('model-selector').top - box.top),
             left: Math.max(0, ...bars.filter((r) => r.right <= box.width / 2).map((r) => r.right - box.left)),
@@ -68,17 +85,27 @@ async function framing(page: Page): Promise<Framing> {
     return page.evaluate(() => (window as unknown as { __framing(): Framing }).__framing());
 }
 
-/** The model as drawn stays in its room, give or take the antialiasing of its edge lines */
+/** The model is drawn, and every pixel of it, its edge lines and their antialiasing too, keeps 1px clear of its room's sides */
 function expectInRoom({ drawn, room }: Framing) {
-    expect(drawn.top).toBeGreaterThanOrEqual(room.top - 0.5);
-    expect(drawn.bottom).toBeLessThanOrEqual(room.bottom + 0.5);
-    expect(drawn.left).toBeGreaterThanOrEqual(room.left - 0.5);
-    expect(drawn.right).toBeLessThanOrEqual(room.right + 0.5);
+    expect(drawn).not.toBeNull();
+    const { left, right, top, bottom } = drawn!;
+    expect(right - left).toBeGreaterThan(0);
+    expect(bottom - top).toBeGreaterThan(0);
+    const gaps = { top: top - room.top, bottom: room.bottom - bottom, left: left - room.left, right: room.right - right };
+    expect(Object.entries(gaps).filter(([, gap]) => gap < 1).map(([side, gap]) => `${side} ${gap}px clear`)).toEqual([]);
 }
 
 /** The same drawing, give or take a pixel of antialiasing at its edge */
 function expectSameDrawing(a: Framing, b: Framing) {
-    for (const key of ['left', 'right', 'top', 'bottom'] as const) expect(Math.abs(a.drawn[key] - b.drawn[key])).toBeLessThanOrEqual(1);
+    expect(a.drawn && b.drawn).not.toBeNull();
+    for (const key of ['left', 'right', 'top', 'bottom'] as const) expect(Math.abs(a.drawn![key] - b.drawn![key])).toBeLessThanOrEqual(1);
+}
+
+/** Switches to the next model and waits until it is shown */
+async function next(page: Page) {
+    const label = await page.locator('#model-label').textContent();
+    await page.locator('#model-next').click();
+    await page.waitForFunction((last) => !['LOADING...', last].includes(document.getElementById('model-label')!.textContent!), label);
 }
 
 // At 1x, which software WebGL draws in a fraction of the time
@@ -146,11 +173,7 @@ test('crossing between 768px and 769px frames the view for the layout, and back 
 test('held sideways, wider than 768px, a phone shows every model between the header, the model name and the sidebars, turned and tilted', async () => {
     await withPage({ width: 844, height: 390 }, phone, async (page) => {
         for (let k = 0; k < 6; k++) {
-            if (k > 0) {
-                const label = await page.locator('#model-label').textContent();
-                await page.locator('#model-next').click();
-                await page.waitForFunction((last) => !['LOADING...', last].includes(document.getElementById('model-label')!.textContent!), label);
-            }
+            if (k > 0) await next(page);
             const shown = await framing(page);
             expect(shown.offsetY).not.toBeNull();
             expectInRoom(shown);
@@ -164,3 +187,23 @@ test('held sideways, wider than 768px, a phone shows every model between the hea
         }
     });
 }, 180_000);
+
+test('at 2x, turned 60° to 90° either way and tilted as far as it goes, the 3DS keeps 1px clear of the header and the bottom edge at either end of its bob', async () => {
+    await withPage({ width: 375, height: 667 }, { ...phone, deviceScaleFactor: 2 }, async (page) => {
+        for (let k = 0; k < 4; k++) await next(page);
+        expect(await page.locator('#model-label').textContent()).toBe('NINTENDO 3DS');
+        await framing(page);
+        // Looking up at the top of the bob, where its near top corners rise most (75° in review),
+        // and looking down at the bottom of it
+        const views = [60, 65, 70, 75, 80, 85, 90].flatMap((deg) => [1, -1].flatMap((side) => [
+            { theta: side * deg * Math.PI / 180, phi: POLAR.max, bob: FLOAT.bob },
+            { theta: side * deg * Math.PI / 180, phi: POLAR.min, bob: -FLOAT.bob },
+        ]));
+        const shots = await page.evaluate((views) => views.map(({ theta, phi, bob }) => {
+            const probe = window as unknown as { __orbit(theta: number, phi: number): void; __framing(bob: number): Framing };
+            probe.__orbit(theta, phi);
+            return probe.__framing(bob);
+        }), views);
+        for (const shot of shots) expectInRoom(shot);
+    });
+}, 120_000);

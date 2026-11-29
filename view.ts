@@ -154,10 +154,11 @@ export interface Room { top: number; bottom: number; side: number }
 /**
  * How a model fits its room. As shown, its whole turn keeps `gap` px from the
  * top and the bottom of the room and takes `width` of its width at most (a
- * flat model about 80% face on); turned up or down as far as it goes, it keeps
- * `edge` px from every side, past the edge lines and their antialiasing.
+ * flat model about 80% face on). Turned up or down as far as it goes, its
+ * vertices keep `edge` px from every side: the edge lines and their
+ * antialiasing reach up to 1px past the vertices, and 1px stays clear.
  */
-export const ROOM = { width: 0.84, gap: 16, edge: 1 };
+export const ROOM = { width: 0.84, gap: 16, edge: 2 };
 
 /**
  * Camera zoom and downward shift (px) for a canvas `height` px tall seen
@@ -166,9 +167,14 @@ export const ROOM = { width: 0.84, gap: 16, edge: 1 };
  */
 export function fitToRoom({ shown, tilted }: ModelReach, height: number, fov: number, room: Room) {
     const focal = height / 2 / Math.tan(THREE.MathUtils.degToRad(fov / 2));
+    // A room too short for the gaps has them shrink with it, and with no room
+    // left between the header and the selector the model takes the whole canvas
+    const [top, bottom] = room.bottom > room.top ? [room.top, room.bottom] : [0, height];
+    const gap = Math.min(ROOM.gap, (bottom - top) / 8);
+    const edge = Math.min(ROOM.edge, (bottom - top) / 16, room.side / 16);
     const frames = [
-        { reach: shown, top: room.top + ROOM.gap, bottom: room.bottom - ROOM.gap, side: ROOM.width * room.side },
-        { reach: tilted, top: room.top + ROOM.edge, bottom: room.bottom - ROOM.edge, side: room.side - ROOM.edge },
+        { reach: shown, top: top + gap, bottom: bottom - gap, side: ROOM.width * room.side },
+        { reach: tilted, top: top + edge, bottom: bottom - edge, side: room.side - edge },
     ];
     let zoom = Infinity;
     for (const a of frames) {
@@ -178,7 +184,7 @@ export function fitToRoom({ shown, tilted }: ModelReach, height: number, fov: nu
     }
     const lowest = Math.max(...frames.map((f) => f.top - height / 2 + zoom * focal * f.reach.up));
     const highest = Math.min(...frames.map((f) => f.bottom - height / 2 - zoom * focal * f.reach.down));
-    const middle = (room.top + room.bottom) / 2;
+    const middle = (top + bottom) / 2;
     const centered = middle - height / 2 - zoom * focal * (shown.down - shown.up) / 2;
     return { zoom, shift: THREE.MathUtils.clamp(centered, lowest, highest) };
 }
