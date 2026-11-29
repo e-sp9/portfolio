@@ -82,8 +82,8 @@ and add one entry to [things.ts](things.ts). The page is `things.html` +
 
 ## Work and the top page
 
-[`/work`](https://esp-9.dev/work) shows my client work as case studies: a card per case, then a
-section on the bot operation behind them. Each case gets a page at `/work/<slug>`. The build
+[`/work`](https://esp-9.dev/work) shows my client work as case studies: a card per case and nothing
+else. Each case gets a page at `/work/<slug>`, and its whole card links there. The build
 ([work/build.ts](work/build.ts), run from [cms/build.ts](cms/build.ts)) writes static HTML plus one
 stylesheet ([work.css](work.css)). With no case, the WORK panel and `/work` say `まだありません。`.
 
@@ -95,7 +95,8 @@ The text is kept in microCMS, in two APIs besides the blog, and read at build ti
   serve `work/404.html` for every missing `/work/…`, and `work/index.html` at `/work/`. The cases are
   shown in the order of their `order` field. A case that has never been published is left out.
 - `profile` (object): SKILLS, CAREER, MAKING and the posts on other sites in WRITING, one repeater
-  field each, then the closing section of `/work`.
+  field each. Other fields are not read: `operationsTitle` and `operations`, for a section `/work`
+  used to end with, may stay in microCMS or be deleted.
 
 The same build step writes the entries of SKILLS, CAREER, WORK (a card per case), MAKING and the
 posts on other sites into the bundled `dist/index.html` ([cms/home.ts](cms/home.ts)), where

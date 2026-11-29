@@ -29,7 +29,7 @@ function expectShell(html: string): void {
 
 describe('shared page shell', () => {
     test('appears once and in order in every page renderer', async () => {
-        const pages = [blogIndex([]), blogIndex([post]), await renderPost([post], 0), workIndex(SEED.works, SEED.profile.operations),
+        const pages = [blogIndex([]), blogIndex([post]), await renderPost([post], 0), workIndex(SEED.works),
             ...SEED.works.map((_, index) => renderCase(SEED.works, index)), renderNotFound()];
         for (const html of pages) expectShell(html);
     });

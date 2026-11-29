@@ -57,18 +57,11 @@ export interface WritingEntry {
     site: string;
 }
 
-/** The closing section of /work: how the cases are run */
-export interface Operations {
-    title: string;
-    paragraphs: string[];
-}
-
 export interface Profile {
     skills: Skill[];
     career: CareerEntry[];
     making: MakingEntry[];
     writing: WritingEntry[];
-    operations: Operations;
 }
 
 export interface SiteContent {
@@ -241,10 +234,6 @@ export function toProfile(answer: unknown): Profile {
             date: monthOrDay(item, 'date', where),
             site: text(item, 'site', where),
         })),
-        operations: {
-            title: text(profile, 'operationsTitle', `/${PROFILE}`),
-            paragraphs: paragraphs(profile, 'operations', `/${PROFILE}`),
-        },
     };
 }
 

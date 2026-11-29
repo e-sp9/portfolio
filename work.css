@@ -136,7 +136,7 @@ body.work-page .exp-type:hover {
 
 /* ─── Cases ──────────────────────────────────────────────────────────────── */
 
-/* The cards and the sheet below them share the width of a blog article */
+/* The cards, a case's sheet and its links to the other cases share the width of a blog article */
 .work-column,
 .sheet,
 .case-nav {
@@ -161,6 +161,8 @@ body.work-page .exp-type:hover {
     gap: calc(10 * var(--text-u));
     padding: calc(14 * var(--text-u)) calc(16 * var(--text-u)) calc(16 * var(--text-u));
     animation: fadeSlideIn 0.4s ease-out backwards;
+    /* .panel clips at the inside of its border, which would keep the link below off the border */
+    overflow: visible;
 }
 
 .case-meta {
@@ -184,6 +186,8 @@ body.work-page .exp-type:hover {
     /* Lines of even length, broken between phrases rather than inside a word */
     text-wrap: balance;
     word-break: auto-phrase;
+    /* A word longer than the card breaks too: the card does not clip it (.case), and the link must not reach past it */
+    overflow-wrap: anywhere;
 }
 
 .case-link {
@@ -195,11 +199,17 @@ body.work-page .exp-type:hover {
     transition: color 200ms ease-out;
 }
 
-/* The whole card is the link */
+/* The whole card is the link, its 1px border (.panel) included */
 .case-link::before {
     content: '';
     position: absolute;
-    inset: 0;
+    inset: -1px;
+}
+
+/* The card lifts 2px on hover (.panel:hover): the link reaches down over the place it left,
+   so a pointer at the bottom edge stays on the card, and a click there still opens the case */
+.case:hover .case-link::before {
+    bottom: -3px;
 }
 
 /* Arrow glued to the last word by a no-break space, so it never wraps alone */
@@ -227,16 +237,13 @@ body.work-page .exp-type:hover {
     line-height: 1.7;
     color: var(--txt);
     text-autospace: normal;
-}
-
-.work-ops {
-    margin-top: calc(14 * var(--text-u));
+    /* As the title: a word longer than the card breaks inside it */
+    overflow-wrap: anywhere;
 }
 
 /* ─── Sheet ──────────────────────────────────────────────────────────────── */
 
-/* A case, and the closing section of /work: an opaque sheet with a text column
-   set like a blog article */
+/* A case: an opaque sheet with a text column set like a blog article */
 .sheet {
     padding: calc(36 * var(--text-u)) calc(40 * var(--text-u)) calc(48 * var(--text-u));
     background: var(--sheet);

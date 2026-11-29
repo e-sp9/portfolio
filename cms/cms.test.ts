@@ -72,7 +72,7 @@ describe('schemas', () => {
             }
         }
         expect(schemas.works.apiFields.map((field) => field.fieldId)).toEqual(['order', 'title', 'summary', 'problem', 'work', 'outcome']);
-        expect(schemas.profile.apiFields.map((field) => field.fieldId)).toEqual(['skills', 'career', 'making', 'writing', 'operationsTitle', 'operations']);
+        expect(schemas.profile.apiFields.map((field) => field.fieldId)).toEqual(['skills', 'career', 'making', 'writing']);
     });
 
     test('match the seed: it fills every required field and nothing the schema does not have', () => {
@@ -400,6 +400,14 @@ describe('what microCMS answers', () => {
         expect(profileWith('writing', undefined)().writing).toEqual([]);
         expect(profileWith('skills', 'TypeScript')).toThrow('is not a list');
     });
+
+    test('fields the site does not read may stay in the profile, or be deleted: the section /work used to end with', () => {
+        const kept = { ...seed.profile, operationsTitle: 'この2件を支えているボット運用', operations: '窓口のGrok Bot\n\n二段落目' };
+        expect(toProfile(kept)).toEqual(SEED.profile);
+        expect(toProfile({ ...kept, operationsTitle: '', operations: null })).toEqual(SEED.profile);
+        expect(toProfile(seed.profile)).toEqual(SEED.profile);
+        expect(Object.keys(SEED.profile).sort()).toEqual(['career', 'making', 'skills', 'writing']);
+    });
 });
 
 describe('build', () => {
@@ -435,6 +443,33 @@ describe('build', () => {
         const sitemap = await Bun.file(join(dist, 'sitemap.xml')).text();
         for (const work of SEED.works) expect(sitemap).toContain(`<loc>https://esp-9.dev/work/${work.slug}</loc>`);
         expect(await Bun.file(join(dist, 'index.html')).text()).toContain('<span class="skill-name">TypeScript</span>');
+    });
+
+    test('a profile that still has the fields of the section /work used to end with builds the same files as one without them', async () => {
+        const profiles = { without: seed.profile, with: { ...seed.profile, operationsTitle: 'この2件を支えているボット運用', operations: '窓口のGrok Bot' } };
+        const built: Record<string, Map<string, string>> = {};
+        for (const [name, profile] of Object.entries(profiles)) {
+            // Each build starts from an empty place of its own, so a file one of them leaves out shows
+            const out = join(dist, name);
+            mock.restore();
+            spyOn(console, 'log').mockImplementation(() => {});
+            microcms({ blogs: [post], works: seed.works.map((work) => ({ ...work, ...PUBLISHED })), profile: { ...profile, ...PUBLISHED } });
+            await Bun.write(join(out, 'index.html'), Bun.file(join(import.meta.dir, '../index.html')));
+            await buildFromCms(env, out);
+            const files = (await readdir(out, { recursive: true, withFileTypes: true })).filter((entry) => entry.isFile());
+            built[name] = new Map(await Promise.all(files.map(async (entry) => {
+                const path = join(entry.parentPath, entry.name);
+                return [path.slice(out.length + 1), await Bun.file(path).text()] as const;
+            })));
+        }
+        const { without, with: kept } = built as Record<keyof typeof profiles, Map<string, string>>;
+        for (const file of ['index.html', 'work.html', 'work/staffing-db.html', 'work/vc-crm.html', 'llms.txt', 'sitemap.xml']) expect(without.has(file)).toBe(true);
+        expect([...kept.keys()].sort()).toEqual([...without.keys()].sort());
+        for (const [file, text] of without) {
+            expect(kept.get(file)).toBe(text);
+            expect(text).not.toContain('ボット運用');
+            expect(text).not.toContain('Grok Bot');
+        }
     });
 
     test('without the credentials, stops and names them, and writes nothing', async () => {

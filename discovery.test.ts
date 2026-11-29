@@ -67,7 +67,7 @@ test('hire, things, work and blog descriptions identify the site owner', () => {
     for (const [html, description] of [
         [hire, hireDescription],
         [things, 'Things I like — gear and objects I actually use, picked by 片田 凌太（Ryota Katada）.'],
-        [renderWorkIndex(SEED.works, SEED.profile.operations), '片田 凌太（Ryota Katada）の仕事の事例と、それを支えているボット運用。'],
+        [renderWorkIndex(SEED.works), '片田 凌太（Ryota Katada）の仕事の事例。'],
         [renderBlogIndex([post]), '技術とガジェットとコーヒーと、日々のこと。片田 凌太（Ryota Katada）のブログです。'],
     ]) expect(html).toContain(`<meta name="description" content="${description}">`);
 });

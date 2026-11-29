@@ -1,18 +1,18 @@
 // ─────────────────────────────────────────────────────────────────────────────
 // Work pages — the cases at /work and one page per case at /work/<slug>,
-// from the works and profile APIs of microCMS (cms/content.ts).
+// from the works API of microCMS (cms/content.ts).
 // Same shell as the blog (header, CRT overlays, virtual screen, footer),
 // written out as static HTML: these pages carry no script beyond the theme toggle.
 // ─────────────────────────────────────────────────────────────────────────────
 
 import { esc } from '../blog/html';
 import { PAGE_ICONS, renderFonts, renderPageShell } from '../page-shell';
-import type { Operations, Work } from '../cms/content';
+import type { Work } from '../cms/content';
 import { NONE_YET } from '../cms/home';
 
 const SITE_URL = 'https://esp-9.dev';
 export const WORK_TITLE = 'RYOTA KATADA / WORK';
-export const WORK_DESCRIPTION = '片田 凌太（Ryota Katada）の仕事の事例と、それを支えているボット運用。';
+export const WORK_DESCRIPTION = '片田 凌太（Ryota Katada）の仕事の事例。';
 
 function pad(n: number): string {
     return String(n).padStart(2, '0');
@@ -86,8 +86,8 @@ function card(item: Work, index: number): string {
             </article>`;
 }
 
-/** The list at /work: every case as a card, then how they are run. */
-export function renderIndex(works: Work[], operations: Operations): string {
+/** The list at /work: every case as a card, each leading to its page. */
+export function renderIndex(works: Work[]): string {
     return layout({
         title: WORK_TITLE,
         ogType: 'website',
@@ -105,10 +105,6 @@ export function renderIndex(works: Work[], operations: Operations): string {
 ${works.length === 0 ? `            <p class="case-summary">${NONE_YET}</p>` : `            <div class="cases-grid">
 ${works.map(card).join('\n')}
             </div>`}
-
-            <section class="sheet sheet-body work-ops">
-${section(operations.title, operations.paragraphs)}
-            </section>
         </div>`,
     });
 }
