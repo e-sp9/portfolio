@@ -310,8 +310,8 @@ let viewportWidth = 0;
 function handleResize() {
     renderDirty = true;
     const w = window.innerWidth;
-    // Drawn at the size the canvas is shown at: 60vh on mobile, which holds while
-    // a phone's address bar comes and goes and window.innerHeight changes
+    // Drawn at the size the canvas is shown at: on mobile 70svh or 60vh, which holds
+    // while a phone's address bar comes and goes and window.innerHeight changes
     const { width, height } = renderer.domElement.getBoundingClientRect();
     if (!w || !width || !height) return;
 

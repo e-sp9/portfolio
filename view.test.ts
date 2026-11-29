@@ -4,17 +4,20 @@ import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
 import { ConvexHull } from 'three/examples/jsm/math/ConvexHull.js';
 import { MODELS } from './models';
-import { CAMERA, FLOAT, LOW_HEIGHT, MOBILE_BP, MOBILE_CANVAS, POLAR, ROOM, fitToRoom, frameZoom, placeModel, turnProfile, turnReach, type Room } from './view';
+import { CAMERA, FLOAT, LOW_HEIGHT, MOBILE_BP, POLAR, ROOM, fitToRoom, frameZoom, placeModel, turnProfile, turnReach, type Room } from './view';
 
 type View = (typeof CAMERA)[keyof typeof CAMERA];
 
 /**
- * A screen, its canvas (as tall as the screen on desktop, 60vh on mobile) and
+ * A screen, its canvas (as tall as the screen on desktop, mobileCanvas on mobile) and
  * where the model must stay on it, in px from the canvas's top: on desktop,
  * inside the virtual screen's band (style.css --vs-top / --vs-bottom); on
  * mobile and low screens, in the room main.ts measures from the page.
  */
 interface Screen { w: number; h: number; canvasH: number; view: View; band?: [number, number]; room?: Room }
+
+/** The canvas's height on mobile (style.css): 70svh held upright, 60vh sideways */
+const mobileCanvas = (w: number, h: number) => h * (h >= w ? 0.7 : 0.6);
 
 const SCREENS: Screen[] = [
     // Desktop, framed by frameZoom: the bands are 72px, 40px at 1000px and below
@@ -28,7 +31,7 @@ const SCREENS: Screen[] = [
     })),
     // Mobile: below the fixed 48px header, down to the bottom of the canvas
     ...[[768, 1024], [430, 932], [414, 896], [390, 844], [375, 812], [375, 667], [320, 568], [667, 375]].map(([w, h]): Screen => ({
-        w: w!, h: h!, canvasH: h! * MOBILE_CANVAS, view: CAMERA.mobile, room: { top: 48, bottom: h! * MOBILE_CANVAS, side: w! / 2 },
+        w: w!, h: h!, canvasH: mobileCanvas(w!, h!), view: CAMERA.mobile, room: { top: 48, bottom: mobileCanvas(w!, h!), side: w! / 2 },
     })),
 ];
 const ROOMED = SCREENS.filter((s) => s.room);

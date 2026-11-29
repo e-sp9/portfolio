@@ -109,8 +109,8 @@ test('the model is drawn for the canvas as shown, whatever the height of the win
     await withPage({ width: 390, height: 844 }, phone, async (page) => {
         const before = await framing(page);
         expectInRoom(before);
-        // A phone's address bar showing: the window gets shorter, while the canvas,
-        // 60vh of the window without it, keeps its height
+        // A phone's address bar coming or going: the window's height changes, while
+        // the canvas (70svh, of the window with the bar) keeps its own
         await page.addStyleTag({ content: `#three-canvas { height: ${before.box.height}px !important; }` });
         await page.setViewportSize({ width: 390, height: 780 });
         await page.waitForTimeout(300);

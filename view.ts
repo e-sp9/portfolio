@@ -7,9 +7,8 @@ import type { ModelDef } from './models';
 // inside the frame through a whole turn.
 // ─────────────────────────────────────────────────────────────────────────────
 
-/** At this width and below the page stacks, and the canvas is MOBILE_CANVAS of the height tall (style.css, 60vh) */
+/** At this width and below the page stacks, the canvas on top (style.css: 70svh held upright, 60vh sideways) */
 export const MOBILE_BP = 768;
-export const MOBILE_CANVAS = 0.6;
 
 /**
  * At this height and below, the model is fitted to the room it has (fitToRoom),
