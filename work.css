@@ -161,6 +161,8 @@ body.work-page .exp-type:hover {
     gap: calc(10 * var(--text-u));
     padding: calc(14 * var(--text-u)) calc(16 * var(--text-u)) calc(16 * var(--text-u));
     animation: fadeSlideIn 0.4s ease-out backwards;
+    /* .panel clips at the inside of its border, which would keep the link below off the border */
+    overflow: visible;
 }
 
 .case-meta {
@@ -195,11 +197,17 @@ body.work-page .exp-type:hover {
     transition: color 200ms ease-out;
 }
 
-/* The whole card is the link */
+/* The whole card is the link, its 1px border (.panel) included */
 .case-link::before {
     content: '';
     position: absolute;
-    inset: 0;
+    inset: -1px;
+}
+
+/* The card lifts 2px on hover (.panel:hover): the link reaches down over the place it left,
+   so a pointer at the bottom edge stays on the card, and a click there still opens the case */
+.case:hover .case-link::before {
+    bottom: -3px;
 }
 
 /* Arrow glued to the last word by a no-break space, so it never wraps alone */

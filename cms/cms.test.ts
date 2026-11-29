@@ -445,21 +445,30 @@ describe('build', () => {
         expect(await Bun.file(join(dist, 'index.html')).text()).toContain('<span class="skill-name">TypeScript</span>');
     });
 
-    test('a profile that still has the fields of the section /work used to end with builds the same /work, without them', async () => {
-        const built: string[] = [];
-        for (const profile of [seed.profile, { ...seed.profile, operationsTitle: 'この2件を支えているボット運用', operations: '窓口のGrok Bot' }]) {
+    test('a profile that still has the fields of the section /work used to end with builds the same files as one without them', async () => {
+        const profiles = { without: seed.profile, with: { ...seed.profile, operationsTitle: 'この2件を支えているボット運用', operations: '窓口のGrok Bot' } };
+        const built: Record<string, Map<string, string>> = {};
+        for (const [name, profile] of Object.entries(profiles)) {
+            // Each build starts from an empty place of its own, so a file one of them leaves out shows
+            const out = join(dist, name);
             mock.restore();
             spyOn(console, 'log').mockImplementation(() => {});
             microcms({ blogs: [post], works: seed.works.map((work) => ({ ...work, ...PUBLISHED })), profile: { ...profile, ...PUBLISHED } });
-            await Bun.write(join(dist, 'index.html'), Bun.file(join(import.meta.dir, '../index.html')));
-            await buildFromCms(env, dist);
-            built.push(await Bun.file(join(dist, 'work.html')).text(), await Bun.file(join(dist, 'llms.txt')).text());
+            await Bun.write(join(out, 'index.html'), Bun.file(join(import.meta.dir, '../index.html')));
+            await buildFromCms(env, out);
+            const files = (await readdir(out, { recursive: true, withFileTypes: true })).filter((entry) => entry.isFile());
+            built[name] = new Map(await Promise.all(files.map(async (entry) => {
+                const path = join(entry.parentPath, entry.name);
+                return [path.slice(out.length + 1), await Bun.file(path).text()] as const;
+            })));
         }
-        expect(built[2]).toBe(built[0]!);
-        expect(built[3]).toBe(built[1]!);
-        for (const file of built) {
-            expect(file).not.toContain('ボット運用');
-            expect(file).not.toContain('Grok Bot');
+        const { without, with: kept } = built as Record<keyof typeof profiles, Map<string, string>>;
+        for (const file of ['index.html', 'work.html', 'work/staffing-db.html', 'work/vc-crm.html', 'llms.txt', 'sitemap.xml']) expect(without.has(file)).toBe(true);
+        expect([...kept.keys()].sort()).toEqual([...without.keys()].sort());
+        for (const [file, text] of without) {
+            expect(kept.get(file)).toBe(text);
+            expect(text).not.toContain('ボット運用');
+            expect(text).not.toContain('Grok Bot');
         }
     });
 
