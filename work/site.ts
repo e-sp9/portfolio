@@ -14,9 +14,9 @@ async function bundleStyles(): Promise<string> {
  * Every file /work adds to the site, by its path under dist/.
  * The build writes them all; the dev server renders the one that is asked for.
  */
-export function workFiles({ works, profile }: SiteContent): Map<string, () => string | Promise<string>> {
+export function workFiles({ works }: SiteContent): Map<string, () => string | Promise<string>> {
     return new Map<string, () => string | Promise<string>>([
-        ['work.html', () => renderIndex(works, profile.operations)],
+        ['work.html', () => renderIndex(works)],
         ['work.css', bundleStyles],
         ...works.map((item, index) => [`work/${item.slug}.html`, () => renderCase(works, index)] as const),
     ]);

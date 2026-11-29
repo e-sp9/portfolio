@@ -10,7 +10,7 @@ const pages = [
     ['blog-index', () => renderIndex([post])],
     ['blog-empty', () => renderIndex([])],
     ['blog-post', () => renderPost([post], 0)],
-    ['work-index', () => renderWorkIndex(SEED.works, SEED.profile.operations)],
+    ['work-index', () => renderWorkIndex(SEED.works)],
     ['work-case', () => renderCase(SEED.works, 0)],
     ['404', () => renderNotFound()],
 ] as const;

@@ -26,7 +26,7 @@ test('generated blog, work and 404 pages load fonts the same way', async () => {
         publishedAt: '2025-01-01T00:00:00Z', revisedAt: '2025-01-01T00:00:00Z',
         category: null, tags: [], eyecatch: null, ogImage: null,
     };
-    const pages = [blogIndex([post]), await renderPost([post], 0), workIndex(SEED.works, SEED.profile.operations),
+    const pages = [blogIndex([post]), await renderPost([post], 0), workIndex(SEED.works),
         ...SEED.works.map((_, index) => renderCase(SEED.works, index)), renderNotFound()];
     for (const html of pages) expectNonBlockingFonts(html);
 });

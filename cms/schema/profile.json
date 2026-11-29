@@ -58,27 +58,6 @@
         "writingItem"
       ],
       "repeaterCountLimitValidation": null
-    },
-    {
-      "fieldId": "operationsTitle",
-      "name": "/work の最後の節の見出し",
-      "kind": "text",
-      "description": "事例のカードの下に出る節",
-      "required": true,
-      "isUnique": false,
-      "patternMatchValidation": null,
-      "textSizeLimitValidation": null,
-      "initialValue": null
-    },
-    {
-      "fieldId": "operations",
-      "name": "/work の最後の節の本文",
-      "kind": "textArea",
-      "description": "改行で段落を分ける",
-      "required": true,
-      "patternMatchValidation": null,
-      "textSizeLimitValidation": null,
-      "initialValue": null
     }
   ],
   "customFields": [

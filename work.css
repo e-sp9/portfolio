@@ -136,7 +136,7 @@ body.work-page .exp-type:hover {
 
 /* ─── Cases ──────────────────────────────────────────────────────────────── */
 
-/* The cards and the sheet below them share the width of a blog article */
+/* The cards, a case's sheet and its links to the other cases share the width of a blog article */
 .work-column,
 .sheet,
 .case-nav {
@@ -229,14 +229,9 @@ body.work-page .exp-type:hover {
     text-autospace: normal;
 }
 
-.work-ops {
-    margin-top: calc(14 * var(--text-u));
-}
-
 /* ─── Sheet ──────────────────────────────────────────────────────────────── */
 
-/* A case, and the closing section of /work: an opaque sheet with a text column
-   set like a blog article */
+/* A case: an opaque sheet with a text column set like a blog article */
 .sheet {
     padding: calc(36 * var(--text-u)) calc(40 * var(--text-u)) calc(48 * var(--text-u));
     background: var(--sheet);
