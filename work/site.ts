@@ -1,5 +1,7 @@
 import { join } from 'node:path';
-import { CASES } from './cases';
+import { BlogSourceError } from '../blog/microcms';
+import type { SiteContent } from '../cms/content';
+import { loadSiteContent } from '../cms/dev';
 import { renderCase, renderIndex } from './pages';
 
 /** work.css imports style.css, so the pages load one stylesheet. */
@@ -12,11 +14,11 @@ async function bundleStyles(): Promise<string> {
  * Every file /work adds to the site, by its path under dist/.
  * The build writes them all; the dev server renders the one that is asked for.
  */
-export function workFiles(): Map<string, () => string | Promise<string>> {
+export function workFiles({ works, profile }: SiteContent): Map<string, () => string | Promise<string>> {
     return new Map<string, () => string | Promise<string>>([
-        ['work.html', renderIndex],
+        ['work.html', () => renderIndex(works, profile.operations)],
         ['work.css', bundleStyles],
-        ...CASES.map((item, index) => [`work/${item.slug}.html`, () => renderCase(index)] as const),
+        ...works.map((item, index) => [`work/${item.slug}.html`, () => renderCase(works, index)] as const),
     ]);
 }
 
@@ -26,14 +28,27 @@ const CONTENT_TYPES: Record<string, string> = {
 };
 
 /**
- * Serves /work in development, rendered on request.
+ * Serves /work in development, rendered on request from microCMS.
  * Paths resolve the way Cloudflare's static assets do (/work → work.html).
  */
-export async function serveWork(req: Request): Promise<Response> {
+export function serveWork(req: Request): Promise<Response> {
+    return workResponse(req, loadSiteContent);
+}
+
+/** What the dev server answers for `req`, with the content from `load` */
+export async function workResponse(req: Request, load: () => Promise<SiteContent>): Promise<Response> {
     const path = new URL(req.url).pathname.replace(/^\/|\/$/g, '');
     const file = /\.\w+$/.test(path) ? path : `${path}.html`;
-    const render = workFiles().get(file);
-    if (!render) return new Response('Not Found', { status: 404 });
     const type = CONTENT_TYPES[file.slice(file.lastIndexOf('.') + 1)];
-    return new Response(await render(), { headers: type ? { 'Content-Type': type } : undefined });
+    const headers = type ? { 'Content-Type': type } : undefined;
+    // The stylesheet needs no content, so it is there without the credentials too
+    if (file === 'work.css') return new Response(await bundleStyles(), { headers });
+    try {
+        const render = workFiles(await load()).get(file);
+        if (!render) return new Response('Not Found', { status: 404 });
+        return new Response(await render(), { headers });
+    } catch (error) {
+        if (!(error instanceof BlogSourceError)) throw error;
+        return new Response(error.message, { status: 500 });
+    }
 }

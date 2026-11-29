@@ -1,12 +1,14 @@
 // ─────────────────────────────────────────────────────────────────────────────
-// Work pages — the cases at /work and one page per case at /work/<slug>.
+// Work pages — the cases at /work and one page per case at /work/<slug>,
+// from the works and profile APIs of microCMS (cms/content.ts).
 // Same shell as the blog (header, CRT overlays, virtual screen, footer),
 // written out as static HTML: these pages carry no script beyond the theme toggle.
 // ─────────────────────────────────────────────────────────────────────────────
 
 import { esc } from '../blog/html';
 import { PAGE_ICONS, renderFonts, renderPageShell } from '../page-shell';
-import { CASES, OPERATIONS, type WorkCase } from './cases';
+import type { Operations, Work } from '../cms/content';
+import { NONE_YET } from '../cms/home';
 
 const SITE_URL = 'https://esp-9.dev';
 export const WORK_TITLE = 'RYOTA KATADA / WORK';
@@ -76,7 +78,7 @@ function section(heading: string, texts: string[]): string {
 ${paragraphs(texts)}`;
 }
 
-function card(item: WorkCase, index: number): string {
+function card(item: Work, index: number): string {
     return `            <article class="case panel" style="animation-delay: ${index * 60}ms">
                 <div class="case-meta"><span class="case-no">CASE ${pad(index + 1)}</span></div>
                 <h2 class="case-title"><a class="case-link" href="/work/${item.slug}">${esc(item.title)}</a></h2>
@@ -85,7 +87,7 @@ function card(item: WorkCase, index: number): string {
 }
 
 /** The list at /work: every case as a card, then how they are run. */
-export function renderIndex(): string {
+export function renderIndex(works: Work[], operations: Operations): string {
     return layout({
         title: WORK_TITLE,
         ogType: 'website',
@@ -95,24 +97,24 @@ export function renderIndex(): string {
             <h1 class="ph"><span class="dot b"></span> WORK</h1>
             <div class="work-sub">
                 <span>CLIENT WORK</span>
-                <span class="work-count">${pad(CASES.length)} CASES</span>
+                <span class="work-count">${pad(works.length)} CASES</span>
             </div>
         </div>
 
         <div class="work-column">
-            <div class="cases-grid">
-${CASES.map(card).join('\n')}
-            </div>
+${works.length === 0 ? `            <p class="case-summary">${NONE_YET}</p>` : `            <div class="cases-grid">
+${works.map(card).join('\n')}
+            </div>`}
 
             <section class="sheet sheet-body work-ops">
-${section(OPERATIONS.title, OPERATIONS.paragraphs)}
+${section(operations.title, operations.paragraphs)}
             </section>
         </div>`,
     });
 }
 
-function neighbour(index: number, rel: 'prev' | 'next'): string {
-    const item = CASES[index];
+function neighbour(works: Work[], index: number, rel: 'prev' | 'next'): string {
+    const item = works[index];
     if (!item) return '<span></span>';
     const label = rel === 'prev' ? `&#9664; CASE ${pad(index + 1)}` : `CASE ${pad(index + 1)} &#9654;`;
     return `<a class="case-nav-link panel" href="/work/${item.slug}" rel="${rel}">
@@ -121,9 +123,9 @@ function neighbour(index: number, rel: 'prev' | 'next'): string {
             </a>`;
 }
 
-/** The case at /work/<slug>: the three sections of the manuscript, as they are. */
-export function renderCase(index: number): string {
-    const item = CASES[index];
+/** The case at /work/<slug>: its three sections, as they are. */
+export function renderCase(works: Work[], index: number): string {
+    const item = works[index];
     if (!item) throw new RangeError(`No case at index ${index}`);
     return layout({
         title: `${item.title} | RYOTA KATADA`,
@@ -134,7 +136,7 @@ export function renderCase(index: number): string {
         main: `        <div class="work-head">
             <a class="work-link" href="/work">&#x2190; ALL WORK</a>
             <div class="work-sub">
-                <span class="work-count">CASE ${pad(index + 1)} / ${pad(CASES.length)}</span>
+                <span class="work-count">CASE ${pad(index + 1)} / ${pad(works.length)}</span>
             </div>
         </div>
 
@@ -151,8 +153,8 @@ ${section('いまどうなったか', item.outcome)}
         </article>
 
         <nav class="case-nav" aria-label="Other cases">
-            ${neighbour(index - 1, 'prev')}
-            ${neighbour(index + 1, 'next')}
+            ${neighbour(works, index - 1, 'prev')}
+            ${neighbour(works, index + 1, 'next')}
         </nav>`,
     });
 }

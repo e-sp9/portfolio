@@ -2,7 +2,7 @@ import { expect, test } from 'bun:test';
 import { renderLlms, renderRobots, renderSitemap, jsonLd } from './discovery';
 import { renderIndex as renderBlogIndex, renderPost } from './blog/pages';
 import type { Post } from './blog/microcms';
-import { CASES } from './work/cases';
+import { SEED } from './cms/seed';
 import { renderIndex as renderWorkIndex } from './work/pages';
 
 const post: Post = {
@@ -18,7 +18,7 @@ const homeName = '片田 凌太（Ryota Katada）';
 const homeDescription = '片田 凌太（かただ りょうた、カタダリョウタ、Ryota Katada）のポートフォリオ。プロダクトエンジニア。TypeScript、React、Rust、自作キーボード。';
 
 test('sitemap lists the canonical main pages, fixture cases and all posts with known dates only', () => {
-    const cases = [{ ...CASES[0]!, slug: 'fixture-case' }];
+    const cases = [{ ...SEED.works[0]!, slug: 'fixture-case' }];
     const xml = renderSitemap([post], cases);
     for (const path of ['/', '/things', '/hire', '/work', '/blog', '/work/fixture-case', '/blog/fixture-post']) {
         expect(xml).toContain(`<loc>https://esp-9.dev${path}</loc>`);
@@ -35,18 +35,18 @@ test('robots allows every crawler and advertises the sitemap', () => {
 });
 
 test('llms uses existing copy and links in the llmstxt structure', () => {
-    const llms = renderLlms(index, hire, [post], CASES);
+    const llms = renderLlms(index, hire, [post], SEED.works);
     expect(llms).toStartWith(`# ${homeName}\n\n> ${homeDescription}\n\n`);
     for (const heading of ['## HIRE', '## LINKS', '## BLOG']) expect(llms).toContain(heading);
     for (const value of ['業務委託の開発', 'スポットの相談', '講師', 'https://x.com/e___sp9']) expect(llms).toContain(value);
     expect(llms).toContain('[A \\[post\\] \\</script\\>](https://esp-9.dev/blog/fixture-post)');
-    for (const item of CASES) expect(llms).toContain(`https://esp-9.dev/work/${item.slug}`);
+    for (const item of SEED.works) expect(llms).toContain(`https://esp-9.dev/work/${item.slug}`);
     expect(renderLlms(index, hire, [], [])).not.toContain('/blog/fixture-post');
 });
 
 test('llms escapes angle brackets so titles cannot become autolinks inside link labels', () => {
     const title = 'A <https://example.com>';
-    const llms = renderLlms(index, hire, [{ ...post, id: 'autolink-post', title }], [{ ...CASES[0]!, slug: 'autolink-case', title }]);
+    const llms = renderLlms(index, hire, [{ ...post, id: 'autolink-post', title }], [{ ...SEED.works[0]!, slug: 'autolink-case', title }]);
     expect(llms).toContain('[A \\<https://example.com\\>](https://esp-9.dev/blog/autolink-post)');
     expect(llms).toContain('[A \\<https://example.com\\>](https://esp-9.dev/work/autolink-case)');
     expect(llms).not.toMatch(/(?<!\\)<https:\/\/example\.com/);
@@ -67,7 +67,7 @@ test('hire, things, work and blog descriptions identify the site owner', () => {
     for (const [html, description] of [
         [hire, hireDescription],
         [things, 'Things I like — gear and objects I actually use, picked by 片田 凌太（Ryota Katada）.'],
-        [renderWorkIndex(), '片田 凌太（Ryota Katada）の仕事の事例と、それを支えているボット運用。'],
+        [renderWorkIndex(SEED.works, SEED.profile.operations), '片田 凌太（Ryota Katada）の仕事の事例と、それを支えているボット運用。'],
         [renderBlogIndex([post]), '技術とガジェットとコーヒーと、日々のこと。片田 凌太（Ryota Katada）のブログです。'],
     ]) expect(html).toContain(`<meta name="description" content="${description}">`);
 });

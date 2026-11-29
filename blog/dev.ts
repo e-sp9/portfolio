@@ -3,6 +3,7 @@ import { BlogSourceError, fetchPosts, type Post } from './microcms';
 import { blogFiles, linkPreviews } from './site';
 import { discoveryFiles } from '../discovery-site';
 import { renderRobots } from '../discovery';
+import { loadSiteContent } from '../cms/dev';
 
 const CONTENT_TYPES: Record<string, string> = {
     html: 'text/html; charset=utf-8',
@@ -52,7 +53,7 @@ export async function serveBlog(req: Request): Promise<Response> {
 export async function serveDiscovery(req: Request): Promise<Response> {
     const path = new URL(req.url).pathname.slice(1);
     try {
-        const content = path === 'robots.txt' ? renderRobots() : (await discoveryFiles(await loadPosts())).get(path);
+        const content = path === 'robots.txt' ? renderRobots() : (await discoveryFiles(await loadPosts(), (await loadSiteContent()).works)).get(path);
         return new Response(content, { headers: { 'Content-Type': path.endsWith('.xml') ? CONTENT_TYPES.xml! : CONTENT_TYPES.txt! } });
     } catch (error) {
         if (!(error instanceof BlogSourceError)) throw error;

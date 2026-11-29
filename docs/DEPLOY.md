@@ -4,7 +4,7 @@
 定義は [.github/workflows/deploy.yml](../.github/workflows/deploy.yml) です。
 
 - `main` に push したとき（PR のマージを含む）
-- microCMS で記事を公開・更新・公開終了・削除したとき（[microCMS の Webhook](#microcms-の-webhook) の設定が必要）
+- microCMS で記事（`blogs`）、事例（`works`）、プロフィール（`profile`）を公開・更新・公開終了・削除したとき（[microCMS の Webhook](#microcms-の-webhook) の設定が必要）
 - GitHub の **Actions → Deploy → Run workflow** から手動で起動したとき
 
 ## 動作
@@ -28,7 +28,7 @@
 | `CLOUDFLARE_API_TOKEN` | 下記の権限で作成した API トークン |
 | `CLOUDFLARE_ACCOUNT_ID` | Cloudflare のアカウント ID |
 | `MICROCMS_SERVICE_DOMAIN` | microCMS のサービスドメイン（`xxx.microcms.io` の `xxx`） |
-| `MICROCMS_API_KEY` | `blogs` API を GET できる microCMS の API キー |
+| `MICROCMS_API_KEY` | `blogs`、`works`、`profile` の3つの API を GET できる microCMS の API キー。付けるのは GET だけ（下の「4. works と profile を用意する」） |
 
 ### 1. Cloudflare の API トークンを作成する
 
@@ -118,6 +118,34 @@ microCMS に渡すトークンを、fine-grained personal access token で作り
 1. microCMS で、公開中の記事を1件更新する。
 2. GitHub の **Actions → Deploy** に、`repository_dispatch` で起動した実行が出ることを確かめる。
 
+### 4. works と profile を用意する
+
+/work と、トップの SKILLS・CAREER・WORK・MAKING・WRITING（ほかのサイトの記事）は、ビルドのときに microCMS の `works` API と `profile` API から読みます。この2つの API を読むコードを `main` に入れる前に、次の1〜5を済ませてください。API がないか、`profile` が公開されていないと、ビルドが失敗してデプロイが毎回止まります。記事を更新しても `/blog` に出なくなります。
+
+1. 管理画面で API を2つ作る。「APIスキーマを定義」の画面で「ファイルインポートする場合はこちらから」を選び、スキーマのファイルを読み込みます。
+
+   | API名 | エンドポイント | 型 | スキーマのファイル |
+   | --- | --- | --- | --- |
+   | 事例（WORK） | `works` | リスト形式 | `cms/schema/works.json` |
+   | プロフィール | `profile` | オブジェクト形式 | `cms/schema/profile.json` |
+
+2. 本番用のキー（Secret と手元の `.env` の `MICROCMS_API_KEY`）の権限を確かめる。サイドバーの「○個のAPIキー」からキーを開き、GET だけを付けます。「下書きコンテンツの全取得」と「公開終了コンテンツの全取得」は付けません。付いていると、一度も公開していない下書きや、公開を終えたコンテンツまで、ビルドが読めるようになります。一度も公開していない事例はビルドが外しますが、公開を終えた事例は見分けられず、サイトに出ます。POST・PUT・PATCH・DELETE も付けません。デフォルト権限に GET があれば、新しい API も GET できます。API ごとの個別権限にしているなら、`works` と `profile` にも GET だけを付けます。
+3. ポートフォリオPM が、片田さんの許可を取ってから、`cms/seed/` の中身を API で入れて公開の状態にする。`works.json` は1件ずつ `PUT /api/v1/works/<id>`（`id` を除いた残りが本文）で、`profile.json` は `PATCH /api/v1/profile` の本文です。書き込みには本番用とは別に、`works` の PUT と `profile` の PATCH だけを付けたキーを使います。
+4. 中身がまだない `profile` に PATCH できなかったときは、片田さんが管理画面で `profile` を一度保存してから、ポートフォリオPM がもう一度入れる。
+5. 本番用のキーで読めることを確かめる。`.env` に本番用のキーがある手元で `bun ./cms/check.ts` を実行し、事例の件数と ID、パネルの件数が出ることと、最後の行が `The same as cms/seed/.` であることを確かめます。エラーが出たら、下の「困ったとき」を見てください。
+
+`works` か `profile` を読めないときや、読んだ値がサイトに出せない形のとき（必須の項目が空、リンクが `http(s)` でない、コンテンツIDに英大文字や `_` がある、コンテンツIDが `404` か `index`、事例の一覧が途中までしか取れないなど）は、ビルドが失敗してデプロイしません。本番は前回のデプロイのまま残ります。コードに中身の写しを持たせて、それでビルドを続けることはしません。写しは microCMS より古くなるので、それでデプロイすると、microCMS で直したり外したりした中身が本番に戻るためです。事例が0件のときはビルドを止めず、トップの WORK と `/work` に「まだありません。」と出します。
+
+### 5. works と profile にも Webhook を足す
+
+`works` と `profile` を更新したときもデプロイが起動するように、それぞれの API に `blogs` と同じ Webhook を足します。Webhook は API ごとの設定なので、`blogs` に足したものだけでは、`works` と `profile` を更新してもデプロイは起動しません。
+
+1. microCMS の管理画面で `works` API を開き、**API設定 → Webhook** を開く。
+2. **追加** から **GitHub Actions** を選び、手順2の表と同じ値を入れる。GitHubトークンは手順1で作ったものを使い、トリガーイベント名は `microcms-content-changed` にします。
+3. 通知タイミングは `blogs` と同じ3つ（コンテンツの公開時・更新時、コンテンツの公開終了時、公開中コンテンツの削除時）にチェックを入れて、保存する。
+4. `profile` API でも 1〜3 を行う。
+5. `works` と `profile` で、公開中のコンテンツをそれぞれ1件更新し、**Actions → Deploy** に `repository_dispatch` で起動した実行が出ることを確かめる。
+
 ### 困ったとき
 
 | 症状 | 直し方 |
@@ -126,6 +154,12 @@ microCMS に渡すトークンを、fine-grained personal access token で作り
 | ビルドのステップが `Missing MICROCMS_...` で失敗する | GitHub に microCMS の Secret が登録されているかを確かめる |
 | ビルドのステップが `microCMS answered 401` などで失敗する | Secret のサービスドメインと API キーの値を確かめる。本番の `/blog` は前回のデプロイのまま |
 | カテゴリやタグの名前を変えても `/blog` に反映されない | カテゴリやタグを別の API で管理している場合、その変更ではこの Webhook は動かない。**Run workflow** から手動で実行する |
+| `works` か `profile` を更新しても Deploy が起動しない | その API に Webhook があるかを確かめる。Webhook は API ごとの設定（手順5） |
+| ビルドのステップが `microCMS answered 404 for /works`（または `/profile`）で失敗する | エンドポイントが `works` と `profile` になっているか、コンテンツが公開されているか、`MICROCMS_API_KEY` で2つの API を GET できるかを確かめる（手順4）。本番は前回のデプロイのまま |
+| ビルドのステップが `/profile has never been published` で失敗する | 管理画面で `profile` を公開する。本番は前回のデプロイのまま |
+| ビルドのステップが `microCMS listed 1 of the 2 contents of /works` や `/works changed while it was being read` で失敗する | 読んでいる途中に事例が増えたり減ったりすると出る。**Run workflow** から実行し直す。本番は前回のデプロイのまま |
+| ビルドのステップが `/profile skills[2] has no level between 0 and 100.` のように、API と項目の名前を出して失敗する | エラーに出た API と項目の値を microCMS で直して公開する。本番は前回のデプロイのまま |
+| 公開していない事例や、公開を終えた中身がサイトに出る | 本番用のキーから「下書きコンテンツの全取得」と「公開終了コンテンツの全取得」を外す（手順4） |
 
 ## 注意
 

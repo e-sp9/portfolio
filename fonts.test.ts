@@ -2,7 +2,7 @@ import { expect, test } from 'bun:test';
 import type { Post } from './blog/microcms';
 import { renderIndex as blogIndex, renderPost } from './blog/pages';
 import { renderNotFound } from './not-found/page';
-import { CASES } from './work/cases';
+import { SEED } from './cms/seed';
 import { renderCase, renderIndex as workIndex } from './work/pages';
 
 function expectNonBlockingFonts(html: string): void {
@@ -26,7 +26,7 @@ test('generated blog, work and 404 pages load fonts the same way', async () => {
         publishedAt: '2025-01-01T00:00:00Z', revisedAt: '2025-01-01T00:00:00Z',
         category: null, tags: [], eyecatch: null, ogImage: null,
     };
-    const pages = [blogIndex([post]), await renderPost([post], 0), workIndex(),
-        ...CASES.map((_, index) => renderCase(index)), renderNotFound()];
+    const pages = [blogIndex([post]), await renderPost([post], 0), workIndex(SEED.works, SEED.profile.operations),
+        ...SEED.works.map((_, index) => renderCase(SEED.works, index)), renderNotFound()];
     for (const html of pages) expectNonBlockingFonts(html);
 });

@@ -21,12 +21,12 @@ Bun.serve({
     "/robots.txt": serveDiscovery,
     "/llms.txt": serveDiscovery,
     // The blog comes from microCMS: rendered on request here, written to
-    // dist/ by the build (blog/build.ts).
+    // dist/ by the build (blog/build.ts, run from cms/build.ts).
     "/blog": serveBlog,
     "/blog/*": orNotFound(serveBlog),
     "/blog.css": serveBlogStyles,
-    // The cases come from work/cases.ts: rendered on request here, written to
-    // dist/ by the build (work/build.ts).
+    // The cases come from microCMS (cms/content.ts): rendered on request here, written to
+    // dist/ by the build (work/build.ts, run from cms/build.ts).
     "/work": serveWork,
     "/work/*": orNotFound(serveWork),
     "/work.css": serveWork,

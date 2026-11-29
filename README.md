@@ -12,7 +12,7 @@ rendered as translucent glass with crisp feature edges, framed by status panels.
 - [Bun](https://bun.com) — runtime, bundler, and dev server (HTML imports, no bundler config)
 - [Three.js](https://threejs.org) — WebGL rendering: AgX tone mapping, fat edge lines via `LineSegments2`
 - [glTF Transform](https://gltf-transform.dev) — `.glb` export in the model generation scripts
-- [microCMS](https://microcms.io) — where the blog posts are written; fetched at build time
+- [microCMS](https://microcms.io) — where the blog posts, the cases at `/work` and the panels of the top page are written; fetched at build time
 - [Shiki](https://shiki.style) — syntax highlighting of the code blocks in posts, also at build time
 - [Cloudflare Workers](https://workers.cloudflare.com) — static assets plus a tiny Worker that 301-redirects `www.esp-9.dev` to the apex
 
@@ -24,7 +24,8 @@ bun run dev     # http://localhost:3000 with HMR
 bun test        # tests of the blog and /work generators
 ```
 
-`/blog` needs the microCMS credentials in `.env` (see [Blog](#blog)); the other pages work without them.
+`/blog` and `/work` need the microCMS credentials in `.env` (see [Blog](#blog)); the other pages work without them.
+The panels of the top page that come from microCMS stay empty until the site is built (see [Work and the top page](#work-and-the-top-page)).
 
 ## Build & deploy
 
@@ -33,9 +34,11 @@ bun run build   # bundle index.html + things.html + hire.html into dist/, genera
 bun run deploy  # wrangler deploy
 ```
 
-The blog comes right after the pages are bundled, since it also writes into the top page (see
-[On the top page](#on-the-top-page)). Without the microCMS credentials, or when the posts cannot be
-fetched, the build stops there with an error, on GitHub Actions too: a deploy never goes out without `/blog`.
+Everything that comes from microCMS is built right after the pages are bundled, since it also writes
+into the top page (see [On the top page](#on-the-top-page)), by one step, [cms/build.ts](cms/build.ts):
+it reads the cases and the profile once, then builds the blog and /work from them. Without the microCMS
+credentials, or when the content cannot be fetched, the build stops there with an error, on GitHub
+Actions too: a deploy never goes out without `/blog` or `/work`.
 
 Pushing to `main`, and publishing, updating, unpublishing or deleting a post in microCMS, deploy
 automatically via GitHub Actions ([.github/workflows/deploy.yml](.github/workflows/deploy.yml)).
@@ -77,13 +80,55 @@ name, category, a one-liner, and a link. To add one: drop the photo into `public
 and add one entry to [things.ts](things.ts). The page is `things.html` +
 `things-page.ts` + `things.css`, built alongside the top page.
 
-## Work
+## Work and the top page
 
 [`/work`](https://esp-9.dev/work) shows my client work as case studies: a card per case, then a
-section on the bot operation behind them. Each case gets a page at `/work/<slug>`. The text lives in
-[work/cases.ts](work/cases.ts), and the build ([work/build.ts](work/build.ts)) writes static HTML plus
-one stylesheet ([work.css](work.css)). To add a case, add one entry there, and a card for it to the
-WORK panel in `index.html`; the tests check that the top page and the manifest agree.
+section on the bot operation behind them. Each case gets a page at `/work/<slug>`. The build
+([work/build.ts](work/build.ts), run from [cms/build.ts](cms/build.ts)) writes static HTML plus one
+stylesheet ([work.css](work.css)). With no case, the WORK panel and `/work` say `まだありません。`.
+
+The text is kept in microCMS, in two APIs besides the blog, and read at build time
+([cms/content.ts](cms/content.ts)):
+
+- `works` (list): one content per case. Its content ID is the `<slug>` of the page, so it is written
+  in lowercase letters, digits and hyphens, and is neither `404` nor `index`: the static assets would
+  serve `work/404.html` for every missing `/work/…`, and `work/index.html` at `/work/`. The cases are
+  shown in the order of their `order` field. A case that has never been published is left out.
+- `profile` (object): SKILLS, CAREER, MAKING and the posts on other sites in WRITING, one repeater
+  field each, then the closing section of `/work`.
+
+The same build step writes the entries of SKILLS, CAREER, WORK (a card per case), MAKING and the
+posts on other sites into the bundled `dist/index.html` ([cms/home.ts](cms/home.ts)), where
+[index.html](index.html) has an empty place for each. So adding a case or editing a panel needs no
+change to the code: the change in microCMS starts a deploy (see [docs/DEPLOY.md](docs/DEPLOY.md)).
+`bun run dev` serves `index.html` as it is, with those panels empty; to see them, build and serve `dist/`.
+`/work` in `bun run dev` is read from microCMS, like `/blog`.
+
+When microCMS cannot be read, or what it answers does not fit (a field left empty, a link that is not
+`http(s)`, a date not on the calendar, a content ID that cannot be a URL, a list of cases that does not
+come whole, a profile never published), the build stops with an error that says where, and nothing is
+deployed: the live site stays as the last deploy left it. The content is never taken from a copy kept
+in the code, since a copy would go stale and bring back what was changed or taken out in microCMS.
+
+The key the build reads with (`MICROCMS_API_KEY`) may only GET. With "下書きコンテンツの全取得" or
+"公開終了コンテンツの全取得" it would also read drafts and unpublished content; the build leaves out
+cases never published, but cannot tell a case that has been unpublished.
+
+The schemas of the two APIs are in [cms/schema/](cms/schema/), in the shape of microCMS's API schema
+export, to import when creating the APIs. [cms/seed/](cms/seed/) holds the content they started with,
+as it is put into microCMS: `works.json` is a list of cases (`PUT /api/v1/works/<id>` with the rest of
+each entry as the body), `profile.json` the body of `PATCH /api/v1/profile`. The build never reads the
+seed; the tests do, as the content of the site.
+
+The first time, before the code that reads the two APIs goes into `main` (steps in
+[docs/DEPLOY.md](docs/DEPLOY.md), section 4):
+
+1. Create the two APIs from the schema files, and check that `MICROCMS_API_KEY` may GET them and nothing more.
+2. With my go-ahead, the portfolio PM (a bot) puts the seed in through the API, published, with a key of
+   its own that may PUT `works` and PATCH `profile`. If `profile`, still empty, does not take the PATCH,
+   I save it once in the admin screen and the PM puts it in again.
+3. Run `bun ./cms/check.ts` with the production key in `.env`: it reads the two APIs as the build does and
+   prints the cases and the counts of each panel, then whether that is the same as `cms/seed/`.
 
 ## Hire
 
@@ -114,7 +159,7 @@ The microCMS credentials are kept in a local `.env` (git-ignored), and as GitHub
 
 ```bash
 MICROCMS_SERVICE_DOMAIN=...   # the "xxx" of xxx.microcms.io
-MICROCMS_API_KEY=...          # a key that can GET the `blogs` API
+MICROCMS_API_KEY=...          # a key that can GET the `blogs`, `works` and `profile` APIs (GET only: docs/DEPLOY.md)
 ```
 
 They are used at build time only; the deploy workflow passes them to its build step alone.
@@ -124,7 +169,7 @@ unpublished or deleted, so the live `/blog` follows the CMS without a local buil
 ### On the top page
 
 The WRITING panel of the top page is the way in. It lists the posts tagged `おすすめ` in microCMS,
-newest first, then a link to `/blog`, then my posts on other sites (written in [index.html](index.html)).
+newest first, then a link to `/blog`, then my posts on other sites (from the `profile` API, see [Work and the top page](#work-and-the-top-page)).
 The build puts the tagged posts into the bundled `dist/index.html`
 ([blog/entrance.ts](blog/entrance.ts)), so tagging or untagging a post changes the top page with the
 next deploy, and the webhook starts that deploy. With no post tagged, or no such tag at all, the

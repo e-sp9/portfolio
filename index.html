@@ -97,152 +97,35 @@
         <div class="mobile-content">
             <!-- Left Sidebar -->
             <div id="sidebar-l">
-                <!-- SKILLS Panel -->
+                <!-- SKILLS Panel (the entries come from the profile API in microCMS; the build writes them in: cms/home.ts) -->
                 <div class="panel">
                     <h2 class="ph"><span class="dot g"></span> SKILLS</h2>
-                    <div class="pc">
-                        <div class="skill-row">
-                            <span class="skill-name">TypeScript</span>
-                            <div class="skill-bar">
-                                <div class="skill-fill" style="width:90%"></div>
-                            </div>
-                        </div>
-                        <div class="skill-row">
-                            <span class="skill-name">React</span>
-                            <div class="skill-bar">
-                                <div class="skill-fill" style="width:85%"></div>
-                            </div>
-                        </div>
-                        <div class="skill-row">
-                            <span class="skill-name">Cloudflare</span>
-                            <div class="skill-bar">
-                                <div class="skill-fill" style="width:75%"></div>
-                            </div>
-                        </div>
-                        <div class="skill-row">
-                            <span class="skill-name">Hono</span>
-                            <div class="skill-bar">
-                                <div class="skill-fill" style="width:70%"></div>
-                            </div>
-                        </div>
-                        <div class="skill-row">
-                            <span class="skill-name">AWS</span>
-                            <div class="skill-bar">
-                                <div class="skill-fill" style="width:65%"></div>
-                            </div>
-                        </div>
-                        <div class="skill-row">
-                            <span class="skill-name">React&nbsp;Native</span>
-                            <div class="skill-bar">
-                                <div class="skill-fill" style="width:60%"></div>
-                            </div>
-                        </div>
-                        <div class="skill-row">
-                            <span class="skill-name">Rust</span>
-                            <div class="skill-bar">
-                                <div class="skill-fill" style="width:60%"></div>
-                            </div>
-                        </div>
-                        <div class="skill-row">
-                            <span class="skill-name">Golang</span>
-                            <div class="skill-bar">
-                                <div class="skill-fill" style="width:60%"></div>
-                            </div>
-                        </div>
-                        <div class="skill-row">
-                            <span class="skill-name">KiCad</span>
-                            <div class="skill-bar">
-                                <div class="skill-fill" style="width:30%"></div>
-                            </div>
-                        </div>
-                        <div class="skill-row">
-                            <span class="skill-name">Autodesk&nbsp;Fusion</span>
-                            <div class="skill-bar">
-                                <div class="skill-fill" style="width:30%"></div>
-                            </div>
-                        </div>
-                    </div>
+                    <div class="pc" id="skills"></div>
                 </div>
 
-                <!-- CAREER Panel -->
+                <!-- CAREER Panel (from the profile API, like SKILLS) -->
                 <div class="panel">
                     <h2 class="ph"><span class="dot a"></span> CAREER</h2>
-                    <div class="pc">
-                        <div class="career-entry">
-                            <div class="career-year">2026 -</div>
-                            <div class="career-role">Forward Deployed Engineer</div>
-                            <div class="career-company">ONSITE</div>
-                        </div>
-                        <div class="career-entry">
-                            <div class="career-year">2025 - 2026</div>
-                            <div class="career-role">Product Engineer</div>
-                            <div class="career-company">microCMS</div>
-                        </div>
-                        <div class="career-entry">
-                            <div class="career-year">2023 - 2025</div>
-                            <div class="career-role">Senior Engineer</div>
-                            <div class="career-company">GIG</div>
-                        </div>
-                        <div class="career-entry">
-                            <div class="career-year">2023 - 2023</div>
-                            <div class="career-role">Junior Engineer</div>
-                            <div class="career-company">PostCoffee</div>
-                        </div>
-                        <div class="career-entry">
-                            <div class="career-year">2020 - 2023</div>
-                            <div class="career-role">Junior Engineer</div>
-                            <div class="career-company">FundastA</div>
-                        </div>
-                        <div class="career-entry">
-                            <div class="career-year">2017 - 2020</div>
-                            <div class="career-role">Barista</div>
-                            <div class="career-company">Cafe in Nagoya</div>
-                        </div>
-                    </div>
+                    <div class="pc" id="career"></div>
                 </div>
             </div>
 
             <!-- Right Sidebar -->
             <div id="sidebar-r">
-                <!-- WORK Panel (cases from work/cases.ts; work.test.ts keeps the two in step) -->
+                <!-- WORK Panel (a card per case in the works API, the same cases as /work; written in by the build: cms/home.ts) -->
                 <div class="panel" lang="ja">
                     <div class="ph"><h2><span class="dot a"></span> WORK</h2><a class="ph-link" href="/work">ALL &rarr;</a></div>
-                    <div class="pc">
-                        <a class="work-entry" href="/work/staffing-db">
-                            <span class="work-name">大手人材会社向けの人材紹介データベース</span>
-                            <span class="work-desc">人材紹介業務の基幹システムを、業務フローの標準化と並行して開発した。</span>
-                        </a>
-                        <a class="work-entry" href="/work/vc-crm">
-                            <span class="work-name">ベンチャーキャピタル向けCRM</span>
-                            <span class="work-desc">いろいろなツールに散らばっていたデータを集めて、Notionのビューから管理できるようにした。保守の一部はHOOTL（人の手を介さない運用）で提供している。</span>
-                        </a>
-                    </div>
+                    <div class="pc" id="works"></div>
                 </div>
 
-                <!-- MAKING Panel (what I build as a hobby) -->
+                <!-- MAKING Panel (what I build as a hobby; from the profile API, like SKILLS) -->
                 <div class="panel">
                     <h2 class="ph"><span class="dot b"></span> MAKING</h2>
-                    <div class="pc" lang="ja">
-                        <div class="project-entry">
-                            <a class="project-name" href="https://yokocho.build" target="_blank">Build Guide Yokocho</a>
-                            <div class="project-desc">自作キーボードのビルドガイドを横断的に集めるポータル。</div>
-                            <div class="project-tech">Astro / TypeScript<a class="project-repo"
-                                    href="https://github.com/e-sp9/build-guide-yokocho" target="_blank">REPO</a></div>
-                        </div>
-                        <div class="project-entry">
-                            <a class="project-name" href="https://github.com/e-sp9/wakizashi" target="_blank">Wakizashi</a>
-                            <div class="project-desc">極限までミニマルな36キーのBLE無線キーボード。</div>
-                            <div class="project-tech">Kailh Choc V2 / XIAO nRF52840 / RMK (Rust)</div>
-                        </div>
-                        <div class="project-entry">
-                            <a class="project-name" href="https://github.com/e-sp9/portfolio" target="_blank">esp-9.dev</a>
-                            <div class="project-desc">CRTモニター風のサイトで、所有するガジェットの3Dモデルをコードで作って表示している。</div>
-                            <div class="project-tech">Bun / Three.js / Cloudflare</div>
-                        </div>
-                    </div>
+                    <div class="pc" lang="ja" id="making"></div>
                 </div>
 
-                <!-- WRITING Panel (the build puts the posts tagged おすすめ in microCMS into #writing-picks: blog/entrance.ts) -->
+                <!-- WRITING Panel (the build puts the posts tagged おすすめ in microCMS into #writing-picks: blog/entrance.ts,
+                     and the posts on other sites from the profile API into #writing-elsewhere: cms/home.ts) -->
                 <div class="panel" id="writing">
                     <h2 class="ph"><span class="dot a"></span> WRITING</h2>
                     <div class="pc">
@@ -252,24 +135,7 @@
                             <span class="link-label">All posts</span>
                             <span class="link-arrow">&rarr;</span>
                         </a>
-                        <div class="writing-elsewhere" lang="ja">
-                            <a class="writing-entry" href="https://blog.microcms.io/environments-read-permissions" target="_blank" rel="noopener">
-                                <span class="writing-title">環境ごとに読み取り権限を設定できるようになりました</span>
-                                <span class="writing-meta"><time datetime="2026-07">2026.07</time> · microCMS Blog</span>
-                            </a>
-                            <a class="writing-entry" href="https://blog.microcms.io/repeat-field-ui-update" target="_blank" rel="noopener">
-                                <span class="writing-title">繰り返しフィールドのUIを改善しました</span>
-                                <span class="writing-meta"><time datetime="2026-05">2026.05</time> · microCMS Blog</span>
-                            </a>
-                            <a class="writing-entry" href="https://blog.microcms.io/api-grouping" target="_blank" rel="noopener">
-                                <span class="writing-title">APIをグルーピング<wbr>できるようになりました</span>
-                                <span class="writing-meta"><time datetime="2025-07">2025.07</time> · microCMS Blog</span>
-                            </a>
-                            <a class="writing-entry" href="https://giginc.co.jp/blog/interview/engineer-katada" target="_blank" rel="noopener">
-                                <span class="writing-title">すべては良いプロダクトを作るために。エンジニアの枠を越えて、できることは全部やる</span>
-                                <span class="writing-meta"><time datetime="2024-10-04">2024.10</time> · GIG interview</span>
-                            </a>
-                        </div>
+                        <div class="writing-elsewhere" id="writing-elsewhere" lang="ja"></div>
                     </div>
                 </div>
 

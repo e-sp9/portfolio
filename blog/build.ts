@@ -10,6 +10,7 @@ import { fetchPreviews, type LinkPreview, pageKey, type PreviewOptions } from '.
 import { BlogSourceError, fetchPosts, type Post } from './microcms';
 import { blogFiles, cardLinks } from './site';
 import { discoveryFiles } from '../discovery-site';
+import { fetchWorks, type Work } from '../cms/content';
 
 type Env = Record<string, string | undefined>;
 
@@ -30,6 +31,14 @@ async function readLinkPreviews(posts: Post[], options?: PreviewOptions): Promis
     return previews;
 }
 
+/** What the blog is built with besides the posts */
+interface BlogOptions {
+    /** The cases at /work, for the sitemap and llms.txt */
+    works?: Work[];
+    /** How the pages of the link cards are read */
+    previews?: PreviewOptions;
+}
+
 /**
  * Generates the blog into `dist`, and puts the posts tagged for the top page into its
  * dist/index.html (blog/entrance.ts).
@@ -38,7 +47,7 @@ async function readLinkPreviews(posts: Post[], options?: PreviewOptions): Promis
  * nothing is written, locally and on GitHub Actions alike. The deploy workflow gets the keys
  * from GitHub Secrets, so a failure there stops the deploy and the live /blog stays as it is.
  */
-export async function buildBlog(env: Env, dist: string, previewOptions?: PreviewOptions): Promise<void> {
+export async function buildBlog(env: Env, dist: string, { works = [], previews: previewOptions }: BlogOptions = {}): Promise<void> {
     const posts = await fetchPosts(env);
     const previews = await readLinkPreviews(posts, previewOptions);
     // A post unpublished since the last build must not linger in a reused dist/
@@ -47,13 +56,15 @@ export async function buildBlog(env: Env, dist: string, previewOptions?: Preview
     for (const [path, render] of files) await Bun.write(join(dist, path), await render());
     // From the same posts as the pages above, so every pick links to an article this build wrote
     await writeEntrance(dist, posts);
-    for (const [path, content] of await discoveryFiles(posts)) await Bun.write(join(dist, path), content);
+    for (const [path, content] of await discoveryFiles(posts, works)) await Bun.write(join(dist, path), content);
     console.log(`Generated /blog: ${posts.length} posts, ${files.size} files, ${picks(posts).length} on the top page`);
 }
 
 if (import.meta.main) {
     try {
-        await buildBlog(process.env, join(import.meta.dir, '../dist'));
+        // Run alone, the blog reads the cases for the sitemap itself. `bun run build` runs it from
+        // cms/build.ts instead, with the cases that step reads once for /work too.
+        await buildBlog(process.env, join(import.meta.dir, '../dist'), { works: await fetchWorks(process.env) });
     } catch (error) {
         if (!(error instanceof BlogSourceError)) throw error;
         console.error(`error: ${error.message}`);

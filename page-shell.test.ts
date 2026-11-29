@@ -3,7 +3,7 @@ import type { Post } from './blog/microcms';
 import { renderIndex as blogIndex, renderPost } from './blog/pages';
 import { renderNotFound } from './not-found/page';
 import { PAGE_ICONS, renderPageShell } from './page-shell';
-import { CASES } from './work/cases';
+import { SEED } from './cms/seed';
 import { renderCase, renderIndex as workIndex } from './work/pages';
 
 const post: Post = {
@@ -29,8 +29,8 @@ function expectShell(html: string): void {
 
 describe('shared page shell', () => {
     test('appears once and in order in every page renderer', async () => {
-        const pages = [blogIndex([]), blogIndex([post]), await renderPost([post], 0), workIndex(),
-            ...CASES.map((_, index) => renderCase(index)), renderNotFound()];
+        const pages = [blogIndex([]), blogIndex([post]), await renderPost([post], 0), workIndex(SEED.works, SEED.profile.operations),
+            ...SEED.works.map((_, index) => renderCase(SEED.works, index)), renderNotFound()];
         for (const html of pages) expectShell(html);
     });
 
@@ -60,7 +60,7 @@ describe('shared page shell', () => {
     });
 
     test('preserves renderer errors for nonexistent content', async () => {
-        expect(() => renderCase(-1)).toThrow(RangeError);
+        expect(() => renderCase(SEED.works, -1)).toThrow(RangeError);
         await expect(renderPost([], 0)).rejects.toThrow(RangeError);
     });
 });
