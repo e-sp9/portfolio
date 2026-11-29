@@ -186,6 +186,8 @@ body.work-page .exp-type:hover {
     /* Lines of even length, broken between phrases rather than inside a word */
     text-wrap: balance;
     word-break: auto-phrase;
+    /* A word longer than the card breaks too: the card does not clip it (.case), and the link must not reach past it */
+    overflow-wrap: anywhere;
 }
 
 .case-link {
@@ -235,6 +237,8 @@ body.work-page .exp-type:hover {
     line-height: 1.7;
     color: var(--txt);
     text-autospace: normal;
+    /* As the title: a word longer than the card breaks inside it */
+    overflow-wrap: anywhere;
 }
 
 /* ─── Sheet ──────────────────────────────────────────────────────────────── */
