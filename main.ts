@@ -9,7 +9,7 @@ import { LineMaterial } from 'three/examples/jsm/lines/LineMaterial.js';
 import { MODELS, type ModelDef } from './models';
 import { initThemeController } from './theme-controller';
 import { applyMaterialTheme, assignMaterials, type ModelMaterials } from './model-materials';
-import { CAMERA, MOBILE_BP, MOBILE_CANVAS, floatHeight, frameZoom, placeModel } from './view';
+import { CAMERA, MOBILE_BP, MOBILE_CANVAS, POLAR, floatHeight, frameZoom, mobileFraming, placeModel, turnReach, type ModelReach } from './view';
 import { advanceAutoMomentum, idleMotion, removeAutoMomentum, shouldClearMomentum } from './idle-motion';
 import { createRenderLoop } from './render-loop';
 import './theme-switch';
@@ -37,6 +37,8 @@ let shown: ModelDef = MODELS[currentIndex]!;
 let isLoadingModel = false;
 let modelLoadError: 'load' | 'unavailable' | null = null;
 let targetScale = 1;
+// How far the shown model reaches through a whole turn on mobile, which frames the view there
+let reach: ModelReach | null = null;
 // How far below the user's angle the camera looks up at the model: easing
 // toward the shown model's lookUp like the scale, and the part of it applied
 // within the controls' polar limits
@@ -89,8 +91,8 @@ function initThree() {
     controls.enableZoom = false;
     controls.autoRotate = idleMotion(reducedMotion, 0).autoRotate;
     controls.autoRotateSpeed = 0.5;
-    controls.minPolarAngle = Math.PI * 0.3;
-    controls.maxPolarAngle = Math.PI * 0.62;
+    controls.minPolarAngle = POLAR.min;
+    controls.maxPolarAngle = POLAR.max;
 
     const orbitControls = controls as OrbitControls & {
         state: number;
@@ -172,6 +174,9 @@ function loadModel(def: ModelDef, opts: { initial?: boolean } = {}) {
             const scaleFactor = placeModel(model, def);
             targetScale = scaleFactor;
             targetLookUp = def.lookUp ?? 0;
+            model.scale.setScalar(scaleFactor);
+            reach = turnReach(model, def, CAMERA.mobile.position);
+            frameView();
             // Pop-in: start slightly small, animate() eases toward targetScale
             model.scale.setScalar(scaleFactor * 0.85);
 
@@ -309,8 +314,6 @@ function handleResize() {
 
     camera.aspect = w / canvasH;
     camera.fov = view.fov;
-    // On desktop, framed for the virtual screen between its bands
-    camera.zoom = isMobile ? 1 : frameZoom(h, h - frameBands());
     if (w !== viewportWidth) {
         camera.position.set(...view.position);
         applied = lowerCamera(lookUp);
@@ -318,8 +321,30 @@ function handleResize() {
     }
     renderer.setDrawingBufferSize(w, canvasH, Math.min(window.devicePixelRatio, MAX_PIXEL_RATIO));
 
-    camera.updateProjectionMatrix();
+    frameView();
     if (edgeMat) edgeMat.resolution.set(w, canvasH);
+}
+
+/**
+ * Zooms the view: on mobile, to the shown model's whole turn between the
+ * header and the model selector; on desktop, to the virtual screen between its bands.
+ */
+function frameView() {
+    const w = window.innerWidth;
+    const h = window.innerHeight;
+    if (!w || !h) return;
+
+    if (w <= MOBILE_BP) {
+        const canvasH = h * MOBILE_CANVAS;
+        const header = document.getElementById('exp-header')?.offsetHeight ?? 0;
+        const { zoom, shift } = reach ? mobileFraming(reach, w, canvasH, header) : { zoom: 1, shift: 0 };
+        camera.zoom = zoom;
+        camera.setViewOffset(w, canvasH, 0, -shift, w, canvasH);
+    } else {
+        camera.zoom = frameZoom(h, h - frameBands());
+        camera.clearViewOffset();
+    }
+    camera.updateProjectionMatrix();
 }
 
 /** Height of the bands above and below the virtual screen (style.css) */
