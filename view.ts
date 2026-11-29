@@ -7,9 +7,16 @@ import type { ModelDef } from './models';
 // inside the frame through a whole turn.
 // ─────────────────────────────────────────────────────────────────────────────
 
-/** At this width and below the page stacks, and the canvas takes MOBILE_CANVAS of the height */
+/** At this width and below the page stacks, and the canvas is MOBILE_CANVAS of the height tall (style.css, 60vh) */
 export const MOBILE_BP = 768;
 export const MOBILE_CANVAS = 0.6;
+
+/**
+ * At this height and below, the model is fitted to the room it has (fitToRoom),
+ * as on mobile, in the desktop layout too: phones held sideways are wider than
+ * MOBILE_BP, and the bands of the virtual screen leave them little height.
+ */
+export const LOW_HEIGHT = 500;
 
 /** Camera per layout before a model's lookUp, looking at the origin */
 export const CAMERA: Record<'desktop' | 'mobile', { fov: number; position: [x: number, y: number, z: number] }> = {
@@ -43,6 +50,27 @@ export const FLOAT = { height: 0.05, bob: 0.025, speed: 0.7 };
 export const POLAR = { min: Math.PI * 0.3, max: Math.PI * 0.62 };
 
 /**
+ * A model's vertices as the turn sweeps them, placed by placeModel and at its
+ * full scale: distance from the y axis and height above the target at its
+ * float height, one pair after another. The edge lines are not in it.
+ */
+export function turnProfile(model: THREE.Object3D, def: ModelDef): Float32Array {
+    const pairs: number[] = [];
+    const v = new THREE.Vector3();
+    model.updateMatrixWorld(true);
+    model.traverse((o) => {
+        // Before the edge lines go in: they are meshes too, with no vertices of the model
+        if (!(o instanceof THREE.Mesh)) return;
+        const p = o.geometry.getAttribute('position');
+        for (let i = 0; i < p.count; i++) {
+            v.fromBufferAttribute(p, i).applyMatrix4(o.matrixWorld);
+            pairs.push(Math.hypot(v.x, v.z), v.y - model.position.y + FLOAT.height - (def.sink ?? 0));
+        }
+    });
+    return Float32Array.from(pairs);
+}
+
+/**
  * How far a model reaches from the middle of the view through a whole turn of
  * the camera and at either end of its bob: up, down and to either side, as the
  * tangent of the angle off the view axis (px at zoom 1 over the focal length).
@@ -53,31 +81,21 @@ export interface TurnReach { up: number; down: number; side: number }
 export interface ModelReach { shown: TurnReach; tilted: TurnReach }
 
 /**
- * The reach of `model`, placed by placeModel and at its full scale, seen from
- * `position` lowered by the model's lookUp (`shown`), and from every angle the
- * user can turn the camera up or down to (`tilted`).
+ * The reach of the model of `profile` (turnProfile) seen from `position`
+ * lowered by its lookUp (`shown`), and from every angle the user can turn the
+ * camera up or down to (`tilted`).
  */
-export function turnReach(model: THREE.Object3D, def: ModelDef, position: readonly [number, number, number]): ModelReach {
+export function turnReach(profile: Float32Array, def: ModelDef, position: readonly [number, number, number]): ModelReach {
     const orbit = new THREE.Spherical().setFromVector3(new THREE.Vector3(...position));
     const lowered = (phi: number) => THREE.MathUtils.clamp(phi + (def.lookUp ?? 0), POLAR.min, POLAR.max);
     const shown = reachFrom(orbit.radius, lowered(orbit.phi), lowered(orbit.phi));
     const tilted = reachFrom(orbit.radius, lowered(POLAR.min), lowered(POLAR.max));
-    const v = new THREE.Vector3();
-    model.updateMatrixWorld(true);
-    model.traverse((o) => {
-        // Before the edge lines go in: they are meshes too, with no vertices of the model
-        if (!(o instanceof THREE.Mesh)) return;
-        const p = o.geometry.getAttribute('position');
-        for (let i = 0; i < p.count; i++) {
-            v.fromBufferAttribute(p, i).applyMatrix4(o.matrixWorld);
-            const r = Math.hypot(v.x, v.z);
-            for (const bob of [FLOAT.bob, -FLOAT.bob]) {
-                const y = v.y - model.position.y + FLOAT.height - (def.sink ?? 0) + bob;
-                shown.add(r, y);
-                tilted.add(r, y);
-            }
+    for (let i = 0; i < profile.length; i += 2) {
+        for (const bob of [FLOAT.bob, -FLOAT.bob]) {
+            shown.add(profile[i]!, profile[i + 1]! + bob);
+            tilted.add(profile[i]!, profile[i + 1]! + bob);
         }
-    });
+    }
     return { shown: shown.reach, tilted: tilted.reach };
 }
 
@@ -127,33 +145,41 @@ function reachFrom(distance: number, low: number, high: number) {
     };
 }
 
-/** On mobile the model as shown takes this share of the width at most through its turn (a flat model about 80% face on), */
-export const MOBILE_WIDTH = 0.84;
-/** and keeps this far (px) below the header and above the canvas's bottom edge, where the model selector sits */
-export const MOBILE_GAP = 16;
+/**
+ * The part of the canvas a model has to itself, in px from the canvas's top:
+ * below `top` (the header), above `bottom` (the model selector, where it lies
+ * over the canvas) and within `side` either way of the middle (the sidebars).
+ */
+export interface Room { top: number; bottom: number; side: number }
 
 /**
- * Camera zoom and downward shift (px) for a mobile canvas `width` × `height`
- * with a `header` px tall over its top: the model as large as it can be with
- * its whole turn as shown inside MOBILE_WIDTH and MOBILE_GAP, and turned up or
- * down as far as it goes, still on the canvas and below the header. It is
- * centered between the header and the bottom edge as far as the tilts let it be.
+ * How a model fits its room. As shown, its whole turn keeps `gap` px from the
+ * top and the bottom of the room and takes `width` of its width at most (a
+ * flat model about 80% face on); turned up or down as far as it goes, it keeps
+ * `edge` px from every side, past the edge lines and their antialiasing.
  */
-export function mobileFraming({ shown, tilted }: ModelReach, width: number, height: number, header: number) {
-    const focal = height / 2 / Math.tan(THREE.MathUtils.degToRad(CAMERA.mobile.fov / 2));
+export const ROOM = { width: 0.84, gap: 16, edge: 1 };
+
+/**
+ * Camera zoom and downward shift (px) for a canvas `height` px tall seen
+ * through `fov`: the model as large as ROOM lets it be in `room`, centered
+ * between its top and bottom as far as the tilts let it be.
+ */
+export function fitToRoom({ shown, tilted }: ModelReach, height: number, fov: number, room: Room) {
+    const focal = height / 2 / Math.tan(THREE.MathUtils.degToRad(fov / 2));
     const frames = [
-        { reach: shown, top: header + MOBILE_GAP, bottom: height - MOBILE_GAP, width: MOBILE_WIDTH * width },
-        { reach: tilted, top: header, bottom: height, width },
+        { reach: shown, top: room.top + ROOM.gap, bottom: room.bottom - ROOM.gap, side: ROOM.width * room.side },
+        { reach: tilted, top: room.top + ROOM.edge, bottom: room.bottom - ROOM.edge, side: room.side - ROOM.edge },
     ];
     let zoom = Infinity;
     for (const a of frames) {
-        zoom = Math.min(zoom, a.width / (2 * focal * a.reach.side));
+        zoom = Math.min(zoom, a.side / (focal * a.reach.side));
         // a's top and b's bottom both fit, whatever the shift
         for (const b of frames) zoom = Math.min(zoom, (b.bottom - a.top) / (focal * (a.reach.up + b.reach.down)));
     }
     const lowest = Math.max(...frames.map((f) => f.top - height / 2 + zoom * focal * f.reach.up));
     const highest = Math.min(...frames.map((f) => f.bottom - height / 2 - zoom * focal * f.reach.down));
-    const middle = (header + height) / 2;
+    const middle = (room.top + room.bottom) / 2;
     const centered = middle - height / 2 - zoom * focal * (shown.down - shown.up) / 2;
     return { zoom, shift: THREE.MathUtils.clamp(centered, lowest, highest) };
 }
