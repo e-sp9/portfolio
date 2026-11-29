@@ -1566,6 +1566,28 @@ body.dark-mode .panel:hover {
     }
 }
 
+/* Held upright, the canvas takes 70% of the height, so the tall models (the Game Boy
+   Color, the SP) come out nearly as wide as the others (Issue #90). svh is the height with
+   the browser's bars showing, so the canvas keeps its size while they come and go; vh
+   where svh is unknown. Sideways it keeps 60vh (above). */
+@media (max-width: 768px) and (orientation: portrait) {
+    #three-canvas {
+        height: 70vh !important;
+        height: 70svh !important;
+    }
+
+    #loader {
+        top: 35vh;
+        top: 35svh;
+    }
+
+    #scanlines,
+    #dither {
+        height: 70vh;
+        height: 70svh;
+    }
+}
+
 @media (max-width: 768px), (pointer: coarse) {
     .exp-btn {
         position: relative;

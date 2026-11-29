@@ -9,7 +9,7 @@ import { LineMaterial } from 'three/examples/jsm/lines/LineMaterial.js';
 import { MODELS, type ModelDef } from './models';
 import { initThemeController } from './theme-controller';
 import { applyMaterialTheme, assignMaterials, type ModelMaterials } from './model-materials';
-import { CAMERA, MOBILE_BP, MOBILE_CANVAS, floatHeight, frameZoom, placeModel } from './view';
+import { CAMERA, LOW_HEIGHT, MOBILE_BP, POLAR, fitToRoom, floatHeight, frameZoom, placeModel, turnProfile, turnReach, type ModelReach, type Room } from './view';
 import { advanceAutoMomentum, idleMotion, removeAutoMomentum, shouldClearMomentum } from './idle-motion';
 import { createRenderLoop } from './render-loop';
 import './theme-switch';
@@ -37,6 +37,11 @@ let shown: ModelDef = MODELS[currentIndex]!;
 let isLoadingModel = false;
 let modelLoadError: 'load' | 'unavailable' | null = null;
 let targetScale = 1;
+// The shown model's vertices as the turn sweeps them, and how far they reach
+// seen through each camera (worked out when first needed): on mobile and low
+// screens, they fit the view to the model
+let profile: Float32Array | null = null;
+const reaches = new Map<(typeof CAMERA)[keyof typeof CAMERA], ModelReach>();
 // How far below the user's angle the camera looks up at the model: easing
 // toward the shown model's lookUp like the scale, and the part of it applied
 // within the controls' polar limits
@@ -89,13 +94,14 @@ function initThree() {
     controls.enableZoom = false;
     controls.autoRotate = idleMotion(reducedMotion, 0).autoRotate;
     controls.autoRotateSpeed = 0.5;
-    controls.minPolarAngle = Math.PI * 0.3;
-    controls.maxPolarAngle = Math.PI * 0.62;
+    controls.minPolarAngle = POLAR.min;
+    controls.maxPolarAngle = POLAR.max;
 
     const orbitControls = controls as OrbitControls & {
         state: number;
         _sphericalDelta: THREE.Spherical;
         _getAutoRotationAngle(deltaTime: number | null): number;
+        _rotateUp(angle: number): void;
     };
     const update = controls.update.bind(controls);
     // Pointer handlers also call update(), so track their damping steps too.
@@ -113,6 +119,16 @@ function initThree() {
         return changed;
     };
 
+    // On a touch screen a finger moving up or down scrolls the page, and one moving
+    // across turns the model without tilting it: the browser pans the page vertically
+    // (pan-y), and a touch drag leaves the polar angle alone. The mouse turns and tilts as before.
+    canvas.style.touchAction = 'pan-y';
+    const rotateUp = orbitControls._rotateUp.bind(controls);
+    orbitControls._rotateUp = (angle) => {
+        // The controls' states from TOUCH_ROTATE (3) on are touches
+        if (orbitControls.state < 3) rotateUp(angle);
+    };
+
     // Lighting
     ambientLight = new THREE.AmbientLight(0x405570, 2.0);
     scene.add(ambientLight);
@@ -127,6 +143,8 @@ function initThree() {
 
     handleResize();
     window.addEventListener('resize', handleResize);
+    // The canvas also changes size without the window, as when a scrollbar comes or goes
+    new ResizeObserver(handleResize).observe(canvas);
 
     // Apply theme to Three.js objects (lighting)
     applyTheme();
@@ -172,6 +190,10 @@ function loadModel(def: ModelDef, opts: { initial?: boolean } = {}) {
             const scaleFactor = placeModel(model, def);
             targetScale = scaleFactor;
             targetLookUp = def.lookUp ?? 0;
+            model.scale.setScalar(scaleFactor);
+            profile = turnProfile(model, def);
+            reaches.clear();
+            frameView();
             // Pop-in: start slightly small, animate() eases toward targetScale
             model.scale.setScalar(scaleFactor * 0.85);
 
@@ -299,27 +321,70 @@ let viewportWidth = 0;
 function handleResize() {
     renderDirty = true;
     const w = window.innerWidth;
-    const h = window.innerHeight;
-    if (!w || !h) return;
+    // Drawn at the size the canvas is shown at: on mobile 70svh or 60vh, which holds
+    // while a phone's address bar comes and goes and window.innerHeight changes
+    const { width, height } = renderer.domElement.getBoundingClientRect();
+    if (!w || !width || !height) return;
 
-    const isMobile = w <= MOBILE_BP;
-    // On mobile, canvas is 60vh
-    const canvasH = isMobile ? h * MOBILE_CANVAS : h;
-    const view = isMobile ? CAMERA.mobile : CAMERA.desktop;
-
-    camera.aspect = w / canvasH;
+    const view = w <= MOBILE_BP ? CAMERA.mobile : CAMERA.desktop;
+    camera.aspect = width / height;
     camera.fov = view.fov;
-    // On desktop, framed for the virtual screen between its bands
-    camera.zoom = isMobile ? 1 : frameZoom(h, h - frameBands());
     if (w !== viewportWidth) {
         camera.position.set(...view.position);
         applied = lowerCamera(lookUp);
         viewportWidth = w;
     }
-    renderer.setDrawingBufferSize(w, canvasH, Math.min(window.devicePixelRatio, MAX_PIXEL_RATIO));
+    renderer.setDrawingBufferSize(width, height, Math.min(window.devicePixelRatio, MAX_PIXEL_RATIO));
 
+    frameView();
+    if (edgeMat) edgeMat.resolution.set(width, height);
+}
+
+/**
+ * Zooms the view: on mobile and on low screens, to the shown model's whole turn
+ * in the room it has on the canvas; on desktop, to the virtual screen between its bands.
+ */
+function frameView() {
+    const w = window.innerWidth;
+    const h = window.innerHeight;
+    const box = renderer.domElement.getBoundingClientRect();
+    if (!w || !h || !box.width || !box.height) return;
+
+    const view = w <= MOBILE_BP ? CAMERA.mobile : CAMERA.desktop;
+    if ((w <= MOBILE_BP || h <= LOW_HEIGHT) && profile) {
+        let reach = reaches.get(view);
+        if (!reach) reaches.set(view, reach = turnReach(profile, shown, view.position));
+        const { zoom, shift } = fitToRoom(reach, box.height, view.fov, room(box));
+        camera.zoom = zoom;
+        camera.setViewOffset(box.width, box.height, 0, -shift, box.width, box.height);
+    } else {
+        camera.zoom = w <= MOBILE_BP ? 1 : frameZoom(box.height, box.height - frameBands());
+        camera.clearViewOffset();
+    }
     camera.updateProjectionMatrix();
-    if (edgeMat) edgeMat.resolution.set(w, canvasH);
+}
+
+/**
+ * The room the model has on the canvas `box`: what the header, the model
+ * selector and the sidebars leave of it. On desktop they lie over the canvas;
+ * on mobile the header does, and the rest comes after it.
+ */
+function room(box: DOMRect): Room {
+    const middle = box.left + box.width / 2;
+    let side = box.width / 2;
+    for (const id of ['sidebar-l', 'sidebar-r']) {
+        // Without a box of its own (display: contents) on mobile
+        const bar = document.getElementById(id)!.getBoundingClientRect();
+        if (!bar.width) continue;
+        side = Math.min(side, bar.right <= middle ? middle - bar.right : bar.left - middle);
+    }
+    const selector = document.getElementById('model-selector')!.getBoundingClientRect();
+    return {
+        // Fixed at the top of the page, over the canvas at its top
+        top: document.getElementById('exp-header')!.offsetHeight,
+        bottom: Math.min(box.height, selector.top - box.top),
+        side,
+    };
 }
 
 /** Height of the bands above and below the virtual screen (style.css) */
