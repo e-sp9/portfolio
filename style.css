@@ -698,12 +698,15 @@ body.dark-mode .panel:hover {
     margin-bottom: calc(3 * var(--space-u));
 }
 
+/* Beside its bar, a name keeps its full width (flex-shrink: 0), so it stays on one line.
+   Stacked over its bar (narrow screens, two columns), it wraps only when it does not fit:
+   at a space, or between the characters of a Japanese name. No nowrap: that would push
+   a long Japanese name past the panel. */
 .skill-name {
     font-size: calc(16 * var(--text-u));
     color: var(--txt);
     min-width: 8.125em;
     flex-shrink: 0;
-    white-space: nowrap;
 }
 
 .skill-bar {
@@ -1216,7 +1219,6 @@ body.dark-mode .panel:hover {
     .skill-name {
         min-width: 0;
         font-size: 14px;
-        white-space: normal;
         overflow-wrap: break-word;
     }
 
@@ -1436,7 +1438,6 @@ body.dark-mode .panel:hover {
         font-size: 13px;
         min-width: unset;
         padding: 0;
-        white-space: nowrap;
     }
     /* Hide 8th skill and beyond */
     #sidebar-l .panel:first-child .skill-row:nth-child(n+8) { display: none; }
