@@ -17,15 +17,12 @@ function inside(depth: number, entries: string[]): string {
     return entries.length === 0 ? '' : `\n${entries.join('\n')}\n${' '.repeat(depth)}`;
 }
 
-/** A name never breaks across lines: its spaces are no-break spaces */
-const unbroken = (name: string) => esc(name).replaceAll(' ', '&nbsp;');
-
 /** A title where <wbr> marks a place it may break: that tag is kept, everything else is text */
 const breakable = (title: string) => esc(title).replace(/&lt;wbr\s*\/?&gt;/gi, '<wbr>');
 
 export function renderSkill({ name, level }: Skill): string {
     return `                        <div class="skill-row">
-                            <span class="skill-name">${unbroken(name)}</span>
+                            <span class="skill-name">${esc(name)}</span>
                             <div class="skill-bar">
                                 <div class="skill-fill" style="width:${level}%"></div>
                             </div>

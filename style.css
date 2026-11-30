@@ -698,6 +698,10 @@ body.dark-mode .panel:hover {
     margin-bottom: calc(3 * var(--space-u));
 }
 
+/* Beside its bar, a name keeps its full width (flex-shrink: 0), so it stays on one line.
+   Stacked over its bar (narrow screens, two columns), it wraps only when it does not fit:
+   at a space, or between the characters of a Japanese name. No nowrap: that would push
+   a long Japanese name past the panel. */
 .skill-name {
     font-size: calc(16 * var(--text-u));
     color: var(--txt);
@@ -1206,9 +1210,21 @@ body.dark-mode .panel:hover {
         font-size: 13px;
     }
 
+    .skill-row {
+        flex-direction: column;
+        align-items: stretch;
+        gap: 2px;
+    }
+
     .skill-name {
-        min-width: 50px;
+        min-width: 0;
         font-size: 14px;
+        overflow-wrap: break-word;
+    }
+
+    .skill-bar {
+        flex: none;
+        width: 100%;
     }
 
     .career-year {
@@ -1416,20 +1432,12 @@ body.dark-mode .panel:hover {
         margin-bottom: 6px;
     }
     #sidebar-l .panel:first-child .skill-row {
-        flex-direction: column;
-        align-items: stretch;
-        gap: 2px;
         margin-bottom: 6px;
     }
     #sidebar-l .panel:first-child .skill-name {
         font-size: 13px;
         min-width: unset;
         padding: 0;
-    }
-    #sidebar-l .panel:first-child .skill-bar {
-        display: block;
-        width: 100%;
-        flex: none;
     }
     /* Hide 8th skill and beyond */
     #sidebar-l .panel:first-child .skill-row:nth-child(n+8) { display: none; }

@@ -117,7 +117,7 @@ describe('the top page', () => {
     test('gets each entry in the markup it had in index.html', () => {
         const { skills, career, making, writing } = SEED.profile;
         expect(renderSkill(skills[5]!)).toBe(`                        <div class="skill-row">
-                            <span class="skill-name">React&nbsp;Native</span>
+                            <span class="skill-name">React Native</span>
                             <div class="skill-bar">
                                 <div class="skill-fill" style="width:60%"></div>
                             </div>
@@ -201,7 +201,7 @@ describe('the top page', () => {
             writing: [{ fieldId: 'writingItem', title: 'A<wbr>B <img src=x>', url: 'https://example.com/?a=1&b="2"', date: '2026-01', site: '"site"' }],
         });
         const html = renderHome(topPage, { works: SEED.works, profile });
-        expect(html).toContain('<span class="skill-name">&lt;b&gt;C&nbsp;&amp;&nbsp;C++&lt;/b&gt;</span>');
+        expect(html).toContain('<span class="skill-name">&lt;b&gt;C &amp; C++&lt;/b&gt;</span>');
         expect(html).toContain('<span class="writing-title">A<wbr>B &lt;img src=x&gt;</span>');
         expect(html).toContain('href="https://example.com/?a=1&amp;b=&quot;2&quot;"');
         expect(html).not.toContain('<img src=x>');
