@@ -81,3 +81,35 @@ test.each(['light', 'dark'])('printed blog prose is readable on the first and co
         server.stop(true);
     }
 }, 30_000);
+
+test.each(['light', 'dark'])('wide blog tables retain the last columns on A4 portrait in %s mode', async (theme) => {
+    const { outputs } = await Bun.build({ entrypoints: [`${import.meta.dir}/../blog.css`] });
+    const css = await outputs[0]!.text();
+    const content = await Bun.file(`${import.meta.dir}/fixtures/wide-print-table.html`).text();
+    const html = await renderPost([{ ...post, content }], 0);
+    const origin = 'http://blog.test';
+    const articleUrl = `${origin}/blog/${post.id}`;
+    const browser = await chromium.launch();
+    try {
+        const page = await browser.newPage({ viewport, reducedMotion: 'reduce' });
+        await page.route('**/*', route => {
+            const url = route.request().url();
+            if (url === articleUrl) return route.fulfill({ contentType: 'text/html; charset=utf-8', body: html });
+            if (url === `${origin}/blog.css`) return route.fulfill({ contentType: 'text/css', body: css });
+            return route.abort();
+        });
+        await page.addInitScript(theme => localStorage.setItem('portfolio-theme', theme), theme);
+        await page.goto(articleUrl);
+        expect(await page.locator('body').evaluate(el => el.classList.contains('dark-mode'))).toBe(theme === 'dark');
+
+        const pdf = await page.pdf({
+            format: 'A4',
+            margin: { top: '0.4in', right: '0.4in', bottom: '0.4in', left: '0.4in' },
+        });
+        const words = poppler('pdftotext', ['-layout', '-', '-'], pdf).toString().split(/\s+/);
+        const lastColumns = ['destination', 'status', 'Archive', 'Verified'];
+        expect(lastColumns.filter(word => words.includes(word))).toEqual(lastColumns);
+    } finally {
+        await browser.close();
+    }
+}, 30_000);

@@ -997,4 +997,19 @@ body.blog-page #exp-footer {
         overflow-wrap: anywhere;
         overflow: visible;
     }
+
+    .table-scroll {
+        overflow: visible;
+    }
+
+    .article-body table {
+        width: 100%;
+        table-layout: fixed;
+    }
+
+    .article-body :is(th, td) {
+        padding-inline: calc(3 * var(--text-u));
+        white-space: normal;
+        overflow-wrap: anywhere;
+    }
 }
