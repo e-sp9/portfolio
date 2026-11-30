@@ -119,10 +119,9 @@ function initThree() {
         return changed;
     };
 
-    // On a touch screen a finger moving up or down scrolls the page, and one moving
-    // across turns the model without tilting it: the browser pans the page vertically
-    // (pan-y), and a touch drag leaves the polar angle alone. The mouse turns and tilts as before.
-    canvas.style.touchAction = 'pan-y';
+    // The browser handles vertical scrolling and pinch-to-zoom. A horizontal touch
+    // drag turns the model without tilting it; the mouse can still turn and tilt.
+    canvas.style.touchAction = 'pan-y pinch-zoom';
     const rotateUp = orbitControls._rotateUp.bind(controls);
     orbitControls._rotateUp = (angle) => {
         // The controls' states from TOUCH_ROTATE (3) on are touches
