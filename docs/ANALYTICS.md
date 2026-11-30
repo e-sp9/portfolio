@@ -73,28 +73,39 @@ label, HTML 404s included:
   `Opera/<version> (` (Opera Mini). Lynx and a bare `Mozilla/5.0` are suspects.
 - `human`: everything else.
 
-Names are compared whole, ignoring case, never as parts of a longer word. They are each
-`name/version` in the User-Agent, and the words outside the comments that describe the platform and
-device: `(Linux; Android 10; PHP110 Build/QKQ1)` and Facebook's `[FBAN/FBIOS;FBDV/iPhone15,2]` are
-skipped, while a `(compatible; …)` comment, where crawlers often name themselves, is read. A name is
-a bot when any part of it between `-` and `_` ends in `bot`, `crawler` or `spider` (`Googlebot`,
-`Slackbot-LinkExpanding`, `Bytespider`), or when it is one of these:
+Names are compared whole, ignoring case, never as parts of a longer word. A User-Agent names a bot
+when one of these holds:
+
+- Its first name is an HTTP tool or library: `curl/8.7.1`, `Java/17.0.2`, `python-requests/2.32.3`.
+  Later in the User-Agent the same names do not count, because a browser can name one there: LG's
+  Android Browser ends in `Java/Jbed/7.0`.
+- A word outside brackets is a bot name.
+- In a comment in round brackets, the item right after a leading `compatible` holds a bot name
+  (`(compatible; Googlebot/2.1; …)`, also after `KHTML, like Gecko;` as in
+  `(KHTML, like Gecko; compatible; MicrosoftPreview/2.0; …)`), or an item is only one of the listed
+  names and its version (`(Applebot/0.1; …)`, `(X11; Linux x86_64; Storebot-Google/1.0)`).
+
+Nothing else inside brackets is read: comments describe the platform and device, as in
+`(Linux; Android 10; PHP110 Build/QKQ1)`, `(Linux; Android 10; CUBOT; Compatible Mode)` or Facebook's
+`[FBAN/FBIOS;FBDV/iPhone15,2]`. A bot name is a name any part of which between `-` and `_` ends in
+`bot`, `crawler` or `spider` (`Googlebot`, `Slackbot-LinkExpanding`, `Bytespider`), or one of these:
 
 - crawlers and link previews: `facebookexternalhit`, `facebookcatalog`, `meta-externalagent`,
   `meta-externalfetcher`, `chatgpt-user`, `claude-user`, `perplexity-user`, `mistralai-user`,
   `google-inspectiontool`, `googleother`, `feedfetcher-google`, `mediapartners-google`,
-  `apis-google`, `google-read-aloud`, `slurp`, `whatsapp`, `embedly`, `iframely`, `cardyb`,
-  `mastodon`, `feedly`
-- HTTP tools and libraries: `curl`, `wget`, `python`, `python-requests`, `python-urllib`,
-  `python-httpx`, `aiohttp`, `httpx`, `go-http-client`, `java`, `okhttp`, `axios`, `node`,
-  `node-fetch`, `undici`, `deno`, `bun`, `dart`, `apache-httpclient`, `libwww-perl`, `lwp-request`,
-  `php`, `guzzlehttp`, `wordpress`, `http.rb`, `postmanruntime`, `insomnia`, `httpie`,
-  `windowspowershell`, `scrapy`, `dalvik`, `cfnetwork`
+  `apis-google`, `google-read-aloud`, `applebot`, `storebot-google`, `microsoftpreview`,
+  `bingvideopreview`, `bingpreview`, `skypeuripreview`, `slurp`, `whatsapp`, `embedly`, `iframely`,
+  `cardyb`, `feedly`
 - headless browsers and browser automation: `headlesschrome`, `phantomjs`, `slimerjs`, `htmlunit`,
   `jsdom`, `chrome-lighthouse`, `puppeteer`, `playwright`, `selenium`
 - scanners: `zgrab`, `masscan`, `censysinspect`, `nmap`
 
-Lynx sends `libwww-FM`, which is not `libwww-perl`, so Lynx is a suspect rather than a bot.
+The HTTP tools and libraries, counted only as the first name, are `curl`, `wget`, `python`,
+`python-requests`, `python-urllib`, `python-httpx`, `aiohttp`, `httpx`, `go-http-client`, `java`,
+`okhttp`, `axios`, `node`, `node-fetch`, `undici`, `deno`, `bun`, `dart`, `apache-httpclient`,
+`libwww-perl`, `lwp-request`, `php`, `guzzlehttp`, `wordpress`, `http.rb`, `postmanruntime`,
+`insomnia`, `httpie`, `scrapy` and `dalvik`. Lynx starts with `Lynx/` and sends `libwww-FM`, which is
+not `libwww-perl`, so Lynx is a suspect rather than a bot.
 
 Only the label is stored: not the User-Agent, Accept-Language, protocol, or which rule matched.
 Bots and suspects are still recorded and get the same response. `request.cf.botManagement` is set

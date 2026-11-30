@@ -83,6 +83,7 @@ const BROWSERS = {
     instagram: 'Mozilla/5.0 (Linux; Android 14; SM-S918B Build/UP1A.231005.007; wv) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/127.0.6533.103 Mobile Safari/537.36 Instagram 357.0.0.25.101 Android (34/14; 480dpi; 1080x2340; samsung; SM-S918B; dm3q; qcom; ja_JP; 650000000)',
     cubot: 'Mozilla/5.0 (Linux; Android 11; CUBOT X50) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Mobile Safari/537.36',
     operaMini: 'Opera/9.80 (Android; Opera Mini/36.2.2254/119.132; U; id) Presto/2.12.423 Version/12.16',
+    lgAndroidBrowser: 'Mozilla/5.0 (Linux; U; Android 1.6; fr-fr; LG-GT540 ; Build/Donut) AppleWebKit/528.5+ (KHTML, like Gecko) Version/3.1.2 Mobile Safari/525.20.1 Java/Jbed/7.0 Profile/MIDP-2.1 Configuration/CLDC-1.1 MMS/LG-Android-MMS-V1.0/1.2',
 };
 
 const visitor = (userAgent: string | null, acceptLanguage: string | null = 'ja,en-US;q=0.9', httpProtocol = 'HTTP/2') =>
@@ -100,7 +101,13 @@ test('device names are not read as product names', () => {
         expect(visitor(`Mozilla/5.0 (Linux; Android 14; ${device} Build/UP1A.231005.007; wv) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/127.0.6533.103 Mobile Safari/537.36`)).toBe('human');
         expect(visitor(`Mozilla/5.0 (Linux; Android 14; ${device}) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/142.0.0.0 Mobile Safari/537.36`)).toBe('human');
     }
-    expect(visitor(BROWSERS.facebookIphone.replace('FBDV/iPhone15,2', 'FBDV/RoboBot'))).toBe('human');
+    for (const device of ['FBDV/RoboBot', 'FBDV/CUBOT/DS', 'FBDV/Applebot/1.0']) {
+        expect(visitor(BROWSERS.facebookIphone.replace('FBDV/iPhone15,2', device))).toBe('human');
+    }
+    for (const platform of ['Linux; Android 10; CUBOT/1.0 Build/QKQ1.191222.002; wv', 'Linux; Android 10; CUBOT; Compatible Mode',
+        'Linux; Android 10; compatible; CUBOT X50', 'Linux; Android 10; WhatsApp Build/QKQ1.191222.002; wv']) {
+        expect(visitor(`Mozilla/5.0 (${platform}) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/120.0.6099.230 Mobile Safari/537.36`)).toBe('human');
+    }
 });
 
 test('no User-Agent, known crawlers, link previews, HTTP tools, headless browsers and scanners are bots', () => {
@@ -118,6 +125,12 @@ test('no User-Agent, known crawlers, link previews, HTTP tools, headless browser
         'Mozilla/5.0 (compatible; PetalBot;+https://webmaster.petalsearch.com/site/petalbot)',
         'Mozilla/5.0 (X11; Linux x86_64; Storebot-Google/1.0) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/79.0.3945.88 Safari/537.36',
         'Mozilla/5.0 (compatible; Google-InspectionTool/1.0)', 'Mozilla/5.0 (compatible; GoogleOther)',
+        'Mozilla/5.0 AppleWebKit/537.36 (KHTML, like Gecko; compatible; MicrosoftPreview/2.0; +https://aka.ms/MicrosoftPreview) Chrome/W.X.Y.Z Safari/537.36',
+        'Mozilla/5.0 AppleWebKit/537.36 (KHTML, like Gecko; compatible; MicrosoftPreview/2.0; +https://aka.ms/MicrosoftPreview) Chrome/100.0.4896.127 Safari/537.36',
+        'Mozilla/5.0 (Linux; Android 6.0.1; Nexus 5X Build/MMB29P) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/W.X.Y.Z\u202fMobile Safari/537.36  (compatible; MicrosoftPreview/2.0; +https://aka.ms/MicrosoftPreview)',
+        'Mozilla/5.0 AppleWebKit/537.36 (KHTML, like Gecko; compatible; BingVideoPreview/1.0; +https://aka.ms/microsoftbots) Chrome/W.X.Y.Z Safari/537.36',
+        'Mozilla/5.0 (Windows NT 6.1; WOW64) AppleWebKit/534+ (KHTML, like Gecko) BingPreview/1.0b',
+        'Mozilla/5.0 (Windows NT 6.1; WOW64) SkypeUriPreview Preview/0.5 skype-url-preview@microsoft.com',
         'AdsBot-Google (+http://www.google.com/adsbot.html)',
         'Mozilla/5.0 (compatible; Yahoo! Slurp; http://help.yahoo.com/help/us/ysearch/slurp)',
         'facebookexternalhit/1.1 (+http://www.facebook.com/externalhit_uatext.php)', 'meta-externalagent/1.1 (+https://developers.facebook.com/docs/sharing/webmasters/crawler)',
@@ -125,7 +138,7 @@ test('no User-Agent, known crawlers, link previews, HTTP tools, headless browser
         'WhatsApp/2.23.20.0 A',
         'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/131.0.0.0 Safari/537.36',
         'Mozilla/5.0 (Linux; Android 11; moto g power (2022)) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36 Chrome-Lighthouse',
-        'curl/8.7.1', 'Wget/1.21.4', 'python-requests/2.32.3', 'Python-urllib/3.12', 'Python/3.12 aiohttp/3.9.5', 'Go-http-client/1.1',
+        'curl/8.7.1', 'Wget/1.21.4', 'Java/17.0.2', 'Java/1.8.0_392', 'python-requests/2.32.3', 'Python-urllib/3.12', 'Python/3.12 aiohttp/3.9.5', 'Go-http-client/1.1',
         'okhttp/4.12.0', 'axios/1.7.7', 'node-fetch/1.0 (+https://github.com/bitinn/node-fetch)', 'PHP/8.2.12', 'GuzzleHttp/7', 'libwww-perl/6.72',
         'Dalvik/2.1.0 (Linux; U; Android 13; SM-S918B Build/TP1A.220624.014)',
         'Mozilla/5.0 zgrab/0.x', 'masscan/1.3 (https://github.com/robertdavidgraham/masscan)',
