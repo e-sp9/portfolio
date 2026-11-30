@@ -1,4 +1,4 @@
-import { classifyReferrer, isHtmlPageRequest, pageviewPath, validateBeaconBody } from './analytics';
+import { classifyReferrer, classifyVisitor, isHtmlPageRequest, pageviewPath, validateBeaconBody } from './analytics';
 
 interface DataPoint {
     blobs: string[];
@@ -59,7 +59,11 @@ export default {
         const response = await env.ASSETS.fetch(request);
         if (isHtmlPageRequest(request, response)) {
             ctx.waitUntil(Promise.resolve().then(() => record(env, {
-                blobs: ['pageview', response.status === 404 ? 'not_found' : pageviewPath(url.pathname), classifyReferrer(request.headers.get('Referer'), url.searchParams.get('utm_source'), url.hostname)],
+                blobs: ['pageview', response.status === 404 ? 'not_found' : pageviewPath(url.pathname), classifyReferrer(request.headers.get('Referer'), url.searchParams.get('utm_source'), url.hostname),
+                    classifyVisitor({
+                        userAgent: request.headers.get('User-Agent'), acceptLanguage: request.headers.get('Accept-Language'),
+                        httpProtocol: (request as Request & { cf?: { httpProtocol?: string } }).cf?.httpProtocol,
+                    })],
                 indexes: ['pageview'], doubles: [1],
             })));
         }

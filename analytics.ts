@@ -45,3 +45,39 @@ export function validateBeaconBody(body: unknown): { event: typeof EVENT_NAMES[n
     const normalizedPage = CONTACT_PAGES.get(page);
     return normalizedPage ? { event, page: normalizedPage } : null;
 }
+
+export type Visitor = 'bot' | 'human';
+
+// Request values the bot rules read. Only the resulting label is stored.
+export interface VisitorSignals {
+    userAgent: string | null;
+    acceptLanguage: string | null;
+    httpProtocol?: string;
+}
+
+// Words that mark crawlers and link previews, headless browsers, HTTP tools and scanners in a User-Agent.
+// `(?<!cu)bot` keeps Cubot phones human. A URL in the User-Agent is a crawler's contact page.
+const BOT_USER_AGENT = new RegExp([
+    '(?<!cu)bot', 'crawl', 'spider', 'slurp', 'archiv', 'scrap', 'fetch', 'preview', 'monitor', 'facebookexternalhit',
+    '-user\\b', 'google-', '-google', 'googleother',
+    'headless', 'phantomjs', 'selenium', 'webdriver', 'puppeteer', 'playwright', 'lighthouse',
+    'curl', 'wget', 'python', 'go-http-client', 'java/', 'okhttp', 'axios', 'node-fetch', 'undici', 'httpclient',
+    'libwww', 'ruby', 'php', 'postman', 'httpie', 'powershell',
+    'scan', 'zgrab', 'nmap', 'nuclei', 'nikto', 'sqlmap',
+    'https?://',
+].join('|'), 'i');
+
+// A pageview is a bot when any rule matches. Add new rules here.
+const BOT_RULES: ((signals: VisitorSignals) => boolean)[] = [
+    // No User-Agent, or one that does not start like a browser's `Mozilla/5.0 (platform` (curl/8.7.1, Go-http-client/1.1, Mozilla/5.0).
+    ({ userAgent }) => !/^(?:mozilla|opera)\/[\d.]+ \(/i.test(userAgent?.trim() ?? ''),
+    ({ userAgent }) => BOT_USER_AGENT.test(userAgent ?? ''),
+    // Browsers send Accept-Language with every page load.
+    ({ acceptLanguage }) => !acceptLanguage?.trim(),
+    // From Cloudflare's request.cf, free on every plan. Browsers use HTTP/1.1 or newer.
+    ({ httpProtocol }) => httpProtocol === 'HTTP/1.0',
+];
+
+export function classifyVisitor(signals: VisitorSignals): Visitor {
+    return BOT_RULES.some(rule => rule(signals)) ? 'bot' : 'human';
+}

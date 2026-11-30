@@ -1,5 +1,5 @@
 import { expect, test } from 'bun:test';
-import { classifyReferrer, isHtmlPageRequest, pageviewPath, validateBeaconBody } from './analytics';
+import { classifyReferrer, classifyVisitor, isHtmlPageRequest, pageviewPath, validateBeaconBody } from './analytics';
 import worker from './worker';
 
 test('referrer categories and UTM precedence', () => {
@@ -63,6 +63,56 @@ test('blog archive pageview paths normalize aliases and redact noncanonical path
     }
 });
 
+const BROWSERS = {
+    chrome: 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/142.0.0.0 Safari/537.36',
+    iphoneSafari: 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_6 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.6 Mobile/15E148 Safari/604.1',
+    firefox: 'Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv:145.0) Gecko/20100101 Firefox/145.0',
+    androidChrome: 'Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/142.0.0.0 Mobile Safari/537.36',
+    edge: 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/142.0.0.0 Safari/537.36 Edg/142.0.0.0',
+    cubot: 'Mozilla/5.0 (Linux; Android 11; CUBOT X50) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Mobile Safari/537.36',
+    instagram: 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_1 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Mobile/15E148 Instagram 357.0.0.0 (iPhone14,5; iOS 18_1; ja_JP; ja; scale=3.00; 1170x2532; 0)',
+    operaMini: 'Opera/9.80 (Android; Opera Mini/36.2.2254/119.132; U; id) Presto/2.12.423 Version/12.16',
+};
+
+test('browsers with Accept-Language are human', () => {
+    for (const userAgent of Object.values(BROWSERS)) {
+        expect(classifyVisitor({ userAgent, acceptLanguage: 'ja,en-US;q=0.9,en;q=0.8', httpProtocol: 'HTTP/2' })).toBe('human');
+    }
+    expect(classifyVisitor({ userAgent: BROWSERS.chrome, acceptLanguage: 'ja' })).toBe('human');
+    expect(classifyVisitor({ userAgent: BROWSERS.firefox, acceptLanguage: 'en-US,en;q=0.5', httpProtocol: 'HTTP/1.1' })).toBe('human');
+});
+
+test('crawlers, previews, headless browsers, tools and scanners are bots', () => {
+    for (const userAgent of [
+        'Mozilla/5.0 (compatible; Googlebot/2.1; +http://www.google.com/bot.html)',
+        'Mozilla/5.0 (Linux; Android 6.0.1; Nexus 5X Build/MMB29P) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.6778.204 Mobile Safari/537.36 (compatible; Googlebot/2.1; +http://www.google.com/bot.html)',
+        'Mozilla/5.0 AppleWebKit/537.36 (KHTML, like Gecko; compatible; bingbot/2.0; +http://www.bing.com/bingbot.htm) Chrome/116.0.1938.76 Safari/537.36',
+        'Mozilla/5.0 AppleWebKit/537.36 (KHTML, like Gecko; compatible; GPTBot/1.2; +https://openai.com/gptbot)',
+        'Mozilla/5.0 AppleWebKit/537.36 (KHTML, like Gecko); compatible; ChatGPT-User/1.0; +https://openai.com/bot',
+        'Mozilla/5.0 AppleWebKit/537.36 (KHTML, like Gecko; compatible; ClaudeBot/1.0; +claudebot@anthropic.com)',
+        'Mozilla/5.0 AppleWebKit/537.36 (KHTML, like Gecko; compatible; Claude-User/1.0; +Claude-User@anthropic.com)',
+        'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.4 Safari/605.1.15 (Applebot/0.1; +http://www.apple.com/go/applebot)',
+        'Mozilla/5.0 (Linux; Android 5.0) AppleWebKit/537.36 (KHTML, like Gecko) Mobile Safari/537.36 (compatible; Bytespider; spider-feedback@bytedance.com)',
+        'Mozilla/5.0 (compatible; Google-InspectionTool/1.0)',
+        'facebookexternalhit/1.1 (+http://www.facebook.com/externalhit_uatext.php)',
+        'Slackbot-LinkExpanding 1.0 (+https://api.slack.com/robots)',
+        'WhatsApp/2.23.20.0 A',
+        'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/131.0.0.0 Safari/537.36',
+        'Mozilla/5.0 (Linux; Android 11; moto g power (2022)) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36 Chrome-Lighthouse',
+        'curl/8.7.1', 'Wget/1.21.4', 'python-requests/2.32.3', 'Python-urllib/3.12', 'Go-http-client/1.1', 'okhttp/4.12.0', 'axios/1.7.7',
+        'Mozilla/5.0 (compatible; CensysInspect/1.1; +https://about.censys.io/)', 'Mozilla/5.0 (compatible; Nmap Scripting Engine)',
+        'Mozilla/5.0', 'Mozilla/5.0 zgrab/0.x', '-', '', '   ',
+    ]) {
+        expect(classifyVisitor({ userAgent, acceptLanguage: 'en-US,en;q=0.9' })).toBe('bot');
+    }
+    expect(classifyVisitor({ userAgent: null, acceptLanguage: 'en-US' })).toBe('bot');
+});
+
+test('a browser User-Agent without Accept-Language or over HTTP/1.0 is a bot', () => {
+    for (const acceptLanguage of [null, '', ' ']) expect(classifyVisitor({ userAgent: BROWSERS.chrome, acceptLanguage })).toBe('bot');
+    expect(classifyVisitor({ userAgent: BROWSERS.chrome, acceptLanguage: 'ja', httpProtocol: 'HTTP/1.0' })).toBe('bot');
+});
+
 async function fetchPage(path: string, events?: { writeDataPoint: (point: any) => void }, init?: RequestInit, contentType = 'text/html', status = 200) {
     const pending: Promise<unknown>[] = [];
     const response = await worker.fetch(new Request(`https://esp-9.dev${path}`, init), {
@@ -82,7 +132,7 @@ test('pageview records only path/category and non-HTML assets are not recorded',
     const points: unknown[] = [];
     const events = { writeDataPoint: (point: unknown) => { points.push(point); } };
     await fetchPage('/hire?private=secret', events, { headers: { Referer: 'https://chatgpt.com/private' } });
-    expect(points).toEqual([{ blobs: ['pageview', '/hire', 'ai'], indexes: ['pageview'], doubles: [1] }]);
+    expect(points).toEqual([{ blobs: ['pageview', '/hire', 'ai', 'bot'], indexes: ['pageview'], doubles: [1] }]);
     await fetchPage('/model.glb', events, undefined, 'application/octet-stream');
     await fetchPage('/missing', events, undefined, 'text/plain');
     await fetchPage('/api', events);
@@ -90,7 +140,24 @@ test('pageview records only path/category and non-HTML assets are not recorded',
     await fetchPage('/', events, { method: 'POST' });
     expect(points).toHaveLength(1);
     await fetchPage('/foo.php', events);
-    expect(points[1]).toEqual({ blobs: ['pageview', 'unknown', 'direct'], indexes: ['pageview'], doubles: [1] });
+    expect(points[1]).toEqual({ blobs: ['pageview', 'unknown', 'direct', 'bot'], indexes: ['pageview'], doubles: [1] });
+});
+
+test('pageviews and HTML 404s store only the bot or human label, never the request headers', async () => {
+    const points: unknown[] = [];
+    const events = { writeDataPoint: (point: unknown) => { points.push(point); } };
+    const browser = { headers: { 'User-Agent': BROWSERS.iphoneSafari, 'Accept-Language': 'ja-JP,ja;q=0.9', Referer: 'https://x.com/' } };
+    const crawler = { headers: { 'User-Agent': 'Mozilla/5.0 (compatible; Googlebot/2.1; +http://www.google.com/bot.html)' } };
+    await fetchPage('/hire', events, browser);
+    await fetchPage('/missing', events, browser, 'text/html', 404);
+    await fetchPage('/hire', events, crawler);
+    await fetchPage('/wp-login.php', events, crawler, 'text/html', 404);
+    expect(points).toEqual([
+        { blobs: ['pageview', '/hire', 'social', 'human'], indexes: ['pageview'], doubles: [1] },
+        { blobs: ['pageview', 'not_found', 'social', 'human'], indexes: ['pageview'], doubles: [1] },
+        { blobs: ['pageview', '/hire', 'direct', 'bot'], indexes: ['pageview'], doubles: [1] },
+        { blobs: ['pageview', 'not_found', 'direct', 'bot'], indexes: ['pageview'], doubles: [1] },
+    ]);
 });
 
 test('blog archive pageview writes the canonical path only for successful HTML', async () => {
@@ -101,9 +168,9 @@ test('blog archive pageview writes the canonical path only for successful HTML',
     expect((await fetchPage('/blog/page/99', events, init, 'text/html', 404)).status).toBe(404);
     expect((await fetchPage('/blog/page/02', events, init)).status).toBe(200);
     expect(points).toEqual([
-        { blobs: ['pageview', '/blog/page/2', 'ai'], indexes: ['pageview'], doubles: [1] },
-        { blobs: ['pageview', 'not_found', 'ai'], indexes: ['pageview'], doubles: [1] },
-        { blobs: ['pageview', 'unknown', 'ai'], indexes: ['pageview'], doubles: [1] },
+        { blobs: ['pageview', '/blog/page/2', 'ai', 'bot'], indexes: ['pageview'], doubles: [1] },
+        { blobs: ['pageview', 'not_found', 'ai', 'bot'], indexes: ['pageview'], doubles: [1] },
+        { blobs: ['pageview', 'unknown', 'ai', 'bot'], indexes: ['pageview'], doubles: [1] },
     ]);
 });
 
@@ -115,8 +182,8 @@ test('HTML 404s are redacted, other errors excluded and unexpected successful pa
     await fetchPage('/users/alice@example.com', events, { headers: { Referer: 'https://chatgpt.com/' } });
     await fetchPage('/users/alice@example.com?private=secret', events, { headers: { Referer: 'https://chatgpt.com/' } }, 'text/html', 404);
     expect(points).toEqual([
-        { blobs: ['pageview', 'unknown', 'ai'], indexes: ['pageview'], doubles: [1] },
-        { blobs: ['pageview', 'not_found', 'ai'], indexes: ['pageview'], doubles: [1] },
+        { blobs: ['pageview', 'unknown', 'ai', 'bot'], indexes: ['pageview'], doubles: [1] },
+        { blobs: ['pageview', 'not_found', 'ai', 'bot'], indexes: ['pageview'], doubles: [1] },
     ]);
 });
 
