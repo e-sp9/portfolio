@@ -36,6 +36,15 @@ test('/things exposes photo alt text and gives each card one link and one Tab st
             await cards.last().waitFor();
             expect(await cards.count()).toBe(THINGS.length);
 
+            const imageLoading = await cards.locator('.thing-photo img').evaluateAll(images => images.map(img => ({
+                loading: img.getAttribute('loading'),
+                priority: img.getAttribute('fetchpriority'),
+            })));
+            expect(imageLoading).toEqual(THINGS.map((_, i) => ({
+                loading: i < 6 ? null : 'lazy',
+                priority: i === 0 ? 'high' : null,
+            })));
+
             for (const [i, thing] of THINGS.entries()) {
                 const card = cards.nth(i);
                 expect(await card.getByRole('img', { name: thing.alt ?? thing.name, exact: true }).count()).toBe(1);
