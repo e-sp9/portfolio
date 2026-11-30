@@ -8,6 +8,8 @@ initThemeController();
 // CARDS
 // ═══════════════════════════════════════════════════════════════════════════════
 
+const EAGER_CARDS = 6;
+
 function esc(s: string): string {
     return s.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c] as string));
 }
@@ -28,10 +30,11 @@ function renderCard(thing: Thing, index: number): HTMLElement {
     const id = String(index + 1).padStart(3, '0');
     const alt = esc(thing.alt ?? thing.name);
     const link = esc(thing.link);
+    const loading = index === 0 ? ' fetchpriority="high"' : index < EAGER_CARDS ? '' : ' loading="lazy"';
 
     card.innerHTML = `
         <div class="thing-photo">
-            <img src="${esc(thing.image)}" alt="${alt}" loading="lazy" decoding="async">
+            <img src="${esc(thing.image)}" alt="${alt}"${loading} decoding="async">
         </div>
         <div class="thing-body">
             <div class="thing-meta">
