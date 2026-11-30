@@ -1,4 +1,7 @@
-export type ReferrerCategory = 'ai' | 'search' | 'social' | 'other' | 'direct';
+export type ReferrerCategory = 'ai' | 'search' | 'social' | 'other' | 'direct' | 'internal';
+
+// Compare hosts the way the site answers them: www.* redirects to the bare host, and URL hostnames may end in a dot.
+const siteHost = (host: string) => host.toLowerCase().replace(/\.$/, '').replace(/^www\./, '');
 
 export function classifyReferrer(referer: string | null, utmSource: string | null, selfHost: string): ReferrerCategory {
     let host: string;
@@ -8,7 +11,7 @@ export function classifyReferrer(referer: string | null, utmSource: string | nul
         try {
             const url = new URL(referer);
             if (!['http:', 'https:'].includes(url.protocol)) return 'other';
-            if (url.hostname === selfHost) return 'direct';
+            if (siteHost(url.hostname) === siteHost(selfHost)) return 'internal';
             host = url.hostname.replace(/^www\./, '');
         } catch { return 'other'; }
     }
