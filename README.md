@@ -24,6 +24,8 @@ bun run dev     # http://localhost:3000 with HMR
 bun test        # tests of the blog and /work generators
 ```
 
+The blog print regression rasterizes Chromium's PDF with Poppler's `pdftoppm` (`poppler-utils` on Ubuntu, `poppler` on macOS).
+
 `/blog` and `/work` need the microCMS credentials in `.env` (see [Blog](#blog)); the other pages work without them.
 The panels of the top page that come from microCMS stay empty until the site is built (see [Work and the top page](#work-and-the-top-page)).
 
