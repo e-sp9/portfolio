@@ -43,7 +43,7 @@ test('link cards fit the column on a phone and on a desktop, with the picture on
     try {
         for (const width of [375, 1280]) {
             asked.length = 0;
-            const page = await browser.newPage({ viewport: { width, height: 900 } });
+            const page = await browser.newPage({ viewport: { width, height: 900 }, reducedMotion: 'reduce' });
             await page.goto(server.url.href);
             await page.setContent(html, { waitUntil: 'load' });
             await page.evaluate(() => document.fonts.ready);
