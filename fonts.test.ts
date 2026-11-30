@@ -6,7 +6,7 @@ import { SEED } from './cms/seed';
 import { renderCase, renderIndex as workIndex } from './work/pages';
 
 function expectNonBlockingFonts(html: string): void {
-    expect(html).toContain('href="https://fonts.gstatic.com" crossorigin');
+    expect(html).toContain('<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>');
     expect(html).toContain('rel="stylesheet" media="print" onload="this.onload=null;this.media=\'all\'"');
     expect(html).toMatch(/<noscript>[\s\S]*fonts\.googleapis\.com[\s\S]*rel="stylesheet">[\s\S]*<\/noscript>/);
     const head = html.slice(0, html.indexOf('</head>'));
@@ -19,6 +19,12 @@ function expectNonBlockingFonts(html: string): void {
 test('homepage fonts load without a render-blocking stylesheet and retain a no-script fallback', async () => {
     expectNonBlockingFonts(await Bun.file(new URL('./index.html', import.meta.url)).text());
 });
+
+for (const entry of ['things.html', 'hire.html']) {
+    test(`${entry} loads fonts without a render-blocking stylesheet and retains a no-script fallback`, async () => {
+        expectNonBlockingFonts(await Bun.file(new URL(entry, import.meta.url)).text());
+    });
+}
 
 test('generated blog, work and 404 pages load fonts the same way', async () => {
     const post: Post = {
