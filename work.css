@@ -456,3 +456,9 @@ body.work-page #exp-footer {
         gap: 4px;
     }
 }
+
+@media print {
+    .case {
+        animation: none;
+    }
+}

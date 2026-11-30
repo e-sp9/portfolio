@@ -1664,3 +1664,40 @@ body.dark-mode .panel:hover {
         letter-spacing: 0.5px;
     }
 }
+
+@media print {
+    body:is(.blog-page, .hire-page, .work-page) :is(#scanlines, #dither) {
+        display: none;
+    }
+
+    html body:is(.blog-page, .hire-page, .work-page) #exp-header {
+        position: static;
+        flex: none;
+        margin-inline: var(--vs-left) var(--vs-right);
+    }
+
+    body:is(.blog-page, .hire-page, .work-page) :is(#blog-screen, #hire-screen, #work-screen) {
+        margin-top: 0;
+    }
+
+    @media (max-width: 768px) {
+        body:is(.blog-page, .hire-page, .work-page) :is(#blog-screen, #hire-screen, #work-screen) {
+            margin-top: 8px;
+        }
+    }
+
+    body:is(.blog-page, .hire-page, .work-page) {
+        --bg: #fff;
+        --surface: #fff;
+        --grid-dot: transparent;
+        --border: #e5e5e5;
+        --border-hi: #d4d4d4;
+        --accent: #1d4ed8;
+        --accent-hover: var(--accent);
+        --accent-secondary: #4338ca;
+        --txt: #404040;
+        --txt-br: #1a1a1a;
+        --val: #0a0a0a;
+        --dim: #666;
+    }
+}
