@@ -5,11 +5,34 @@ import post from './fixtures/theme-toggle/post.json';
 
 const viewport = { width: 900, height: 1000 };
 const prose = 'The article body must be readable with background graphics off.';
+const continued = 'The article continues with readable text on the second printed page.';
 
-test.each(['light', 'dark'])('printed blog prose has dark ink on white in %s mode', async (theme) => {
+function poppler(command: 'pdftotext' | 'pdftoppm', args: string[], pdf: Uint8Array) {
+    const tool = Bun.which(command);
+    if (!tool) throw new Error(`The print regression test requires ${command} (Poppler).`);
+    const result = Bun.spawnSync({ cmd: [tool, ...args], stdin: pdf });
+    if (result.exitCode !== 0) throw new Error(result.stderr.toString());
+    return result.stdout;
+}
+
+function expectDarkProse(pdf: Uint8Array, page: number, dpi: number, box: { x: number; y: number; width: number; height: number }) {
+    const pixelsWithHeader = poppler('pdftoppm', [
+        '-f', String(page), '-l', String(page), '-r', String(dpi), '-gray', '-singlefile',
+        '-x', String(Math.ceil(box.x)), '-y', String(Math.ceil(box.y)),
+        '-W', String(Math.floor(box.width) - 1), '-H', String(Math.floor(box.height) - 1), '-',
+    ], pdf);
+    const header = /^P5\n\d+ \d+\n255\n/.exec(pixelsWithHeader.subarray(0, 64).toString());
+    expect(header).not.toBeNull();
+    const pixels = pixelsWithHeader.subarray(header![0].length);
+    expect(pixels.filter(pixel => pixel < 96).length).toBeGreaterThan(100);
+    expect(pixels.filter(pixel => pixel === 255).length).toBeGreaterThan(pixels.length / 2);
+}
+
+test.each(['light', 'dark'])('printed blog prose is readable on the first and continued pages in %s mode', async (theme) => {
     const { outputs } = await Bun.build({ entrypoints: [`${import.meta.dir}/../blog.css`] });
     const css = await outputs[0]!.text();
-    const html = await renderPost([{ ...post, content: `<p>${prose}</p>` }], 0);
+    const lines = Array.from({ length: 85 }, () => continued).join('<br>');
+    const html = await renderPost([{ ...post, content: `<p>${prose}</p><p>${lines}</p>` }], 0);
     const server = Bun.serve({
         port: 0,
         routes: {
@@ -27,28 +50,30 @@ test.each(['light', 'dark'])('printed blog prose has dark ink on white in %s mod
             await page.goto(new URL(`/blog/${post.id}`, server.url).href);
             expect(await page.locator('body').evaluate(el => el.classList.contains('dark-mode'))).toBe(theme === 'dark');
             await page.emulateMedia({ media: 'print' });
-            const paragraph = page.locator('.article-body p');
+            const paragraph = page.locator('.article-body p').first();
             expect(await paragraph.textContent()).toBe(prose);
             const box = (await paragraph.boundingBox())!;
             const pdf = await page.pdf({ width: `${viewport.width}px`, height: `${viewport.height}px` });
 
             // At 96 DPI the marginless PDF matches the viewport, so crop to the prose, not the header or borders.
-            const ppm = Bun.which('pdftoppm');
-            if (!ppm) throw new Error('The print regression test requires pdftoppm (Poppler).');
-            const result = Bun.spawnSync({
-                cmd: [
-                    ppm, '-f', '1', '-l', '1', '-r', '96', '-gray', '-singlefile',
-                    '-x', String(Math.ceil(box.x)), '-y', String(Math.ceil(box.y)),
-                    '-W', String(Math.floor(box.width) - 1), '-H', String(Math.floor(box.height) - 1), '-',
-                ],
-                stdin: pdf,
+            expectDarkProse(pdf, 1, 96, box);
+
+            const a4 = await page.pdf({
+                format: 'A4',
+                margin: { top: '0.4in', right: '0.4in', bottom: '0.4in', left: '0.4in' },
             });
-            if (result.exitCode !== 0) throw new Error(result.stderr.toString());
-            const header = /^P5\n\d+ \d+\n255\n/.exec(result.stdout.subarray(0, 64).toString());
-            expect(header).not.toBeNull();
-            const pixels = result.stdout.subarray(header![0].length);
-            expect(pixels.filter(pixel => pixel < 96).length).toBeGreaterThan(100);
-            expect(pixels.filter(pixel => pixel === 255).length).toBeGreaterThan(pixels.length / 2);
+            const pages = poppler('pdftotext', ['-bbox-layout', '-', '-'], a4).toString().split(/<page\b[^>]*>/).slice(1);
+            expect(pages.length).toBeGreaterThanOrEqual(2);
+            const firstBodyLine = [...pages[1]!.matchAll(/<line\b[^>]*>[\s\S]*?<\/line>/g)]
+                .find(([line]) => line.includes('>continues</word>'));
+            expect(firstBodyLine).toBeDefined();
+            const bounds = /yMin="([\d.]+)"[^>]*yMax="([\d.]+)"/.exec(firstBodyLine![0]);
+            expect(bounds).not.toBeNull();
+            const scale = 144 / 72;
+            const y = Number(bounds![1]) * scale;
+            // Check the centre of the line, away from the header's own text at either edge.
+            expectDarkProse(a4, 2, 144, { x: 180 * scale, y, width: 240 * scale, height: Number(bounds![2]) * scale - y });
+            expect(pages.map(page => page.includes('>HOME</word>'))).toEqual([true, ...pages.slice(1).map(() => false)]);
         } finally {
             await browser.close();
         }

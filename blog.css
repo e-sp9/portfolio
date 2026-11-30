@@ -636,40 +636,6 @@ body.blog-page picture {
     overflow-x: auto;
 }
 
-@media print {
-    body.blog-page #scanlines,
-    body.blog-page #dither {
-        display: none;
-    }
-
-    body.blog-page {
-        --bg: #fff;
-        --surface: #fff;
-        --grid-dot: transparent;
-        --border: #e5e5e5;
-        --border-hi: #d4d4d4;
-        --accent: #1d4ed8;
-        --accent-hover: var(--accent);
-        --accent-secondary: #4338ca;
-        --txt: #404040;
-        --txt-br: #1a1a1a;
-        --val: #0a0a0a;
-        --dim: #666;
-    }
-
-    body.blog-page.dark-mode {
-        --code-token-comment: var(--txt);
-        --code-token-string: #047857;
-        --code-token-string-expression: var(--code-token-string);
-    }
-
-    .article-body pre {
-        white-space: pre-wrap;
-        overflow-wrap: anywhere;
-        overflow: visible;
-    }
-}
-
 .article-body table {
     border-collapse: collapse;
     font-size: calc(15 * var(--text-u));
@@ -980,5 +946,55 @@ body.blog-page #exp-footer {
         flex-direction: column;
         justify-content: center;
         gap: 4px;
+    }
+}
+
+@media print {
+    body.blog-page #scanlines,
+    body.blog-page #dither {
+        display: none;
+    }
+
+    body.blog-page #exp-header {
+        position: static;
+        flex: none;
+        margin-inline: var(--vs-left) var(--vs-right);
+    }
+
+    #blog-screen {
+        margin-top: 0;
+    }
+
+    @media (max-width: 768px) {
+        #blog-screen {
+            margin-top: 8px;
+        }
+    }
+
+    body.blog-page {
+        --bg: #fff;
+        --surface: #fff;
+        --grid-dot: transparent;
+        --border: #e5e5e5;
+        --border-hi: #d4d4d4;
+        --accent: #1d4ed8;
+        --accent-hover: var(--accent);
+        --accent-secondary: #4338ca;
+        --txt: #404040;
+        --txt-br: #1a1a1a;
+        --val: #0a0a0a;
+        --dim: #666;
+    }
+
+    body.blog-page.dark-mode {
+        --code-token-comment: var(--txt);
+        --code-token-string: #047857;
+        --code-token-string-expression: var(--code-token-string);
+    }
+
+    .article-body pre {
+        white-space: pre-wrap;
+        overflow-wrap: anywhere;
+        overflow: visible;
     }
 }
