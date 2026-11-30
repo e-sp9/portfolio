@@ -6,6 +6,11 @@
    spreads the height the top page's sidebars leave free, and this page scrolls.
    ═══════════════════════════════════════════════════════════════════════════════ */
 
+html:has(body.things-page) {
+    --things-header-height: var(--vs-top);
+    scroll-padding-top: calc(var(--things-header-height) + 4px);
+}
+
 html:has(body.things-page),
 body.things-page {
     height: auto;
@@ -24,6 +29,7 @@ body.things-page {
 
 /* Header stays fixed, like the top page; the screen scrolls underneath. */
 body.things-page #exp-header {
+    height: var(--things-header-height);
     pointer-events: auto;
     background: linear-gradient(var(--bg) 70%, transparent);
 }
@@ -309,10 +315,13 @@ body.things-page #exp-footer {
 }
 
 @media (max-width: 768px) {
+    html:has(body.things-page) {
+        --things-header-height: 48px;
+    }
+
     body.things-page #exp-header {
         position: fixed;
         top: 0;
-        height: 48px;
         background: var(--bg);
         z-index: 100;
     }
