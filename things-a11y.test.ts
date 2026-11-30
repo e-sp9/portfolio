@@ -36,6 +36,14 @@ test('/things exposes photo alt text and gives each card one link and one Tab st
             await cards.last().waitFor();
             expect(await cards.count()).toBe(THINGS.length);
 
+            const headerLanguages = await page.locator('#exp-header .exp-label, #exp-header .exp-type, #exp-header .exp-btn, .things-head h1, .things-tag, #things-count')
+                .evaluateAll(labels => labels.map(label => label.closest('[lang]')?.getAttribute('lang')));
+            expect(headerLanguages).toEqual(Array(8).fill('en'));
+
+            const noteLanguages = await cards.locator('.thing-note')
+                .evaluateAll(notes => notes.map(note => note.closest('[lang]')?.getAttribute('lang')));
+            expect(noteLanguages).toEqual(THINGS.map(() => 'ja'));
+
             const imageLoading = await cards.locator('.thing-photo img').evaluateAll(images => images.map(img => ({
                 loading: img.getAttribute('loading'),
                 priority: img.getAttribute('fetchpriority'),
@@ -48,6 +56,7 @@ test('/things exposes photo alt text and gives each card one link and one Tab st
             for (const [i, thing] of THINGS.entries()) {
                 const card = cards.nth(i);
                 expect(await card.getByRole('img', { name: thing.alt ?? thing.name, exact: true }).count()).toBe(1);
+                expect(await card.locator('.thing-photo img').evaluate(img => img.closest('[lang]')?.getAttribute('lang'))).toBe('en');
                 const links = card.getByRole('link');
                 expect(await links.count()).toBe(1);
                 expect(await links.getAttribute('href')).toBe(thing.link);

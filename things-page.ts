@@ -42,7 +42,7 @@ function renderCard(thing: Thing, index: number): HTMLElement {
                 <span class="thing-id">#${id}</span>
             </div>
             <h2 class="thing-title"><a class="thing-name" href="${link}" target="_blank" rel="noopener">${esc(thing.name)}</a></h2>
-            <p class="thing-note">${esc(thing.note)}</p>
+            <p class="thing-note" lang="ja">${esc(thing.note)}</p>
             <div class="thing-link link-row">
                 <span class="link-icon">&#9654;</span>
                 <span class="link-label">${esc(hostOf(thing.link))}</span>
