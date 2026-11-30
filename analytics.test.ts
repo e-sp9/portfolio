@@ -36,7 +36,10 @@ test('referers from the site itself are internal; outside and missing referers k
     const outside = [['https://www.google.co.jp/', 'search'], ['https://t.co/abc', 'social'], ['https://chatgpt.com/', 'ai'],
         ['https://unknown.test/', 'other'], [null, 'direct'], ['', 'direct']] as const;
     for (const [ref, category] of outside) expect(classifyReferrer(ref, null, 'esp-9.dev')).toBe(category);
-    expect(classifyReferrer('https://esp-9.dev/hire', 'chatgpt', 'esp-9.dev')).toBe('ai');
+    for (const ref of ['https://esp-9.dev/hire', 'https://www.esp-9.dev/']) {
+        for (const source of ['chatgpt', 'bing', 'x.com', 'unknown']) expect(classifyReferrer(ref, source, 'esp-9.dev')).toBe('internal');
+    }
+    for (const ref of [null, '', 'garbage', 'https://unknown.test/']) expect(classifyReferrer(ref, 'chatgpt', 'esp-9.dev')).toBe('ai');
 });
 
 test('HTML request detection excludes API and non-GET', () => {
@@ -112,10 +115,14 @@ test('pageviews reached from a page on the site are recorded as internal', async
     const points: unknown[] = [];
     const events = { writeDataPoint: (point: unknown) => { points.push(point); } };
     await fetchPage('/hire', events, { headers: { Referer: 'https://esp-9.dev/' } });
+    await fetchPage('/hire?utm_source=chatgpt', events, { headers: { Referer: 'https://esp-9.dev/' } });
+    await fetchPage('/hire?utm_source=chatgpt', events, { headers: { Referer: 'https://unknown.test/' } });
     await fetchPage('/hire', events);
     await fetchPage('/missing', events, { headers: { Referer: 'https://esp-9.dev/blog' } }, 'text/html', 404);
     expect(points).toEqual([
         { blobs: ['pageview', '/hire', 'internal'], indexes: ['pageview'], doubles: [1] },
+        { blobs: ['pageview', '/hire', 'internal'], indexes: ['pageview'], doubles: [1] },
+        { blobs: ['pageview', '/hire', 'ai'], indexes: ['pageview'], doubles: [1] },
         { blobs: ['pageview', '/hire', 'direct'], indexes: ['pageview'], doubles: [1] },
         { blobs: ['pageview', 'not_found', 'internal'], indexes: ['pageview'], doubles: [1] },
     ]);

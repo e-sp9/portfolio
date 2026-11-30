@@ -3,7 +3,16 @@ export type ReferrerCategory = 'ai' | 'search' | 'social' | 'other' | 'direct' |
 // Compare hosts the way the site answers them: www.* redirects to the bare host, and URL hostnames may end in a dot.
 const siteHost = (host: string) => host.toLowerCase().replace(/\.$/, '').replace(/^www\./, '');
 
+function isSiteReferer(referer: string | null, selfHost: string): boolean {
+    try {
+        const url = new URL(referer ?? '');
+        return ['http:', 'https:'].includes(url.protocol) && siteHost(url.hostname) === siteHost(selfHost);
+    } catch { return false; }
+}
+
 export function classifyReferrer(referer: string | null, utmSource: string | null, selfHost: string): ReferrerCategory {
+    // A move between pages of the site stays internal even when the link carries utm_source
+    if (isSiteReferer(referer, selfHost)) return 'internal';
     let host: string;
     if (utmSource?.trim()) host = utmSource.trim().toLowerCase().replace(/^www\./, '');
     else {
@@ -11,7 +20,6 @@ export function classifyReferrer(referer: string | null, utmSource: string | nul
         try {
             const url = new URL(referer);
             if (!['http:', 'https:'].includes(url.protocol)) return 'other';
-            if (siteHost(url.hostname) === siteHost(selfHost)) return 'internal';
             host = url.hostname.replace(/^www\./, '');
         } catch { return 'other'; }
     }
