@@ -1223,7 +1223,7 @@ body.dark-mode .panel:hover {
         width: 100%;
     }
 
-    @media (width > 768px) {
+    @media (min-width: 769px) {
         .skill-name {
             white-space: normal;
             overflow-wrap: break-word;
