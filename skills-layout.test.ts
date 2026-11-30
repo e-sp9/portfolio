@@ -25,11 +25,19 @@ test.each([[844, 390], [820, 1180]])('skill names and bars fit the narrow sideba
                 const rowRect = row.getBoundingClientRect();
                 const nameRect = name.getBoundingClientRect();
                 const barRect = bar.getBoundingClientRect();
+                const text = name.firstChild!;
+                const range = document.createRange();
+                const splitWords = [...text.textContent!.matchAll(/\S+/g)].filter(word => {
+                    range.setStart(text, word.index!);
+                    range.setEnd(text, word.index! + word[0].length);
+                    return range.getClientRects().length > 1;
+                });
                 return [
                     ...(name.scrollWidth > name.clientWidth || nameRect.right > rowRect.right
                         ? [`${name.textContent}: name overflows`] : []),
                     ...(barRect.width < 80 || barRect.width !== rowRect.width || barRect.top < nameRect.bottom
                         ? [`${name.textContent}: bar is ${barRect.width}px or not below its name`] : []),
+                    ...splitWords.map(word => `${name.textContent}: ${word[0]} splits across lines`),
                 ];
             }));
             expect(failures).toEqual([]);

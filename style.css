@@ -703,6 +703,7 @@ body.dark-mode .panel:hover {
     color: var(--txt);
     min-width: 8.125em;
     flex-shrink: 0;
+    white-space: nowrap;
 }
 
 .skill-bar {
@@ -1224,7 +1225,8 @@ body.dark-mode .panel:hover {
 
     @media (width > 768px) {
         .skill-name {
-            overflow-wrap: anywhere;
+            white-space: normal;
+            overflow-wrap: break-word;
         }
     }
 
