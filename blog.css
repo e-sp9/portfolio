@@ -919,7 +919,7 @@ body.blog-page #exp-footer {
         line-height: 1.85;
     }
 
-    .article-body :is(h2, h3, h4, h5, h6) {
+    .article-body :is(h2, h3, h4, h5, h6, [id]) {
         scroll-margin-top: 64px;
     }
 
