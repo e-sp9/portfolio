@@ -46,38 +46,60 @@ export function validateBeaconBody(body: unknown): { event: typeof EVENT_NAMES[n
     return normalizedPage ? { event, page: normalizedPage } : null;
 }
 
-export type Visitor = 'bot' | 'human';
+export type Visitor = 'bot' | 'suspect' | 'human';
 
-// Request values the bot rules read. Only the resulting label is stored.
+// Request values the visitor rules read. Only the resulting label is stored.
 export interface VisitorSignals {
     userAgent: string | null;
     acceptLanguage: string | null;
     httpProtocol?: string;
 }
 
-// Words that mark crawlers and link previews, headless browsers, HTTP tools and scanners in a User-Agent.
-// `(?<!cu)bot` keeps Cubot phones human. A URL in the User-Agent is a crawler's contact page.
-const BOT_USER_AGENT = new RegExp([
-    '(?<!cu)bot', 'crawl', 'spider', 'slurp', 'archiv', 'scrap', 'fetch', 'preview', 'monitor', 'facebookexternalhit',
-    '-user\\b', 'google-', '-google', 'googleother',
-    'headless', 'phantomjs', 'selenium', 'webdriver', 'puppeteer', 'playwright', 'lighthouse',
-    'curl', 'wget', 'python', 'go-http-client', 'java/', 'okhttp', 'axios', 'node-fetch', 'undici', 'httpclient',
-    'libwww', 'ruby', 'php', 'postman', 'httpie', 'powershell',
-    'scan', 'zgrab', 'nmap', 'nuclei', 'nikto', 'sqlmap',
-    'https?://',
-].join('|'), 'i');
+// Known crawlers, link previews, HTTP tools, headless browsers and scanners whose names do not end in
+// bot, crawler or spider. Each is compared, ignoring case, with whole names in the User-Agent.
+const BOT_NAMES = new Set([
+    'facebookexternalhit', 'facebookcatalog', 'meta-externalagent', 'meta-externalfetcher', 'chatgpt-user', 'claude-user',
+    'perplexity-user', 'mistralai-user', 'google-inspectiontool', 'googleother', 'feedfetcher-google', 'mediapartners-google',
+    'apis-google', 'google-read-aloud', 'slurp', 'whatsapp', 'embedly', 'iframely', 'cardyb', 'mastodon', 'feedly',
+    'curl', 'wget', 'python', 'python-requests', 'python-urllib', 'python-httpx', 'aiohttp', 'httpx', 'go-http-client',
+    'java', 'okhttp', 'axios', 'node', 'node-fetch', 'undici', 'deno', 'bun', 'dart', 'apache-httpclient', 'libwww-perl',
+    'lwp-request', 'php', 'guzzlehttp', 'wordpress', 'http.rb', 'postmanruntime', 'insomnia', 'httpie', 'windowspowershell',
+    'scrapy', 'dalvik', 'cfnetwork',
+    'headlesschrome', 'phantomjs', 'slimerjs', 'htmlunit', 'jsdom', 'chrome-lighthouse', 'puppeteer', 'playwright', 'selenium',
+    'zgrab', 'masscan', 'censysinspect', 'nmap',
+]);
 
-// A pageview is a bot when any rule matches. Add new rules here.
-const BOT_RULES: ((signals: VisitorSignals) => boolean)[] = [
-    // No User-Agent, or one that does not start like a browser's `Mozilla/5.0 (platform` (curl/8.7.1, Go-http-client/1.1, Mozilla/5.0).
-    ({ userAgent }) => !/^(?:mozilla|opera)\/[\d.]+ \(/i.test(userAgent?.trim() ?? ''),
-    ({ userAgent }) => BOT_USER_AGENT.test(userAgent ?? ''),
-    // Browsers send Accept-Language with every page load.
-    ({ acceptLanguage }) => !acceptLanguage?.trim(),
-    // From Cloudflare's request.cf, free on every plan. Browsers use HTTP/1.1 or newer.
-    ({ httpProtocol }) => httpProtocol === 'HTTP/1.0',
+// Names in the User-Agent, lower-cased: every `name/version` (Googlebot/2.1, curl/8.7.1), and the words outside the
+// comments that describe the platform and device, where device names such as PHP110 stand:
+// `(Linux; Android 10; PHP110 Build/QKQ1)`, or Facebook's `[FBAN/FBIOS;FBDV/iPhone15,2]`. Crawlers often name
+// themselves in a `(compatible; …)` comment, which is read.
+function userAgentNames(userAgent: string): string[] {
+    const products = [...userAgent.matchAll(/([^\s/;,()[\]]+)\//g)].map(match => match[1]!);
+    let named = userAgent.replace(/\[[^\]]*\]/g, ' ');
+    for (let last = ''; last !== named;) {
+        last = named;
+        named = named.replace(/\(([^()]*)\)/g, (_, comment: string) => /\bcompatible\b/i.test(comment) ? ` ${comment} ` : ' ');
+    }
+    return [...products, ...named.split(/[\s/;,()[\]]+/)].filter(Boolean).map(name => name.toLowerCase());
+}
+
+const isBotName = (name: string) =>
+    BOT_NAMES.has(name) || name.split(/[-_]/).some(part => /(?:bot|crawler|spider)$/.test(part));
+
+// The first rule that matches gives the label; a pageview no rule matches is `human`. Add new rules here.
+const VISITOR_RULES: [Visitor, (signals: VisitorSignals, userAgent: string) => boolean][] = [
+    ['bot', (_, userAgent) => userAgent === ''],
+    // Googlebot/2.1, Slackbot-LinkExpanding, Bytespider, ChatGPT-User/1.0, curl/8.7.1, HeadlessChrome/131.0.0.0
+    ['bot', (_, userAgent) => userAgentNames(userAgent).some(isBotName)],
+    // HTTP allows leaving Accept-Language out, and Firefox does when no language is set.
+    ['suspect', ({ acceptLanguage }) => !acceptLanguage?.trim()],
+    // httpProtocol is in Cloudflare's request.cf on every plan.
+    ['suspect', ({ httpProtocol }) => httpProtocol === 'HTTP/1.0'],
+    // Not shaped like a browser's `Mozilla/5.0 (platform` (Opera Mini: `Opera/9.80 (`): Lynx/2.8.9rel.1, a bare Mozilla/5.0.
+    ['suspect', (_, userAgent) => !/^(?:mozilla|opera)\/[\d.]+ \(/i.test(userAgent)],
 ];
 
 export function classifyVisitor(signals: VisitorSignals): Visitor {
-    return BOT_RULES.some(rule => rule(signals)) ? 'bot' : 'human';
+    const userAgent = signals.userAgent?.trim() ?? '';
+    return VISITOR_RULES.find(([, matches]) => matches(signals, userAgent))?.[0] ?? 'human';
 }

@@ -6,7 +6,7 @@ agents, full referrer URLs, query strings, or visitor/session identifiers are st
 
 | Event | blobs | indexes | doubles |
 | --- | --- | --- | --- |
-| `pageview` | event, page pathname, category (`ai`, `search`, `social`, `other`, `direct`), visitor (`bot`, `human`) | event | 1 |
+| `pageview` | event, page pathname, category (`ai`, `search`, `social`, `other`, `direct`), visitor (`bot`, `suspect`, `human`) | event | 1 |
 | `contact_click_x` | event, page pathname | event | 1 |
 
 `utm_source` takes precedence over Referer; only its classification is stored.
@@ -59,36 +59,52 @@ GROUP BY page
 There are no session IDs: sessions, unique visitors, and AI-to-click attribution
 cannot be reconstructed. These queries compare aggregate event counts only.
 
-## Bot and human pageviews
+## Bot, suspect and human pageviews
 
-`pageview` blob4 is `bot` or `human`, from `classifyVisitor` in `analytics.ts`, which keeps
-every rule in one list. A pageview, HTML 404s included, is `bot` when any of these holds:
+`pageview` blob4 is `bot`, `suspect` or `human`, from `classifyVisitor` in `analytics.ts`, which
+keeps every rule in one list. Rules are tried in this order and the first that matches gives the
+label, HTML 404s included:
 
-- The User-Agent is missing, blank, or does not start like a browser's, `Mozilla/<version> (`
-  or `Opera/<version> (` (Opera Mini). This catches `curl/8.7.1`, `Wget/1.21.4`,
-  `python-requests/2.32.3`, `Go-http-client/1.1`, `facebookexternalhit/1.1`, `WhatsApp/2.23`,
-  and a bare `Mozilla/5.0`.
-- The User-Agent contains one of these, ignoring case:
-  - crawlers and link previews: `bot` (not `cubot`, a phone brand), `crawl`, `spider`, `slurp`,
-    `archiv`, `scrap`, `fetch`, `preview`, `monitor`, `facebookexternalhit`, `-user`
-    (`ChatGPT-User`, `Claude-User`), `google-`, `-google`, `googleother`
-  - headless and automated browsers: `headless`, `phantomjs`, `selenium`, `webdriver`,
-    `puppeteer`, `playwright`, `lighthouse`
-  - HTTP tools and libraries: `curl`, `wget`, `python`, `go-http-client`, `java/`, `okhttp`,
-    `axios`, `node-fetch`, `undici`, `httpclient`, `libwww`, `ruby`, `php`, `postman`, `httpie`,
-    `powershell`
-  - scanners: `scan`, `zgrab`, `nmap`, `nuclei`, `nikto`, `sqlmap`
-  - a URL (`http://` or `https://`), which crawlers add as a contact page
-- Accept-Language is missing or blank. Browsers send it with every page load.
-- Cloudflare's `request.cf.httpProtocol` is `HTTP/1.0`. Browsers use HTTP/1.1 or newer.
+- `bot`: the User-Agent is missing or blank, or names a known crawler, link preview, HTTP tool or
+  library, headless browser, or scanner.
+- `suspect`: no `bot` rule matched, but Accept-Language is missing or blank (HTTP allows leaving it
+  out, and Firefox does when no language is set), Cloudflare's `request.cf.httpProtocol` is
+  `HTTP/1.0`, or the User-Agent is not shaped like a browser's, `Mozilla/<version> (` or
+  `Opera/<version> (` (Opera Mini). Lynx and a bare `Mozilla/5.0` are suspects.
+- `human`: everything else.
 
-Everything else is `human`. Only the label is stored: not the User-Agent, Accept-Language,
-protocol, or which rule matched. Bot pageviews are still recorded and get the same response.
-`request.cf.botManagement` is set only with Cloudflare Bot Management (Enterprise), so it is not used.
+Names are compared whole, ignoring case, never as parts of a longer word. They are each
+`name/version` in the User-Agent, and the words outside the comments that describe the platform and
+device: `(Linux; Android 10; PHP110 Build/QKQ1)` and Facebook's `[FBAN/FBIOS;FBDV/iPhone15,2]` are
+skipped, while a `(compatible; …)` comment, where crawlers often name themselves, is read. A name is
+a bot when any part of it between `-` and `_` ends in `bot`, `crawler` or `spider` (`Googlebot`,
+`Slackbot-LinkExpanding`, `Bytespider`), or when it is one of these:
 
-Pageviews written before the label have an empty blob4 (`''`). They mix bots and humans and
-cannot be split afterwards, and `blob4 = 'human'` leaves them out, so compare human counts only
-from the deploy onward. Totals without a blob4 filter still compare with the older records.
+- crawlers and link previews: `facebookexternalhit`, `facebookcatalog`, `meta-externalagent`,
+  `meta-externalfetcher`, `chatgpt-user`, `claude-user`, `perplexity-user`, `mistralai-user`,
+  `google-inspectiontool`, `googleother`, `feedfetcher-google`, `mediapartners-google`,
+  `apis-google`, `google-read-aloud`, `slurp`, `whatsapp`, `embedly`, `iframely`, `cardyb`,
+  `mastodon`, `feedly`
+- HTTP tools and libraries: `curl`, `wget`, `python`, `python-requests`, `python-urllib`,
+  `python-httpx`, `aiohttp`, `httpx`, `go-http-client`, `java`, `okhttp`, `axios`, `node`,
+  `node-fetch`, `undici`, `deno`, `bun`, `dart`, `apache-httpclient`, `libwww-perl`, `lwp-request`,
+  `php`, `guzzlehttp`, `wordpress`, `http.rb`, `postmanruntime`, `insomnia`, `httpie`,
+  `windowspowershell`, `scrapy`, `dalvik`, `cfnetwork`
+- headless browsers and browser automation: `headlesschrome`, `phantomjs`, `slimerjs`, `htmlunit`,
+  `jsdom`, `chrome-lighthouse`, `puppeteer`, `playwright`, `selenium`
+- scanners: `zgrab`, `masscan`, `censysinspect`, `nmap`
+
+Lynx sends `libwww-FM`, which is not `libwww-perl`, so Lynx is a suspect rather than a bot.
+
+Only the label is stored: not the User-Agent, Accept-Language, protocol, or which rule matched.
+Bots and suspects are still recorded and get the same response. `request.cf.botManagement` is set
+only with Cloudflare Bot Management (Enterprise), and `request.cf.asn` would count people behind a
+VPN in the cloud as bots, so neither is used.
+
+Pageviews written before the label are unclassified: their blob4 is none of `bot`, `suspect` and
+`human`. They mix bots and people and cannot be split afterwards, and `blob4 = 'human'` leaves them
+out, so compare human counts only from the deploy onward. Totals without a blob4 filter still compare
+with the older records.
 
 ```sql
 -- Human pageviews and HTML 404s (last 7 days).
@@ -108,7 +124,19 @@ GROUP BY category
 ```
 
 ```sql
--- Bot and human pageviews by day; visitor '' is pageviews written before the label.
+-- Bot and suspect pageviews and HTML 404s (last 7 days).
+SELECT blob4 AS visitor,
+  SUM(IF(blob2 != 'not_found', _sample_interval * double1, 0)) AS pageviews,
+  SUM(IF(blob2 = 'not_found', _sample_interval * double1, 0)) AS not_found
+FROM portfolio_events
+WHERE index1 = 'pageview' AND (blob4 = 'bot' OR blob4 = 'suspect')
+  AND timestamp > NOW() - INTERVAL '7' DAY
+GROUP BY visitor
+```
+
+```sql
+-- Pageviews by visitor label and day. A visitor other than bot, suspect and human is a pageview
+-- written before the label.
 SELECT toStartOfInterval(timestamp, INTERVAL '1' DAY) AS day, blob4 AS visitor,
   SUM(IF(blob2 != 'not_found', _sample_interval * double1, 0)) AS pageviews,
   SUM(IF(blob2 = 'not_found', _sample_interval * double1, 0)) AS not_found
