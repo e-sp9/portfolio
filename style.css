@@ -1216,18 +1216,13 @@ body.dark-mode .panel:hover {
     .skill-name {
         min-width: 0;
         font-size: 14px;
+        white-space: normal;
+        overflow-wrap: break-word;
     }
 
     .skill-bar {
         flex: none;
         width: 100%;
-    }
-
-    @media (min-width: 769px) {
-        .skill-name {
-            white-space: normal;
-            overflow-wrap: break-word;
-        }
     }
 
     .career-year {
@@ -1441,6 +1436,7 @@ body.dark-mode .panel:hover {
         font-size: 13px;
         min-width: unset;
         padding: 0;
+        white-space: nowrap;
     }
     /* Hide 8th skill and beyond */
     #sidebar-l .panel:first-child .skill-row:nth-child(n+8) { display: none; }
