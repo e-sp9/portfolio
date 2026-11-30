@@ -1604,7 +1604,10 @@ body.dark-mode .panel:hover {
     }
 }
 
-@media (width > 768px) and (pointer: coarse) {
+/* From 769 to 1000px the footer is 40px tall, so the 44px tap area would run 2px past
+   the bottom of the screen: lift it by the difference. Not written (width > 768px): the
+   build turns that into (min-width: 768.001px), which Chromium and WebKit match at 768px. */
+@media (pointer: coarse) and (not (max-width: 768px)) {
     .model-btn::after {
         margin-top: min(0px, (var(--vs-bottom) - 44px) / 2);
     }
