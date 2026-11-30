@@ -17,11 +17,29 @@ test('referrer categories and UTM precedence', () => {
     }
     expect(classifyReferrer('https://chatgpt.com', 'bing', 'esp-9.dev')).toBe('search');
     expect(classifyReferrer('https://chatgpt.com', 'unknown', 'esp-9.dev')).toBe('other');
-    expect(classifyReferrer('https://esp-9.dev/hire', null, 'esp-9.dev')).toBe('direct');
+    expect(classifyReferrer('https://esp-9.dev/hire', null, 'esp-9.dev')).toBe('internal');
     for (const ref of [null, '']) expect(classifyReferrer(ref, null, 'esp-9.dev')).toBe('direct');
     for (const ref of ['garbage', 'https://chatgpt.com.evil.test', 'https://unknown.test']) {
         expect(classifyReferrer(ref, null, 'esp-9.dev')).toBe('other');
     }
+});
+
+test('referers from the site itself are internal; outside and missing referers keep their category', () => {
+    const internal = ['https://esp-9.dev/', 'https://esp-9.dev/hire?private=secret#top', 'https://www.esp-9.dev/blog',
+        'https://ESP-9.DEV/work', 'https://esp-9.dev./things', 'https://esp-9.dev:443/', 'https://esp-9.dev:8443/', 'http://esp-9.dev/hire'];
+    for (const self of ['esp-9.dev', 'www.esp-9.dev', 'ESP-9.DEV']) {
+        for (const ref of internal) expect(classifyReferrer(ref, null, self)).toBe('internal');
+    }
+    for (const ref of ['https://blog.esp-9.dev/', 'https://esp-9.dev.evil.test/', 'https://notesp-9.dev/', 'https://evil.test/esp-9.dev']) {
+        expect(classifyReferrer(ref, null, 'esp-9.dev')).toBe('other');
+    }
+    const outside = [['https://www.google.co.jp/', 'search'], ['https://t.co/abc', 'social'], ['https://chatgpt.com/', 'ai'],
+        ['https://unknown.test/', 'other'], [null, 'direct'], ['', 'direct']] as const;
+    for (const [ref, category] of outside) expect(classifyReferrer(ref, null, 'esp-9.dev')).toBe(category);
+    for (const ref of ['https://esp-9.dev/hire', 'https://www.esp-9.dev/']) {
+        for (const source of ['chatgpt', 'bing', 'x.com', 'unknown']) expect(classifyReferrer(ref, source, 'esp-9.dev')).toBe('internal');
+    }
+    for (const ref of [null, '', 'garbage', 'https://unknown.test/']) expect(classifyReferrer(ref, 'chatgpt', 'esp-9.dev')).toBe('ai');
 });
 
 test('HTML request detection excludes API and non-GET', () => {
@@ -91,6 +109,23 @@ test('pageview records only path/category and non-HTML assets are not recorded',
     expect(points).toHaveLength(1);
     await fetchPage('/foo.php', events);
     expect(points[1]).toEqual({ blobs: ['pageview', 'unknown', 'direct'], indexes: ['pageview'], doubles: [1] });
+});
+
+test('pageviews reached from a page on the site are recorded as internal', async () => {
+    const points: unknown[] = [];
+    const events = { writeDataPoint: (point: unknown) => { points.push(point); } };
+    await fetchPage('/hire', events, { headers: { Referer: 'https://esp-9.dev/' } });
+    await fetchPage('/hire?utm_source=chatgpt', events, { headers: { Referer: 'https://esp-9.dev/' } });
+    await fetchPage('/hire?utm_source=chatgpt', events, { headers: { Referer: 'https://unknown.test/' } });
+    await fetchPage('/hire', events);
+    await fetchPage('/missing', events, { headers: { Referer: 'https://esp-9.dev/blog' } }, 'text/html', 404);
+    expect(points).toEqual([
+        { blobs: ['pageview', '/hire', 'internal'], indexes: ['pageview'], doubles: [1] },
+        { blobs: ['pageview', '/hire', 'internal'], indexes: ['pageview'], doubles: [1] },
+        { blobs: ['pageview', '/hire', 'ai'], indexes: ['pageview'], doubles: [1] },
+        { blobs: ['pageview', '/hire', 'direct'], indexes: ['pageview'], doubles: [1] },
+        { blobs: ['pageview', 'not_found', 'internal'], indexes: ['pageview'], doubles: [1] },
+    ]);
 });
 
 test('blog archive pageview writes the canonical path only for successful HTML', async () => {

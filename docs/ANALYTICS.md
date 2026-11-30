@@ -6,10 +6,16 @@ agents, full referrer URLs, query strings, or visitor/session identifiers are st
 
 | Event | blobs | indexes | doubles |
 | --- | --- | --- | --- |
-| `pageview` | event, page pathname, category (`ai`, `search`, `social`, `other`, `direct`) | event | 1 |
+| `pageview` | event, page pathname, category (`ai`, `search`, `social`, `other`, `direct`, `internal`) | event | 1 |
 | `contact_click_x` | event, page pathname | event | 1 |
 
 `utm_source` takes precedence over Referer; only its classification is stored.
+The exception is a Referer from the site's own host: it is `internal` (a move between pages of the
+site), with or without `utm_source`. The hosts are compared ignoring letter case, a trailing dot, and
+a leading `www.`; other subdomains are `other`. `direct` means neither `utm_source` nor a Referer was sent.
+Before this rule was deployed (#99), `direct` also included moves within the site, and they cannot be
+separated afterwards. Those were pageviews without `utm_source` whose Referer host was exactly
+`esp-9.dev`; Referers from `www.esp-9.dev` or `esp-9.dev.` were `other`.
 GET requests are counted only with response status 200 or 404 and Content-Type `text/html`, regardless
 of the URL extension or Accept header; `/api`, `/api/*`, and non-HTML responses are excluded.
 Stored pageview paths are `/`, `/hire`, `/things`, `/work`, `/blog`,
@@ -35,6 +41,16 @@ Missing bindings and write failures do not affect the response.
 SELECT blob3 AS category, SUM(_sample_interval * double1) AS pageviews
 FROM portfolio_events
 WHERE index1 = 'pageview' AND timestamp > NOW() - INTERVAL '7' DAY
+GROUP BY category
+```
+
+```sql
+-- Pageviews that came from outside the site, without moves between its pages (last 7 days).
+-- Ranges before the #99 deploy still include those moves in direct; to compare weeks, start after it
+-- with AND timestamp >= toDateTime('YYYY-MM-DD hh:mm:ss') (UTC).
+SELECT blob3 AS category, SUM(_sample_interval * double1) AS pageviews
+FROM portfolio_events
+WHERE index1 = 'pageview' AND blob3 != 'internal' AND timestamp > NOW() - INTERVAL '7' DAY
 GROUP BY category
 ```
 
