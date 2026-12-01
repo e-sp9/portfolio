@@ -955,6 +955,10 @@ body.blog-page #exp-footer {
 }
 
 @media print {
+    .post {
+        animation: none;
+    }
+
     body.blog-page.dark-mode {
         --code-token-comment: var(--txt);
         --code-token-string: #047857;
