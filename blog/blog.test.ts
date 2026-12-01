@@ -235,12 +235,27 @@ describe('pages', () => {
         const at = (format: string, w: number) => `${IMAGES}/eyecatch-newer.png?fm=${format}&amp;w=${w}`;
         const sizes = 'sizes="(min-width: 1441px) 1024px, (min-width: 860px) 800px, (min-width: 769px) calc(100vw - 60px), calc(100vw - 40px)"';
         expect(html).toContain(
-            `<div class="article-eyecatch"><picture><source type="image/avif" srcset="${at('avif', 800)} 800w, ${at('avif', 1200)} 1200w" ${sizes}>` +
-            `<img src="${at('webp', 1200)}" srcset="${at('webp', 800)} 800w, ${at('webp', 1200)} 1200w" ${sizes} ` +
+            `<div class="article-eyecatch"><picture><source type="image/avif" srcset="${at('avif', 400)} 400w, ${at('avif', 800)} 800w, ${at('avif', 1200)} 1200w" ${sizes}>` +
+            `<img src="${at('webp', 1200)}" srcset="${at('webp', 400)} 400w, ${at('webp', 800)} 800w, ${at('webp', 1200)} 1200w" ${sizes} ` +
             'width="1200" height="630" alt="Another post" fetchpriority="high" decoding="async"></picture></div>',
         );
         expect(html.indexOf('class="article-eyecatch"')).toBeLessThan(html.indexOf('class="article-title"'));
         expect(html).not.toContain('loading="lazy"');
+
+        // Never wider than the picture itself
+        const small = await renderPost([post({ eyecatch: { url: `${IMAGES}/small.webp`, width: 330, height: 180 } })], 0);
+        expect(small).toContain(
+            `<div class="article-eyecatch"><picture><source type="image/avif" srcset="${IMAGES}/small.webp?fm=avif&amp;w=330">` +
+            `<img src="${IMAGES}/small.webp?fm=webp&amp;w=330" width="330" height="180" alt="Another post" fetchpriority="high" decoding="async"></picture></div>`,
+        );
+
+        const medium = await renderPost([post({ eyecatch: { url: `${IMAGES}/medium.webp`, width: 600, height: 315 } })], 0);
+        const medAt = (format: string, w: number) => `${IMAGES}/medium.webp?fm=${format}&amp;w=${w}`;
+        expect(medium).toContain(
+            `<div class="article-eyecatch"><picture><source type="image/avif" srcset="${medAt('avif', 400)} 400w, ${medAt('avif', 600)} 600w" ${sizes}>` +
+            `<img src="${medAt('webp', 600)}" srcset="${medAt('webp', 400)} 400w, ${medAt('webp', 600)} 600w" ${sizes} ` +
+            'width="600" height="315" alt="Another post" fetchpriority="high" decoding="async"></picture></div>',
+        );
 
         const bare = await renderPost([post()], 0);
         expect(bare).not.toContain('eyecatch');
@@ -612,7 +627,7 @@ describe('build', () => {
 
         // On the page and in the list, the eyecatch only
         const both = await page('both');
-        expect(both).toContain(`<div class="article-eyecatch"><picture><source type="image/avif" srcset="${eyecatch.url}?fm=avif&amp;w=800 800w, `);
+        expect(both).toContain(`<div class="article-eyecatch"><picture><source type="image/avif" srcset="${eyecatch.url}?fm=avif&amp;w=400 400w, `);
         expect(both.match(/ogp-a\.png/g)).toHaveLength(2);
         expect(await Bun.file(join(dist, 'blog.html')).text()).not.toContain('ogp-a.png');
         for (const file of ['blog/feed.xml', 'sitemap.xml', 'llms.txt', 'index.html']) {
@@ -641,7 +656,7 @@ describe('build', () => {
         const dressed = await Bun.file(join(dist, 'blog/dressed.html')).text();
         expect(dressed).toContain(`<meta property="og:image" content="${image.url}">`);
         expect(dressed).toContain(`<meta name="twitter:image" content="${image.url}">`);
-        expect(dressed).toContain(`<div class="article-eyecatch"><picture><source type="image/avif" srcset="${image.url}?fm=avif&amp;w=800 800w, `);
+        expect(dressed).toContain(`<div class="article-eyecatch"><picture><source type="image/avif" srcset="${image.url}?fm=avif&amp;w=400 400w, `);
         const bare = await Bun.file(join(dist, 'blog/bare.html')).text();
         expect(bare).not.toContain('og:image');
         expect(bare).not.toContain('eyecatch');
