@@ -42,20 +42,23 @@ async function openHome(viewport: { width: number; height: number }) {
     return { page, x: box.x + box.width / 2, y: box.y + box.height / 2 };
 }
 
-/** Moves the fingers through the browser's own touch input, which zooms the page for a pinch */
+/** Moves the fingers through the browser's own touch input, which zooms the page for a pinch; every finger lands on the model */
 async function touch(page: Page, gesture: Gesture) {
-    const fingers = gesture.find(frame => typeof frame !== 'number')!;
-    expect(await page.locator('#three-canvas').evaluate((canvas, fingers) =>
-        fingers.every(({ x, y }) => document.elementFromPoint(x, y) === canvas), fingers)).toBe(true);
+    const canvas = page.locator('#three-canvas');
     const cdp = await page.context().newCDPSession(page);
-    let down = 0;
+    let down: Finger[] = [];
     for (const frame of gesture) {
         if (typeof frame === 'number') {
             await page.waitForTimeout(frame);
             continue;
         }
-        await cdp.send('Input.dispatchTouchEvent', { type: frame.length > down ? 'touchStart' : 'touchMove', touchPoints: frame });
-        down = frame.length;
+        const landing = frame.filter(finger => !down.some(({ id }) => id === finger.id));
+        if (landing.length) {
+            expect(await canvas.evaluate((canvas, fingers) =>
+                fingers.every(({ x, y }) => document.elementFromPoint(x, y) === canvas), landing)).toBe(true);
+        }
+        await cdp.send('Input.dispatchTouchEvent', { type: landing.length ? 'touchStart' : 'touchMove', touchPoints: frame });
+        down = frame;
     }
     await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
     await cdp.detach();
