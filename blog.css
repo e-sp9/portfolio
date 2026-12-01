@@ -865,7 +865,6 @@ body.blog-page #exp-footer {
 
 @media (max-width: 768px) {
     body.blog-page #exp-header {
-        position: fixed;
         top: 0;
         height: 48px;
         background: var(--bg);
