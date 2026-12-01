@@ -21,9 +21,10 @@ function inside(depth: number, entries: string[]): string {
 const breakable = (title: string) => esc(title).replace(/&lt;wbr\s*\/?&gt;/gi, '<wbr>');
 
 export function renderSkill({ name, level }: Skill): string {
+    const label = esc(name);
     return `                        <div class="skill-row">
-                            <span class="skill-name">${esc(name)}</span>
-                            <div class="skill-bar">
+                            <span class="skill-name">${label}</span>
+                            <div class="skill-bar" role="meter" aria-label="${label}" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${level}">
                                 <div class="skill-fill" style="width:${level}%"></div>
                             </div>
                         </div>`;

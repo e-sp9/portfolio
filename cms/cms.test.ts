@@ -118,7 +118,7 @@ describe('the top page', () => {
         const { skills, career, making, writing } = SEED.profile;
         expect(renderSkill(skills[5]!)).toBe(`                        <div class="skill-row">
                             <span class="skill-name">React Native</span>
-                            <div class="skill-bar">
+                            <div class="skill-bar" role="meter" aria-label="React Native" aria-valuemin="0" aria-valuemax="100" aria-valuenow="60">
                                 <div class="skill-fill" style="width:60%"></div>
                             </div>
                         </div>`);
@@ -202,6 +202,7 @@ describe('the top page', () => {
         });
         const html = renderHome(topPage, { works: SEED.works, profile });
         expect(html).toContain('<span class="skill-name">&lt;b&gt;C &amp; C++&lt;/b&gt;</span>');
+        expect(html).toContain('aria-label="&lt;b&gt;C &amp; C++&lt;/b&gt;"');
         expect(html).toContain('<span class="writing-title">A<wbr>B &lt;img src=x&gt;</span>');
         expect(html).toContain('href="https://example.com/?a=1&amp;b=&quot;2&quot;"');
         expect(html).not.toContain('<img src=x>');
