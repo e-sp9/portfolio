@@ -60,6 +60,14 @@ body.blog-page {
     overflow: hidden auto;
 }
 
+html:has(body.blog-page) {
+    --blog-header-height: var(--vs-top);
+}
+
+html:has(body.blog-page .article-body) {
+    scroll-padding-top: calc(var(--blog-header-height) + 16px);
+}
+
 body.blog-page {
     /* Width of the text column. blog/article.ts sizes images for it. */
     --measure: calc(720 * var(--text-u));
@@ -435,7 +443,6 @@ body.blog-page picture {
    Set for reading: Inter, a measure of about 43 characters, generous leading. */
 
 .article-body {
-    --article-anchor-offset: calc(var(--vs-top) + 16px);
     font-family: var(--font-read);
     font-size: calc(16 * var(--text-u));
     font-weight: 400;
@@ -450,11 +457,6 @@ body.blog-page picture {
 
 .article-body > * + * {
     margin-top: 1.5em;
-}
-
-/* Anchors land below the fixed header */
-.article-body :is(h2, h3, h4, h5, h6, [id]) {
-    scroll-margin-top: var(--article-anchor-offset);
 }
 
 .article-body :is(h2, h3, h4, h5, h6) {
@@ -868,10 +870,14 @@ body.blog-page #exp-footer {
 }
 
 @media (max-width: 768px) {
+    html:has(body.blog-page) {
+        --blog-header-height: 48px;
+    }
+
     body.blog-page #exp-header {
         position: fixed;
         top: 0;
-        height: 48px;
+        height: var(--blog-header-height);
         background: var(--bg);
         z-index: 100;
     }
@@ -920,7 +926,6 @@ body.blog-page #exp-footer {
     }
 
     .article-body {
-        --article-anchor-offset: 64px;
         line-height: 1.85;
     }
 
