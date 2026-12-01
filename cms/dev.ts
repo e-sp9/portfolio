@@ -1,18 +1,18 @@
-import { fetchSiteContent, type SiteContent } from './content';
+import { fetchWorks, type Work } from './content';
 
 // The content is refetched at most this often, so reloading a page while styling it stays quick
-const CONTENT_TTL = 60_000;
-let cache: { content: Promise<SiteContent>; at: number } | undefined;
+const WORKS_TTL = 60_000;
+let cache: { works: Promise<Work[]>; at: number } | undefined;
 
-/** The works and the profile for the dev server, from microCMS (it needs the credentials in .env, as /blog does) */
-export function loadSiteContent(): Promise<SiteContent> {
-    if (!cache || Date.now() - cache.at > CONTENT_TTL) {
-        const content = fetchSiteContent();
-        cache = { content, at: Date.now() };
+/** The works for the dev server, from microCMS (it needs the credentials in .env, as /blog does) */
+export function loadWorks(): Promise<Work[]> {
+    if (!cache || Date.now() - cache.at > WORKS_TTL) {
+        const works = fetchWorks();
+        cache = { works, at: Date.now() };
         // A failed fetch is retried on the next request
-        content.catch(() => {
-            if (cache?.content === content) cache = undefined;
+        works.catch(() => {
+            if (cache?.works === works) cache = undefined;
         });
     }
-    return cache.content;
+    return cache.works;
 }

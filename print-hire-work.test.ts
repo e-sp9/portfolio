@@ -16,7 +16,7 @@ const server = Bun.serve({
 });
 
 function serveSeedWork(request: Request) {
-    return workResponse(request, async () => SEED);
+    return workResponse(request, async () => SEED.works);
 }
 
 let browser: Browser;

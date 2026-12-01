@@ -1,7 +1,7 @@
 import { join } from 'node:path';
 import { BlogSourceError } from '../blog/microcms';
-import type { SiteContent } from '../cms/content';
-import { loadSiteContent } from '../cms/dev';
+import type { Work } from '../cms/content';
+import { loadWorks } from '../cms/dev';
 import { renderCase, renderIndex } from './pages';
 
 /** work.css imports style.css, so the pages load one stylesheet. */
@@ -14,7 +14,7 @@ async function bundleStyles(): Promise<string> {
  * Every file /work adds to the site, by its path under dist/.
  * The build writes them all; the dev server renders the one that is asked for.
  */
-export function workFiles({ works }: SiteContent): Map<string, () => string | Promise<string>> {
+export function workFiles(works: Work[]): Map<string, () => string | Promise<string>> {
     return new Map<string, () => string | Promise<string>>([
         ['work.html', () => renderIndex(works)],
         ['work.css', bundleStyles],
@@ -32,11 +32,11 @@ const CONTENT_TYPES: Record<string, string> = {
  * Paths resolve the way Cloudflare's static assets do (/work → work.html).
  */
 export function serveWork(req: Request): Promise<Response> {
-    return workResponse(req, loadSiteContent);
+    return workResponse(req, loadWorks);
 }
 
-/** What the dev server answers for `req`, with the content from `load` */
-export async function workResponse(req: Request, load: () => Promise<SiteContent>): Promise<Response> {
+/** What the dev server answers for `req`, with the works from `load` */
+export async function workResponse(req: Request, load: () => Promise<Work[]>): Promise<Response> {
     const path = new URL(req.url).pathname.replace(/^\/|\/$/g, '');
     const file = /\.\w+$/.test(path) ? path : `${path}.html`;
     const type = CONTENT_TYPES[file.slice(file.lastIndexOf('.') + 1)];

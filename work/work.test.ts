@@ -127,7 +127,7 @@ describe('build', () => {
 });
 
 describe('dev server', () => {
-    const get = (path: string, load = async () => SEED) => workResponse(new Request(`http://localhost${path}`), load);
+    const get = (path: string, load = async () => works) => workResponse(new Request(`http://localhost${path}`), load);
 
     test('serves /work and each case the way the static assets do, and nothing else', async () => {
         for (const path of ['/work', '/work/', ...works.map((item) => `/work/${item.slug}`)]) {
