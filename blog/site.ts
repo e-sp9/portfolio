@@ -28,17 +28,19 @@ export async function linkPreviews(posts: Post[], options?: PreviewOptions): Pro
     return fetchPreviews(await cardLinks(posts), options);
 }
 
+type Previews = ReadonlyMap<string, LinkPreview>;
+
 /**
  * Every file the blog adds to the site, by its path under dist/.
  * The build writes them all; the dev server renders the one that is asked for.
- * `previews` (from `linkPreviews`) gives the articles their link cards.
+ * `previews` gives articles their link cards; a loader runs only when rendering an article.
  */
-export function blogFiles(posts: Post[], previews: ReadonlyMap<string, LinkPreview> = new Map()): Map<string, () => string | Promise<string>> {
+export function blogFiles(posts: Post[], previews: Previews | (() => Promise<Previews>) = new Map()): Map<string, () => string | Promise<string>> {
     return new Map<string, () => string | Promise<string>>([
         ['blog.html', () => renderIndex(posts)],
         ...paginate(posts).paths.slice(1).map((path, index) => [`${path.slice(1)}.html`, () => renderIndex(posts, index + 2)] as const),
         ['blog.css', bundleStyles],
         ['blog/feed.xml', () => renderFeed(posts)],
-        ...posts.map((post, index) => [`blog/${post.id}.html`, () => renderPost(posts, index, previews)] as const),
+        ...posts.map((post, index) => [`blog/${post.id}.html`, async () => renderPost(posts, index, typeof previews === 'function' ? await previews() : previews)] as const),
     ]);
 }

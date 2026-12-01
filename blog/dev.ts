@@ -40,7 +40,7 @@ export async function serveBlog(req: Request): Promise<Response> {
     const file = /\.\w+$/.test(path) ? path : `${path}.html`;
     try {
         const posts = await loadPosts();
-        const render = blogFiles(posts, await linkPreviews(posts, { cache: previews })).get(file);
+        const render = blogFiles(posts, () => linkPreviews(posts, { cache: previews })).get(file);
         if (!render) return new Response('Not Found', { status: 404 });
         const type = CONTENT_TYPES[file.slice(file.lastIndexOf('.') + 1)];
         return new Response(await render(), { headers: type ? { 'Content-Type': type } : undefined });
