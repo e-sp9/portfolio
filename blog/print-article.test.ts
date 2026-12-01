@@ -121,6 +121,7 @@ test('printed tables keep natural column widths below four columns and share the
     const content = [
         '<table><tr><th>#</th><th>Name</th><th>Memo</th></tr><tr><td>1</td><td>GBC</td><td>The memo column is the widest of the three.</td></tr></table>',
         `<table><tr><th>Environment</th><th>Preparation</th><th>Requirements</th></tr><tr><td>${sentence}</td><td>${sentence}</td><td>${sentence}</td></tr></table>`,
+        await Bun.file(`${import.meta.dir}/fixtures/three-column-print-table.html`).text(),
         '<table><tr><th>Browser environment</th><th>Content preparation</th><th>Compatibility requirements</th><th>Result status</th></tr>'
             + '<tr><td>Chromium desktop</td><td>Render the article from the local fixture.</td><td>Portrait paper with background graphics off</td><td>Verified</td></tr></table>',
         await Bun.file(`${import.meta.dir}/fixtures/wide-print-table.html`).text(),
@@ -150,17 +151,26 @@ test('printed tables keep natural column widths below four columns and share the
                     overflow: table.getBoundingClientRect().right - table.closest('.article-body')!.getBoundingClientRect().right,
                 };
             }));
-            expect(tables.map(table => table.layout)).toEqual(['auto', 'auto', 'fixed', 'fixed']);
+            expect(tables.map(table => table.layout)).toEqual(['auto', 'auto', 'auto', 'fixed', 'fixed']);
 
-            const [numbered, prose, four, six] = tables;
+            const [numbered, prose, long, four, six] = tables;
             const [number, , memo] = numbered!.widths;
             expect(number! * 4).toBeLessThan(memo!);
-            for (const table of [numbered!, prose!]) expect(new Set(table.padding)).toEqual(new Set(['12px']));
+            for (const table of [numbered!, prose!, long!]) expect(new Set(table.padding)).toEqual(new Set(['12px']));
             for (const table of [four!, six!]) {
                 expect(Math.max(...table.widths) - Math.min(...table.widths)).toBeLessThan(1);
                 expect(new Set(table.padding)).toEqual(new Set(['3px']));
             }
             for (const table of tables) expect(table.overflow).toBeLessThanOrEqual(0.5);
+            if (width === 717) {
+                const pdf = await page.pdf({
+                    format: 'A4',
+                    margin: { top: '0.4in', right: '0.4in', bottom: '0.4in', left: '0.4in' },
+                });
+                const words = poppler('pdftotext', ['-layout', '-', '-'], pdf).toString().split(/\s+/);
+                expect(words).toContain('list');
+                expect(words).toContain('Approved');
+            }
             await page.close();
         }
     } finally {

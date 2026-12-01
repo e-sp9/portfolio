@@ -1009,9 +1009,12 @@ body.blog-page #exp-footer {
         width: auto;
     }
 
-    /* From four columns, headings that do not wrap and long words such as code and URLs
-       can make the natural widths wider than the page, so the columns share it equally
-       and words break where they must. */
+    .article-body :is(th, td) {
+        white-space: normal;
+        overflow-wrap: anywhere;
+    }
+
+    /* From four columns, the columns share the printable width equally. */
     .article-body table:has(tr > :nth-child(4)) {
         width: 100%;
         table-layout: fixed;
@@ -1019,7 +1022,5 @@ body.blog-page #exp-footer {
 
     .article-body table:has(tr > :nth-child(4)) :is(th, td) {
         padding-inline: calc(3 * var(--text-u));
-        white-space: normal;
-        overflow-wrap: anywhere;
     }
 }
