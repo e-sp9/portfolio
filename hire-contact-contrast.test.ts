@@ -23,13 +23,26 @@ function luminance(rgb: number[]) {
     }, 0);
 }
 
-test.each([390, 1440])('/hire light contact handle meets WCAG AA at %ipx', async width => {
+test.each([
+    [390, 'resting'],
+    [390, 'focused'],
+    [1440, 'resting'],
+    [1440, 'focused'],
+] as const)('/hire light contact handle meets WCAG AA at %ipx (%s)', async (width, state) => {
     const page = await browser.newPage({ viewport: { width, height: 900 }, reducedMotion: 'reduce' });
     try {
         await page.route('https://**/*', route => route.abort());
         const response = await page.goto(new URL('/hire', server.url).href);
         expect(response?.ok()).toBe(true);
-        const { ink, background, gridDot, panel } = await page.locator('.hire-contact .hire-handle').evaluate(handle => ({
+        const contact = page.getByRole('link', { name: /@e___sp9/ });
+        if (state === 'focused') {
+            const hasKeyboardFocus = () => contact.evaluate(el => el.matches(':focus-visible'));
+            for (let i = 0; i < 8 && !await hasKeyboardFocus(); i++) {
+                await page.keyboard.press('Tab');
+            }
+            expect(await hasKeyboardFocus()).toBe(true);
+        }
+        const { ink, background, gridDot, panel } = await contact.locator('.hire-handle').evaluate(handle => ({
             ink: getComputedStyle(handle).color,
             background: getComputedStyle(document.body).backgroundColor,
             gridDot: getComputedStyle(document.body).backgroundImage.match(/rgba?\([^)]+\)/)![0],

@@ -207,10 +207,8 @@ body.hire-page .exp-label:hover {
     transition: color 200ms ease-out;
 }
 
-@media screen {
-    body.hire-page:not(.dark-mode) .hire-contact:not(:hover, :focus) .hire-handle {
-        color: var(--accent-hover);
-    }
+body.hire-page:not(.dark-mode) .hire-handle {
+    color: var(--accent-hover);
 }
 
 .hire-contact:hover .hire-handle {
