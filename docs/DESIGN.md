@@ -153,7 +153,7 @@ GLB のマテリアルは使わず、部品ごとに `MeshPhysicalMaterial` を�
 
 - `PerspectiveCamera(FOV 24)` -- 望遠寄りで圧縮効果。初期位置 `(0, 0.5, 4.5)`(768px 以下は FOV 28、`(0, 0.5, 4.8)`。`view.ts` の `CAMERA`)。デスクトップでは低い画面ほど `zoom` で引き、幅 768px 以下と高さ 500px 以下ではモデルに合わせて `zoom` と画面のずらしを決める(7. Models)。`lookUp` を持つモデルの間は、ここから注視点のまわりに下へ回した位置になる(7. Models)。画面の大きさが変わると、カメラは正面のこの位置に戻る
 - OrbitControls: auto-rotate speed 0.5、damping 0.04、pan/zoom 無効、polar angle 0.3π-0.62π(`view.ts` の `POLAR`)
-- タッチでは、キャンバスの上で指を縦に動かすとページがスクロールし(`touch-action: pan-y`)、横に動かしたときだけモデルが回る。タッチでは上下に傾けない(`main.ts` が、指で回している間の OrbitControls の上下の回転を止める)。マウスでは今までどおり回して傾けられる
+- タッチでは、キャンバスの上で指を縦に動かすとページがスクロールし、ピンチではページが拡大・縮小する(`touch-action: pan-y pinch-zoom`)。1本の指を横に動かしたときだけモデルが回り、2本の指ではモデルを回さない(`controls.touches.TWO = null`。この指定がないと、OrbitControls は2本目の指が触れても1本指の回転を続け、ピンチの始めにモデルを2本の指の中点まで回す)。タッチでは上下に傾けない(`main.ts` が、指で回している間の OrbitControls の上下の回転を止める)。マウスでは今までどおり回して傾けられる
 
 ### Lighting
 
