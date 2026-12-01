@@ -112,7 +112,7 @@ const CARD: Frame = {
 };
 /** Across the top of the article sheet, 800px at most (more above 1440px); below that, the page less the margins, which narrow at 768px */
 const SHEET: Frame = {
-    widths: [800, 1200, 1600],
+    widths: [400, 800, 1200, 1600],
     sizes: `(min-width: 1441px) ${Math.ceil(800 * WIDE_SCALE)}px, (min-width: 860px) 800px, (min-width: 769px) calc(100vw - 60px), calc(100vw - 40px)`,
 };
 
