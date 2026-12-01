@@ -320,7 +320,6 @@ body.things-page #exp-footer {
     }
 
     body.things-page #exp-header {
-        position: fixed;
         top: 0;
         background: var(--bg);
         z-index: 100;
@@ -354,5 +353,15 @@ body.things-page #exp-footer {
         flex-direction: column;
         justify-content: center;
         gap: 4px;
+    }
+}
+
+@media print {
+    .thing {
+        animation: none;
+    }
+
+    .thing-photo::after {
+        display: none;
     }
 }

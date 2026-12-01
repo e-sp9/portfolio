@@ -2,6 +2,9 @@ import { afterAll, beforeAll, expect, test } from 'bun:test';
 import { chromium, type Browser } from '@playwright/test';
 import { SEED } from './cms/seed';
 import hire from './hire.html';
+import { serveNotFound, serveNotFoundStyles } from './not-found/page';
+import things from './things.html';
+import { THINGS } from './things';
 import { workResponse } from './work/site';
 
 const server = Bun.serve({
@@ -11,6 +14,10 @@ const server = Bun.serve({
         '/work': serveSeedWork,
         '/work/*': serveSeedWork,
         '/work.css': serveSeedWork,
+        '/things': things,
+        ...Object.fromEntries(THINGS.map(({ image }) => [image, new Response(Bun.file(`${import.meta.dir}/public${image}`))])),
+        '/404': serveNotFound,
+        '/not-found.css': serveNotFoundStyles,
     },
     fetch: () => new Response(null, { status: 404 }),
 });
@@ -43,18 +50,34 @@ function darkPixels(pdf: Uint8Array, page: number) {
     return pixels.subarray(page === 1 ? 100 * width : 0).filter(pixel => pixel < 96).length;
 }
 
-for (const [path, pages] of [['/hire', [1]], ['/work', [1]], ['/work/staffing-db', [1, 2]]] as const) {
+for (const [path, pages] of [
+    ['/hire', [1]], ['/work', [1]], ['/work/staffing-db', [1, 2]], ['/things', [1, 2]], ['/404', [1]],
+] as const) {
     test.each(['light', 'dark'] as const)(`${path} prints readable A4 pages in %s mode`, async (theme) => {
         const page = await browser.newPage({ viewport: { width: 1440, height: 900 }, reducedMotion: 'reduce' });
         try {
             await page.route('https://**/*', route => route.abort());
             await page.addInitScript(theme => localStorage.setItem('portfolio-theme', theme), theme);
             const response = await page.goto(new URL(path, server.url).href);
-            expect(response?.ok()).toBe(true);
+            if (path === '/404') expect(response?.status()).toBe(404);
+            else expect(response?.ok()).toBe(true);
             expect(await page.locator('body').evaluate(el => el.classList.contains('dark-mode'))).toBe(theme === 'dark');
+            if (path === '/things') {
+                const photos = page.locator('.thing-photo img');
+                expect(await photos.count()).toBe(THINGS.length);
+                await photos.evaluateAll(images => Promise.all(images.map(image => {
+                    const photo = image as HTMLImageElement;
+                    photo.loading = 'eager';
+                    return photo.decode();
+                })));
+            }
             const pdf = await page.pdf({ format: 'A4' });
             for (const number of pages) {
                 expect(darkPixels(pdf, number), `${path}: body ink on page ${number}`).toBeGreaterThan(500);
+            }
+            if (path === '/things') {
+                // The cards' text alone has far less ink than the photos.
+                expect(darkPixels(pdf, 1), '/things: photo ink on page 1').toBeGreaterThan(50_000);
             }
         } finally {
             await page.close();
