@@ -122,6 +122,10 @@ function initThree() {
     // The browser handles vertical scrolling and pinch-to-zoom. A horizontal touch
     // drag turns the model without tilting it; the mouse can still turn and tilt.
     canvas.style.touchAction = 'pan-y pinch-zoom';
+    // Two fingers leave the model alone. With zoom and pan off, the controls would
+    // otherwise keep turning with the first finger, and swing the model to the
+    // fingers' midpoint as a pinch starts.
+    controls.touches.TWO = null;
     const rotateUp = orbitControls._rotateUp.bind(controls);
     orbitControls._rotateUp = (angle) => {
         // The controls' states from TOUCH_ROTATE (3) on are touches
