@@ -60,6 +60,14 @@ body.blog-page {
     overflow: hidden auto;
 }
 
+html:has(body.blog-page) {
+    --blog-header-height: var(--vs-top);
+}
+
+html:has(body.blog-page .article-body) {
+    scroll-padding-top: calc(var(--blog-header-height) + 16px);
+}
+
 body.blog-page {
     /* Width of the text column. blog/article.ts sizes images for it. */
     --measure: calc(720 * var(--text-u));
@@ -456,8 +464,6 @@ body.blog-page picture {
     line-height: 1.5;
     color: var(--val);
     word-break: auto-phrase;
-    /* Anchors land below the fixed header */
-    scroll-margin-top: calc(var(--vs-top) + 16px);
 }
 
 .article-body :is(h2, h3, h4, h5, h6) + * {
@@ -864,9 +870,13 @@ body.blog-page #exp-footer {
 }
 
 @media (max-width: 768px) {
+    html:has(body.blog-page) {
+        --blog-header-height: 48px;
+    }
+
     body.blog-page #exp-header {
         top: 0;
-        height: 48px;
+        height: var(--blog-header-height);
         background: var(--bg);
         z-index: 100;
     }
@@ -916,10 +926,6 @@ body.blog-page #exp-footer {
 
     .article-body {
         line-height: 1.85;
-    }
-
-    .article-body :is(h2, h3, h4, h5, h6) {
-        scroll-margin-top: 64px;
     }
 
     .article-body h2 {
