@@ -113,3 +113,57 @@ test.each(['light', 'dark'])('wide blog tables retain the last columns on A4 por
         await browser.close();
     }
 }, 30_000);
+
+test('printed tables keep natural column widths below four columns and share the A4 width from four', async () => {
+    const { outputs } = await Bun.build({ entrypoints: [`${import.meta.dir}/../blog.css`] });
+    const css = await outputs[0]!.text();
+    const sentence = 'This cell holds a sentence too long for one line of the printed page.';
+    const content = [
+        '<table><tr><th>#</th><th>Name</th><th>Memo</th></tr><tr><td>1</td><td>GBC</td><td>The memo column is the widest of the three.</td></tr></table>',
+        `<table><tr><th>Environment</th><th>Preparation</th><th>Requirements</th></tr><tr><td>${sentence}</td><td>${sentence}</td><td>${sentence}</td></tr></table>`,
+        '<table><tr><th>Browser environment</th><th>Content preparation</th><th>Compatibility requirements</th><th>Result status</th></tr>'
+            + '<tr><td>Chromium desktop</td><td>Render the article from the local fixture.</td><td>Portrait paper with background graphics off</td><td>Verified</td></tr></table>',
+        await Bun.file(`${import.meta.dir}/fixtures/wide-print-table.html`).text(),
+    ].join('');
+    const html = await renderPost([{ ...post, content }], 0);
+    const origin = 'http://blog.test';
+    const articleUrl = `${origin}/blog/${post.id}`;
+    const browser = await chromium.launch();
+    try {
+        // A4 portrait is 794px wide: less margins of 0.4in, as Chrome's print dialog sets, and with none.
+        for (const width of [717, 794]) {
+            const page = await browser.newPage({ viewport: { width, height: 1000 } });
+            await page.route('**/*', route => {
+                const url = route.request().url();
+                if (url === articleUrl) return route.fulfill({ contentType: 'text/html; charset=utf-8', body: html });
+                if (url === `${origin}/blog.css`) return route.fulfill({ contentType: 'text/css', body: css });
+                return route.abort();
+            });
+            await page.emulateMedia({ media: 'print' });
+            await page.goto(articleUrl);
+            const tables = await page.locator('.article-body table').evaluateAll((tables: HTMLTableElement[]) => tables.map(table => {
+                const cells = Array.from(table.rows[0]!.cells);
+                return {
+                    layout: getComputedStyle(table).tableLayout,
+                    widths: cells.map(cell => cell.getBoundingClientRect().width),
+                    padding: cells.map(cell => getComputedStyle(cell).paddingLeft),
+                    overflow: table.getBoundingClientRect().right - table.closest('.article-body')!.getBoundingClientRect().right,
+                };
+            }));
+            expect(tables.map(table => table.layout)).toEqual(['auto', 'auto', 'fixed', 'fixed']);
+
+            const [numbered, prose, four, six] = tables;
+            const [number, , memo] = numbered!.widths;
+            expect(number! * 4).toBeLessThan(memo!);
+            for (const table of [numbered!, prose!]) expect(new Set(table.padding)).toEqual(new Set(['12px']));
+            for (const table of [four!, six!]) {
+                expect(Math.max(...table.widths) - Math.min(...table.widths)).toBeLessThan(1);
+                expect(new Set(table.padding)).toEqual(new Set(['3px']));
+            }
+            for (const table of tables) expect(table.overflow).toBeLessThanOrEqual(0.5);
+            await page.close();
+        }
+    } finally {
+        await browser.close();
+    }
+}, 30_000);

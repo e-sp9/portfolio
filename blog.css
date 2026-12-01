@@ -998,16 +998,26 @@ body.blog-page #exp-footer {
         overflow: visible;
     }
 
+    /* Paper does not scroll, so the wrapper does not clip the table. */
     .table-scroll {
         overflow: visible;
     }
 
+    /* A4 with margins is narrower than 768px, where a table is as wide as its text (max-content).
+       On paper the text wraps instead, and a table of two or three columns keeps its natural widths. */
     .article-body table {
+        width: auto;
+    }
+
+    /* From four columns, headings that do not wrap and long words such as code and URLs
+       can make the natural widths wider than the page, so the columns share it equally
+       and words break where they must. */
+    .article-body table:has(tr > :nth-child(4)) {
         width: 100%;
         table-layout: fixed;
     }
 
-    .article-body :is(th, td) {
+    .article-body table:has(tr > :nth-child(4)) :is(th, td) {
         padding-inline: calc(3 * var(--text-u));
         white-space: normal;
         overflow-wrap: anywhere;
