@@ -435,6 +435,7 @@ body.blog-page picture {
    Set for reading: Inter, a measure of about 43 characters, generous leading. */
 
 .article-body {
+    --article-anchor-offset: calc(var(--vs-top) + 16px);
     font-family: var(--font-read);
     font-size: calc(16 * var(--text-u));
     font-weight: 400;
@@ -451,13 +452,16 @@ body.blog-page picture {
     margin-top: 1.5em;
 }
 
+/* Anchors land below the fixed header */
+.article-body :is(h2, h3, h4, h5, h6, [id]) {
+    scroll-margin-top: var(--article-anchor-offset);
+}
+
 .article-body :is(h2, h3, h4, h5, h6) {
     font-weight: 600;
     line-height: 1.5;
     color: var(--val);
     word-break: auto-phrase;
-    /* Anchors land below the fixed header */
-    scroll-margin-top: calc(var(--vs-top) + 16px);
 }
 
 .article-body :is(h2, h3, h4, h5, h6) + * {
@@ -916,11 +920,8 @@ body.blog-page #exp-footer {
     }
 
     .article-body {
+        --article-anchor-offset: 64px;
         line-height: 1.85;
-    }
-
-    .article-body :is(h2, h3, h4, h5, h6, [id]) {
-        scroll-margin-top: 64px;
     }
 
     .article-body h2 {
