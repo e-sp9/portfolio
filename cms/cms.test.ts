@@ -116,9 +116,9 @@ describe('the top page', () => {
     // The markup index.html carried by hand before the move, entry for entry
     test('gets each entry in the markup it had in index.html', () => {
         const { skills, career, making, writing } = SEED.profile;
-        expect(renderSkill(skills[5]!)).toBe(`                        <div class="skill-row">
-                            <span class="skill-name">React Native</span>
-                            <div class="skill-bar" role="meter" aria-label="React Native" aria-valuemin="0" aria-valuemax="100" aria-valuenow="60">
+        expect(renderSkill(skills[5]!, 5)).toBe(`                        <div class="skill-row">
+                            <span class="skill-name" id="skill-name-6" aria-hidden="true">React Native</span>
+                            <div class="skill-bar" role="meter" aria-labelledby="skill-name-6" aria-valuemin="0" aria-valuemax="100" aria-valuenow="60">
                                 <div class="skill-fill" style="width:60%"></div>
                             </div>
                         </div>`);
@@ -190,6 +190,42 @@ describe('the top page', () => {
         expect(html).toContain('<a class="link-row" href="/blog">');
     });
 
+    test('names each skill meter by the name shown in its row, under an id no other element of the page has', () => {
+        // Two skills of the same name still get an id each
+        const twins = { ...SEED.profile, skills: [...SEED.profile.skills, { ...SEED.profile.skills[0]!, level: 10 }] };
+        for (const profile of [SEED.profile, twins]) {
+            const html = renderHome(topPage, { ...SEED, profile });
+            const ids: string[] = [];
+            const meters: { labelledBy: string | null; label: string | null; now: string | null }[] = [];
+            const names = new Map<string, string>();
+            let name: string | undefined;
+            new HTMLRewriter()
+                .on('[id]', { element: (element) => void ids.push(element.getAttribute('id')!) })
+                .on('#skills .skill-name', {
+                    element(element) {
+                        expect(element.getAttribute('aria-hidden')).toBe('true');
+                        name = element.getAttribute('id')!;
+                        names.set(name, '');
+                    },
+                    text(text) {
+                        names.set(name!, names.get(name!)! + text.text);
+                    },
+                })
+                .on('#skills [role="meter"]', {
+                    element: (element) => void meters.push({
+                        labelledBy: element.getAttribute('aria-labelledby'),
+                        label: element.getAttribute('aria-label'),
+                        now: element.getAttribute('aria-valuenow'),
+                    }),
+                })
+                .transform(html);
+
+            expect(new Set(ids).size).toBe(ids.length);
+            expect(meters).toEqual(profile.skills.map(({ level }, index) => ({ labelledBy: `skill-name-${index + 1}`, label: null, now: String(level) })));
+            expect([...names.entries()]).toEqual(profile.skills.map(({ name }, index) => [`skill-name-${index + 1}`, name]));
+        }
+    });
+
     test('is an error without a place for the entries, so a panel taken out or renamed is noticed', () => {
         expect(() => renderHome(topPage.replace('id="making"', ''), SEED)).toThrow('The top page has no #making');
     });
@@ -201,8 +237,7 @@ describe('the top page', () => {
             writing: [{ fieldId: 'writingItem', title: 'A<wbr>B <img src=x>', url: 'https://example.com/?a=1&b="2"', date: '2026-01', site: '"site"' }],
         });
         const html = renderHome(topPage, { works: SEED.works, profile });
-        expect(html).toContain('<span class="skill-name">&lt;b&gt;C &amp; C++&lt;/b&gt;</span>');
-        expect(html).toContain('aria-label="&lt;b&gt;C &amp; C++&lt;/b&gt;"');
+        expect(html).toContain('<span class="skill-name" id="skill-name-1" aria-hidden="true">&lt;b&gt;C &amp; C++&lt;/b&gt;</span>');
         expect(html).toContain('<span class="writing-title">A<wbr>B &lt;img src=x&gt;</span>');
         expect(html).toContain('href="https://example.com/?a=1&amp;b=&quot;2&quot;"');
         expect(html).not.toContain('<img src=x>');
@@ -443,7 +478,7 @@ describe('build', () => {
         // The sitemap lists the cases /work has pages for, from the same read
         const sitemap = await Bun.file(join(dist, 'sitemap.xml')).text();
         for (const work of SEED.works) expect(sitemap).toContain(`<loc>https://esp-9.dev/work/${work.slug}</loc>`);
-        expect(await Bun.file(join(dist, 'index.html')).text()).toContain('<span class="skill-name">TypeScript</span>');
+        expect(await Bun.file(join(dist, 'index.html')).text()).toContain('<span class="skill-name" id="skill-name-1" aria-hidden="true">TypeScript</span>');
     });
 
     test('a profile that still has the fields of the section /work used to end with builds the same files as one without them', async () => {
