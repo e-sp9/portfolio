@@ -8,11 +8,17 @@
 
 const button = document.getElementById('theme-toggle');
 
+function countContactClick(): void {
+    try {
+        navigator.sendBeacon('/api/event', JSON.stringify({ event: 'contact_click_x', page: location.pathname }));
+    } catch { }
+}
+
 document.querySelectorAll<HTMLAnchorElement>('a.link-row[href="https://x.com/e___sp9"]').forEach(link => {
-    link.addEventListener('click', () => {
-        try {
-            navigator.sendBeacon('/api/event', JSON.stringify({ event: 'contact_click_x', page: location.pathname }));
-        } catch { }
+    link.addEventListener('click', countContactClick);
+    // A middle click opens the link in a new tab without firing click
+    link.addEventListener('auxclick', event => {
+        if (event.button === 1) countContactClick();
     });
 });
 
