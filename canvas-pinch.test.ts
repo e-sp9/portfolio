@@ -20,6 +20,7 @@ let browser: Browser;
 beforeAll(async () => {
     server = await startDevServer(['bun', './index.ts'], 3194);
     browser = await chromium.launch({
+        channel: 'chromium',
         args: ['--no-sandbox', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'],
     });
 }, 20_000);
