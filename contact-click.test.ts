@@ -1,18 +1,27 @@
 import { afterAll, beforeAll, expect, test } from 'bun:test';
 import { chromium, type Browser, type Locator, type Page } from '@playwright/test';
-import { startDevServer, type DevServer } from './dev-server';
+import index from './index.html';
+import hire from './hire.html';
 
-let server: DevServer;
+let server: ReturnType<typeof Bun.serve>;
 let browser: Browser;
 
 beforeAll(async () => {
-    server = await startDevServer(['bun', './index.ts'], 3202);
+    // This checkout's pages on a free port the OS picks, so the browser cannot reach
+    // a server another checkout left on a fixed port
+    server = Bun.serve({
+        hostname: '127.0.0.1',
+        port: 0,
+        development: false,
+        routes: { '/': index, '/hire': hire },
+        fetch: () => new Response(null, { status: 404 }),
+    });
     browser = await chromium.launch({ args: ['--no-sandbox'] });
 }, 20_000);
 
 afterAll(async () => {
     await browser?.close();
-    await server?.stop();
+    server?.stop(true);
 });
 
 const CONTACT = 'a.link-row[href="https://x.com/e___sp9"]';
@@ -41,13 +50,13 @@ for (const path of ['/', '/hire']) {
                     opened.push(route.request().url());
                     return route.fulfill({ contentType: 'text/html', body: '' });
                 });
-                await context.route(url => url.origin === server.url && url.pathname === '/api/event', route => {
+                await context.route(url => url.origin === server.url.origin && url.pathname === '/api/event', route => {
                     sent.push(JSON.parse(route.request().postData() ?? 'null'));
                     return route.fulfill({ status: 204 });
                 });
-                await context.route(url => url.origin !== server.url && url.hostname !== 'x.com', route => route.abort());
+                await context.route(url => url.origin !== server.url.origin && url.hostname !== 'x.com', route => route.abort());
                 const page = await context.newPage();
-                await page.goto(`${server.url}${path}`, { waitUntil: 'domcontentloaded' });
+                await page.goto(new URL(path, server.url).href, { waitUntil: 'domcontentloaded' });
 
                 await activate(page.locator(CONTACT), page);
                 const deadline = Date.now() + BEACON_TIMEOUT_MS;
