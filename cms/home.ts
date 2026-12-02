@@ -20,10 +20,16 @@ function inside(depth: number, entries: string[]): string {
 /** A title where <wbr> marks a place it may break: that tag is kept, everything else is text */
 const breakable = (title: string) => esc(title).replace(/&lt;wbr\s*\/?&gt;/gi, '<wbr>');
 
-export function renderSkill({ name, level }: Skill): string {
+/**
+ * A skill's name, and its bar as a meter named by that name. Assistive tech gets the name once, from
+ * the meter: the shown name is hidden from it. `index` is the skill's place in SKILLS, the only list
+ * of skills on the page, so the name's id is the page's only one.
+ */
+export function renderSkill({ name, level }: Skill, index: number): string {
+    const id = `skill-name-${index + 1}`;
     return `                        <div class="skill-row">
-                            <span class="skill-name">${esc(name)}</span>
-                            <div class="skill-bar">
+                            <span class="skill-name" id="${id}" aria-hidden="true">${esc(name)}</span>
+                            <div class="skill-bar" role="meter" aria-labelledby="${id}" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${level}">
                                 <div class="skill-fill" style="width:${level}%"></div>
                             </div>
                         </div>`;

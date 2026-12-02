@@ -112,7 +112,7 @@ describe('build', () => {
         expect(await Bun.file(join(dist, 'work.html')).text()).toBe(renderIndex(works));
         const top = await Bun.file(join(dist, 'index.html')).text();
         for (const item of works) expect(top).toContain(`<a class="work-entry" href="/work/${item.slug}">`);
-        expect(top).toContain('<span class="skill-name">TypeScript</span>');
+        expect(top).toContain('<span class="skill-name" id="skill-name-1" aria-hidden="true">TypeScript</span>');
     });
 
     test('with no case, writes /work saying so, and no page of a case', async () => {
