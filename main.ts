@@ -24,6 +24,7 @@ const MAX_PIXEL_RATIO = 2;
 let scene: THREE.Scene;
 let camera: THREE.PerspectiveCamera;
 let renderer: THREE.WebGLRenderer;
+let environmentTarget: THREE.WebGLRenderTarget | null = null;
 let controls: OrbitControls;
 let model: THREE.Object3D | null = null;
 let edgeMat: LineMaterial;
@@ -65,22 +66,39 @@ reducedMotionQuery.addEventListener('change', (event) => {
 // SCENE SETUP
 // ═══════════════════════════════════════════════════════════════════════════════
 
+function createEnvironment() {
+    const pmrem = new THREE.PMREMGenerator(renderer);
+    const room = new RoomEnvironment();
+    try {
+        environmentTarget = pmrem.fromScene(room);
+        scene.environment = environmentTarget.texture;
+    } finally {
+        room.dispose();
+        pmrem.dispose();
+    }
+}
+
 function initThree() {
     const canvas = document.getElementById('three-canvas') as HTMLCanvasElement;
 
     // Renderer
     renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true });
-    canvas.addEventListener('webglcontextrestored', () => { renderDirty = true; });
     renderer.toneMapping = THREE.AgXToneMapping;
     renderer.toneMappingExposure = 1.05;
     renderer.outputColorSpace = THREE.SRGBColorSpace;
 
     // Scene & Environment
     scene = new THREE.Scene();
-    const pmrem = new THREE.PMREMGenerator(renderer);
-    pmrem.compileEquirectangularShader();
-    scene.environment = pmrem.fromScene(new RoomEnvironment()).texture;
-    pmrem.dispose();
+    createEnvironment();
+    canvas.addEventListener('webglcontextlost', () => {
+        scene.environment = null;
+        environmentTarget?.dispose();
+        environmentTarget = null;
+    });
+    canvas.addEventListener('webglcontextrestored', () => {
+        createEnvironment();
+        renderDirty = true;
+    });
 
     // Camera
     camera = new THREE.PerspectiveCamera(CAMERA.desktop.fov, 1, 0.1, 100);
