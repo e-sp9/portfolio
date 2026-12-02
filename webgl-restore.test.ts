@@ -1,6 +1,6 @@
 import { expect, test } from 'bun:test';
 import { chromium, type Page } from 'playwright';
-import { startDevServer } from './dev-server';
+import index from './index.html';
 
 async function modelBrightness(page: Page) {
     const screenshot = await page.screenshot({ clip: { x: 260, y: 45, width: 380, height: 500 }, timeout: 60_000 });
@@ -19,14 +19,28 @@ async function modelBrightness(page: Page) {
 }
 
 test('home model reflections recover after WebGL context restoration', async () => {
-    const server = await startDevServer(['bun', './index.ts'], 3202);
+    // This checkout's home page on a free port the OS picks, so the browser cannot reach
+    // a server another checkout left on a fixed port
+    let modelRequests = 0;
+    const server = Bun.serve({
+        hostname: '127.0.0.1',
+        port: 0,
+        routes: {
+            '/': index,
+            '/models/*': (request) => {
+                modelRequests++;
+                return new Response(Bun.file(`${import.meta.dir}/public${new URL(request.url).pathname}`));
+            },
+        },
+        fetch: () => new Response(null, { status: 404 }),
+    });
     try {
         const browser = await chromium.launch({ args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
         try {
             const page = await browser.newPage({ viewport: { width: 900, height: 600 }, reducedMotion: 'reduce' });
             await page.route('https://**/*', route => route.abort());
             await page.addInitScript(() => localStorage.setItem('portfolio-theme', 'dark'));
-            await page.goto(server.url);
+            await page.goto(server.url.href);
             await page.getByText('GAME BOY COLOR', { exact: true }).waitFor();
             await page.locator('#loader').waitFor({ state: 'hidden' });
             await page.evaluate(async () => {
@@ -52,10 +66,12 @@ test('home model reflections recover after WebGL context restoration', async () 
             });
             expect(status).toEqual({ lossPrevented: true, restored: true });
             expect(await modelBrightness(page) / before).toBeCloseTo(1, 1);
+            // The model came from this server, once: the restore does not fetch it again
+            expect(modelRequests).toBe(1);
         } finally {
             await browser.close();
         }
     } finally {
-        await server.stop();
+        await server.stop(true);
     }
 }, 120_000);
