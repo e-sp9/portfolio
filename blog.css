@@ -62,6 +62,7 @@ body.blog-page {
 
 html:has(body.blog-page) {
     --blog-header-height: var(--vs-top);
+    scroll-padding-top: calc(var(--blog-header-height) + 4px);
 }
 
 html:has(body.blog-page .article-body) {
