@@ -44,6 +44,12 @@
 </head>
 
 <body>
+    <!-- Apply saved theme before first paint to avoid a light flash -->
+    <script>
+        try {
+            if (localStorage.getItem('portfolio-theme') === 'dark') document.body.classList.add('dark-mode');
+        } catch (_) { }
+    </script>
     <!-- Loader -->
     <div id="loader" class="hidden">
         <div class="loader-inner">
