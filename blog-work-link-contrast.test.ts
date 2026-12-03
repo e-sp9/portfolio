@@ -66,29 +66,38 @@ function luminance([red, green, blue]: Rgb): number {
 }
 
 async function minimumContrast(page: Page, link: Locator, selector: string): Promise<number> {
-    const { color, clip } = await link.evaluate(el => {
+    const { color, clips } = await link.evaluate(el => {
         const range = document.createRange();
         range.selectNodeContents(el);
-        const { left, top, right, bottom } = range.getBoundingClientRect();
-        const x = Math.floor(left);
-        const y = Math.floor(top);
-        return { color: getComputedStyle(el).color, clip: { x, y, width: Math.ceil(right) - x, height: Math.ceil(bottom) - y } };
+        const clips = Array.from(range.getClientRects(), ({ left, top, right, bottom }) => {
+            const x = Math.floor(left);
+            const y = Math.floor(top);
+            return { x, y, width: Math.ceil(right) - x, height: Math.ceil(bottom) - y };
+        });
+        return { color: getComputedStyle(el).color, clips };
     });
     // Hide the ink without reflow so the screenshot includes the actual sheet/grid and CRT overlays.
-    const backdrop = await page.screenshot({ clip, animations: 'disabled', style: `${selector} { opacity: 0 !important; }` });
-    const colors = await page.evaluate(async png => {
-        const image = await createImageBitmap(new Blob([Uint8Array.from(atob(png), char => char.charCodeAt(0))], { type: 'image/png' }));
-        const canvas = new OffscreenCanvas(image.width, image.height);
-        const ctx = canvas.getContext('2d')!;
-        ctx.drawImage(image, 0, 0);
-        const pixels = ctx.getImageData(0, 0, image.width, image.height).data;
+    const backdrops = [];
+    for (const clip of clips) {
+        const backdrop = await page.screenshot({ clip, animations: 'disabled', style: `${selector} { opacity: 0 !important; }` });
+        backdrops.push(backdrop.toString('base64'));
+    }
+    const colors = await page.evaluate(async backdrops => {
         const colors = new Map<number, Rgb>();
-        for (let i = 0; i < pixels.length; i += 4) {
-            const rgb: Rgb = [pixels[i]!, pixels[i + 1]!, pixels[i + 2]!];
-            colors.set((rgb[0] << 16) | (rgb[1] << 8) | rgb[2], rgb);
+        for (const png of backdrops) {
+            const image = await createImageBitmap(new Blob([Uint8Array.from(atob(png), char => char.charCodeAt(0))], { type: 'image/png' }));
+            const canvas = new OffscreenCanvas(image.width, image.height);
+            const ctx = canvas.getContext('2d')!;
+            ctx.drawImage(image, 0, 0);
+            const pixels = ctx.getImageData(0, 0, image.width, image.height).data;
+            for (let i = 0; i < pixels.length; i += 4) {
+                const rgb: Rgb = [pixels[i]!, pixels[i + 1]!, pixels[i + 2]!];
+                colors.set((rgb[0] << 16) | (rgb[1] << 8) | rgb[2], rgb);
+            }
         }
         return [...colors.values()];
-    }, backdrop.toString('base64'));
+    }, backdrops);
+    expect(colors.length).toBeGreaterThan(0);
     const ink = luminance(parseColor(color));
     return Math.min(...colors.map(color => {
         const surface = luminance(color);
