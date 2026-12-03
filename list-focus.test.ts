@@ -35,7 +35,7 @@ beforeAll(async () => {
     const css = (body: string) => new Response(body, { headers: { 'Content-Type': 'text/css; charset=utf-8' } });
     const [blogCss, workCss] = await Promise.all([
         blogFiles(posts).get('blog.css')!(),
-        workFiles({ ...SEED, works }).get('work.css')!(),
+        workFiles(works).get('work.css')!(),
     ]);
     browser = await chromium.launch();
     server = Bun.serve({
@@ -82,14 +82,20 @@ for (const [path, selector, variants] of lists) {
 
                 for (let index = cardCount - 1; index >= 0; index--) {
                     await page.keyboard.press('Shift+Tab');
-                    const position = await links.nth(index).evaluate(el => ({
-                        focused: el === document.activeElement && el.matches(':focus-visible'),
-                        linkTop: el.getBoundingClientRect().top,
-                        linkBottom: el.getBoundingClientRect().bottom,
-                        headerBottom: document.querySelector('#exp-header')!.getBoundingClientRect().bottom,
-                    }));
+                    const position = await links.nth(index).evaluate(el => {
+                        const style = getComputedStyle(el);
+                        const rect = el.getBoundingClientRect();
+                        return {
+                            focused: el === document.activeElement && el.matches(':focus-visible'),
+                            linkTop: rect.top,
+                            outlineTop: rect.top - parseFloat(style.outlineWidth) - parseFloat(style.outlineOffset),
+                            linkBottom: rect.bottom,
+                            headerBottom: document.querySelector('#exp-header')!.getBoundingClientRect().bottom,
+                        };
+                    });
                     expect(position.focused).toBe(true);
                     expect(position.linkTop).toBeGreaterThanOrEqual(position.headerBottom);
+                    expect(position.outlineTop).toBeGreaterThanOrEqual(position.headerBottom);
                     expect(position.linkBottom).toBeLessThanOrEqual(height);
                 }
             }
