@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test';
-import { renderArticle, standaloneLinks } from './article';
+import { type LinkedPost, renderArticle, standaloneLinks } from './article';
 import { connectTo, fetchPreviews, isPublicAddress, type LinkPreview, pageKey, parsePreview, readPreview } from './link-preview';
 import { SITE_URL } from './pages';
 
@@ -92,7 +92,7 @@ describe('link cards in the article body', () => {
         }
     });
 
-    test('links within this site, to posts brought over from the old blog, and not on the web stay links', async () => {
+    test('links within this site and to posts brought over from the old blog are never read from the web; without the posts, they stay links', async () => {
         const own = `${SITE_URL}/blog/abc123`;
         const old = 'https://www.kissa-katada.com/technology/abc123';
         const all = new Map([[own, orca], [old, orca], ['mailto:me@example.com', orca]]);
@@ -178,6 +178,245 @@ describe('link cards in the article body', () => {
     test('lists the links that may become cards, in order', async () => {
         const body = `${bare('https://orca.dev/')}<p>Text <a href="https://a.example/">https://a.example/</a></p>${bare('https://t3.codes/')}${bare('https://orca.dev/')}`;
         expect(await standaloneLinks(body, titles)).toEqual(['https://orca.dev/', 'https://t3.codes/', 'https://orca.dev/']);
+    });
+});
+
+describe('link cards of the posts of this blog', () => {
+    const media = 'https://images.microcms-assets.io/assets/service/media';
+    const another: LinkedPost = {
+        id: 'abc123',
+        title: 'Another post',
+        description: 'About something',
+        publishedAt: '2024-08-22T18:40:36.470Z',
+        category: 'technology',
+        eyecatch: { url: `${media}/eyecatch.png`, width: 1200, height: 630 },
+    };
+    const posts = new Map([['abc123', another]]);
+    const own = `${SITE_URL}/blog/abc123`;
+
+    const sized = (format: string, width: number) => `${media}/eyecatch.png?fm=${format}&amp;w=${width}`;
+    const srcset = (format: string) => [176, 352, 528].map((width) => `${sized(format, width)} ${width}w`).join(', ');
+    const SIZES = '(min-width: 1441px) 226px, 176px';
+    /** The card of the post above, leading to `href` */
+    const card = (href: string) =>
+        `<p class="link-card link-card-post"><a href="${href}">` +
+        '<span class="link-card-text">' +
+        '<span class="link-card-title">Another post</span>' +
+        '<span class="link-card-desc">About something</span>' +
+        '<span class="link-card-site">' +
+        '<span class="link-card-category">TECHNOLOGY</span>' +
+        '<time class="link-card-date" datetime="2024-08-22T18:40:36.470Z">2024.08.23</time>' +
+        '</span></span>' +
+        '<span class="link-card-image"><picture>' +
+        `<source type="image/avif" srcset="${srcset('avif')}" sizes="${SIZES}">` +
+        `<img class="link-card-picture" src="${sized('webp', 528)}" srcset="${srcset('webp')}" sizes="${SIZES}" alt="" width="176" height="92" loading="lazy" decoding="async">` +
+        '</picture></span>' +
+        '</a></p>';
+
+    test('a paragraph that is nothing but a link to a post becomes a card made from the post, which opens here and leads where the link did', async () => {
+        for (const url of [own, '/blog/abc123', `${own}/`, `${own}#part`, '/blog/abc123#part', '/blog/abc123?from=top']) {
+            const html = await renderArticle(`<p>Before</p>${bare(url)}<p>After</p>`, titles, { posts });
+            expect(html).toBe(`<p>Before</p>${card(url)}<p>After</p>`);
+            expect(html).not.toContain('target=');
+            expect(html).not.toContain('rel=');
+        }
+    });
+
+    test('nothing is read from the web for it: only links to other sites are listed to be read', async () => {
+        const body = bare(own) + bare('https://orca.dev/') + bare('/blog/abc123') + bare('https://www.kissa-katada.com/technology/abc123') +
+            bare('https://www.esp-9.dev/blog/abc123') + bare('http://esp-9.dev/') + bare('https://t3.codes/');
+        expect(await standaloneLinks(body, titles)).toEqual(['https://orca.dev/', 'https://t3.codes/']);
+        // A preview of the post's page is never used for its card
+        const html = await renderArticle(bare(own), titles, { previews: new Map([[own, orca]]), posts });
+        expect(html).toBe(card(own));
+    });
+
+    test('the text may be the address of the post with or without the site', async () => {
+        expect(await renderArticle(`<p><a href="/blog/abc123">${own}</a></p>`, titles, { posts })).toBe(card('/blog/abc123'));
+        expect(await renderArticle(`<p><a href="${own}">/blog/abc123</a></p>`, titles, { posts })).toBe(card(own));
+    });
+
+    test('a link to a post brought over from the old blog, or to this site by its other addresses, becomes the card of the post here', async () => {
+        for (const [url, href] of [
+            ['https://www.kissa-katada.com/technology/abc123', '/blog/abc123'],
+            ['https://kissa-katada.com/technology/abc123#part', '/blog/abc123#part'],
+            ['https://www.esp-9.dev/blog/abc123', '/blog/abc123'],
+            ['http://esp-9.dev/blog/abc123#part', '/blog/abc123#part'],
+        ] as const) {
+            expect(await renderArticle(bare(url), titles, { posts })).toBe(card(href));
+        }
+    });
+
+    test('by another address of this site, the query and the fragment both lead on; from the old blog, only the fragment does, as in the text', async () => {
+        for (const [url, href] of [
+            ['https://www.esp-9.dev/blog/abc123?via=reader&amp;view=compact#part', '/blog/abc123?via=reader&amp;view=compact#part'],
+            ['http://esp-9.dev/blog/abc123?via=reader#part', '/blog/abc123?via=reader#part'],
+            ['http://www.esp-9.dev/blog/abc123/?via=reader', '/blog/abc123?via=reader'],
+            // Escaped as an attribute: the URL encodes what would end it, and & is written as a reference
+            ['https://www.esp-9.dev/blog/abc123?q=a&quot;b&lt;c&amp;d=1#x&quot;y', '/blog/abc123?q=a%22b%3Cc&amp;d=1#x%22y'],
+        ] as const) {
+            expect(await renderArticle(bare(url), titles, { posts })).toBe(card(href));
+        }
+        const old = 'https://www.kissa-katada.com/technology/abc123?amp=1#part';
+        expect(await renderArticle(bare(old), titles, { posts })).toBe(card('/blog/abc123#part'));
+        // The same address as a link in the text
+        expect(await renderArticle(`<p>See <a href="${old}">this</a>.</p>`, titles)).toBe('<p>See <a href="/blog/abc123#part">this</a>.</p>');
+    });
+
+    test('keeps the id of the paragraph and of the link, as written, so that what led to them leads to the card', async () => {
+        const post = await renderArticle(`<p id="related"><a href="/blog/abc123">/blog/abc123</a></p>`, titles, { posts });
+        expect(post).toBe(card('/blog/abc123').replace('<p class="link-card link-card-post">', '<p class="link-card link-card-post" id="related">'));
+        const site = await renderArticle(`<p id='tool "one"'><a id="orca&amp;co" href="https://orca.dev/">https://orca.dev/</a></p>`, titles, {
+            previews: new Map([['https://orca.dev/', orca]]),
+        });
+        expect(site).toBe(ORCA_CARD.replace('<p class="link-card"><a href="https://orca.dev/"', '<p class="link-card" id="tool &quot;one&quot;"><a href="https://orca.dev/" id="orca&amp;co"'));
+        expect(await renderArticle(`<p><a href="${own}" id="ref">${own}</a></p>`, titles, { posts })).toBe(card(own).replace(`<a href="${own}">`, `<a href="${own}" id="ref">`));
+        // An id on formatting in the link: no card, so as not to lose it
+        for (const body of [`<p><a href="${own}"><span id="x">${own}</span></a></p>`, `<p><a href="${own}"><sup id="fnref:1">${own}</sup></a></p>`]) {
+            expect(await renderArticle(body, titles, { posts })).toBe(await renderArticle(body, titles));
+        }
+    });
+
+    test('leaves out what a post lacks, and makes no card of a post without a title', async () => {
+        const lacking = (fields: Record<string, unknown>) => new Map([['abc123', { ...another, ...fields } as unknown as LinkedPost]]);
+        const bareCard =
+            `<p class="link-card link-card-post"><a href="${own}"><span class="link-card-text"><span class="link-card-title">Another post</span>` +
+            '<span class="link-card-site"></span></span></a></p>';
+        for (const publishedAt of [undefined, '', 'not a date', 0]) {
+            const html = await renderArticle(bare(own), titles, { posts: lacking({ description: undefined, category: undefined, publishedAt, eyecatch: { url: undefined, width: 1200, height: 630 } }) });
+            expect(html).toBe(bareCard);
+        }
+        for (const title of [undefined, '', '  ']) {
+            expect(await renderArticle(bare(own), titles, { posts: lacking({ title }) })).toBe(bare(own));
+        }
+    });
+
+    test('opens here even when the editor marked the link for a new tab', async () => {
+        const html = await renderArticle('<p><a href="/blog/abc123" target="_blank" rel="noopener noreferrer nofollow">/blog/abc123</a></p>', titles, { posts });
+        expect(html).toBe(card('/blog/abc123'));
+    });
+
+    test('a URL in formatting inside the link still makes a card', async () => {
+        for (const body of [
+            `<p><a href="${own}"><strong>${own}</strong></a></p>`,
+            `<p><a href="${own}"><span style="color: #3b82f6">${own}</span></a></p>`,
+            `<p><a href="${own}"><em><code>${own}</code></em></a></p>`,
+        ]) {
+            expect(await renderArticle(body, titles, { posts })).toBe(card(own));
+        }
+    });
+
+    test('a link to no post of this blog stays the link it was: an unknown ID, the top page, the list, other pages of the site', async () => {
+        for (const url of [
+            '/blog/nope',
+            `${SITE_URL}/blog/nope`,
+            SITE_URL,
+            `${SITE_URL}/`,
+            '/',
+            '/blog',
+            '/blog/',
+            '/blog/page/2',
+            '/blog/feed.xml',
+            `${own}/more`,
+            '/work',
+            'https://www.kissa-katada.com/technology/gone',
+            // Read as paths of another host
+            '//orca.dev/blog/abc123',
+            '/\\orca.dev/blog/abc123',
+        ]) {
+            const body = bare(url);
+            const html = await renderArticle(body, titles, { posts });
+            expect(html).not.toContain('link-card');
+            expect(html).toBe(await renderArticle(body, titles));
+        }
+        // Known by its title, but not among the posts the cards are made from
+        expect(await renderArticle(bare(own), titles, { posts: new Map([['other', { ...another, id: 'other' }]]) })).toBe(bare(own));
+    });
+
+    test('links to posts in a sentence, with text of their own, beside anything else, or in lists, quotes and tables stay links', async () => {
+        for (const url of [own, '/blog/abc123']) {
+            for (const body of [
+                `<p>See <a href="${url}">${url}</a> for more.</p>`,
+                `<p><a href="${url}">前の記事</a></p>`,
+                `<p><a href="${url}">${url}</a> <a href="${url}">${url}</a></p>`,
+                `<p><a href="${url}">${url}</a><br></p>`,
+                `<p><a href="${url}">${url}</a>。</p>`,
+                `<p><strong><a href="${url}">${url}</a></strong></p>`,
+                `<p><a href="${url}">${url}<img src="https://example.com/a.png" alt="A"></a></p>`,
+                `<p><a href="${url}">${url}<br></a></p>`,
+                `<ul><li><a href="${url}">${url}</a></li></ul>`,
+                `<ul><li><p><a href="${url}">${url}</a></p></li></ul>`,
+                `<blockquote><p><a href="${url}">${url}</a></p></blockquote>`,
+                `<table><tr><td><p><a href="${url}">${url}</a></p></td></tr></table>`,
+                `<p><a>${url}</a></p>`,
+            ]) {
+                const html = await renderArticle(body, titles, { posts });
+                expect(html).not.toContain('link-card');
+                expect(html).toBe(await renderArticle(body, titles));
+            }
+        }
+    });
+
+    test('escapes everything that comes from the post, and keeps the href as written', async () => {
+        const html = await renderArticle(`<p><a href='/blog/abc123?q="x"'>/blog/abc123?q="x"</a></p>`, titles, {
+            posts: new Map([['abc123', {
+                ...another,
+                title: '<script>alert(1)</script> & "quoted"',
+                description: "<img src=x onerror=alert(1)> it's",
+                category: '"><b>tech',
+                eyecatch: { url: 'https://example.com/e.png?"><script>', width: 1200, height: 630 },
+            }]]),
+        });
+        expect(html).not.toContain('<script>');
+        expect(html).not.toContain('<img src=x');
+        expect(html).not.toContain('<b>');
+        expect(html).toStartWith('<p class="link-card link-card-post"><a href="/blog/abc123?q=&quot;x&quot;">');
+        expect(html).toContain('<span class="link-card-title">&lt;script&gt;alert(1)&lt;/script&gt; &amp; &quot;quoted&quot;</span>');
+        expect(html).toContain('<span class="link-card-desc">&lt;img src=x onerror=alert(1)&gt; it&#39;s</span>');
+        expect(html).toContain('<span class="link-card-category">&quot;&gt;&lt;B&gt;TECH</span>');
+        expect(html).toContain('src="https://example.com/e.png?&quot;&gt;&lt;script&gt;"');
+    });
+
+    test('the picture is the eyecatch, small and loaded lazily; never the OGP image, and none without an eyecatch', async () => {
+        const render = (post: Partial<LinkedPost> & { ogImage?: unknown }) => renderArticle(bare(own), titles, { posts: new Map([['abc123', { ...another, ...post }]]) });
+
+        const shared = await render({ ogImage: { url: `${media}/ogp.png`, width: 1200, height: 630 } });
+        expect(shared).toBe(card(own));
+        expect(shared).not.toContain('ogp.png');
+
+        // Never asked for wider than it is
+        const narrow = await render({ eyecatch: { url: `${media}/eyecatch.png`, width: 300, height: 158 } });
+        expect(narrow).toContain(`srcset="${sized('webp', 176)} 176w, ${sized('webp', 300)} 300w"`);
+        // Without its size, or from elsewhere, it is shown as it is
+        expect(await render({ eyecatch: { url: `${media}/eyecatch.png`, width: 0, height: 0 } })).toContain(
+            `<span class="link-card-image"><img class="link-card-picture" src="${media}/eyecatch.png" alt="" width="176" height="92" loading="lazy" decoding="async"></span>`,
+        );
+        expect(await render({ eyecatch: { url: 'https://example.com/e.gif', width: 1200, height: 630 } })).toContain(
+            '<img class="link-card-picture" src="https://example.com/e.gif" alt="" width="176" height="92" loading="lazy" decoding="async">',
+        );
+
+        expect(await render({ eyecatch: null, description: '', category: null })).toBe(
+            `<p class="link-card link-card-post"><a href="${own}">` +
+            '<span class="link-card-text"><span class="link-card-title">Another post</span>' +
+            '<span class="link-card-site"><time class="link-card-date" datetime="2024-08-22T18:40:36.470Z">2024.08.23</time></span>' +
+            '</span></a></p>',
+        );
+    });
+
+    test('the pictures of the cards wait to be scrolled near, and the first image of the body still goes first', async () => {
+        const html = await renderArticle(`${bare(own)}${bare('https://orca.dev/')}<figure><img src="https://example.com/a.png"></figure>`, titles, {
+            previews: new Map([['https://orca.dev/', orca]]),
+            posts,
+            eagerFirstImage: true,
+        });
+        expect(html).toContain('<img src="https://example.com/a.png" fetchpriority="high" decoding="async">');
+        expect(html.match(/<img /g)).toHaveLength(4);
+        expect(html.match(/loading="lazy"/g)).toHaveLength(3);
+    });
+
+    test('a card of a post and a card of another site side by side: only the other site opens in a new tab', async () => {
+        const html = await renderArticle(bare(own) + bare('https://orca.dev/'), titles, { previews: new Map([['https://orca.dev/', orca]]), posts });
+        expect(html).toBe(card(own) + ORCA_CARD);
     });
 });
 

@@ -679,7 +679,8 @@ body.blog-page picture {
 
 /* Link card: a link standing alone in a paragraph, with what its page says of itself
    (blog/article.ts). A well like the code blocks, in small type. The picture comes
-   from the other site and loads lazily, in a box of its own size, only where it fits. */
+   from the other site and loads lazily, in a box of its own size, only where it fits.
+   A post of this blog (.link-card-post) has the same card, made from the post. */
 
 .article-body .link-card a {
     display: flex;
@@ -726,6 +727,11 @@ body.blog-page picture {
     color: var(--accent);
 }
 
+/* On the light well --accent falls below 4.5:1: the darker blue the links of the text turn to on hover */
+body.blog-page:not(.dark-mode) .article-body .link-card a:hover .link-card-title {
+    color: var(--accent-hover);
+}
+
 /* One line of the description */
 .link-card-desc {
     font-size: calc(13 * var(--text-u));
@@ -743,13 +749,25 @@ body.blog-page picture {
     font-family: var(--font-display);
     font-size: calc(11 * var(--text-u));
     letter-spacing: calc(1 * var(--text-u));
-    color: var(--dim);
+    /* Small type: --dim would fall below 4.5:1 on the well in both themes */
+    color: var(--txt);
 }
 
 /* Opens in a new tab: ↗, as for the posts on other sites in WRITING */
 .link-card-site::after {
     content: '\2197';
     content: '\2197' / '';
+    flex: none;
+}
+
+/* A post of this blog opens here: →, as for the posts of the blog in WRITING.
+   Its category and date stand where another site has its icon and domain. */
+.link-card-post .link-card-site::after {
+    content: '\2192';
+    content: '\2192' / '';
+}
+
+.link-card-date {
     flex: none;
 }
 
@@ -761,7 +779,8 @@ body.blog-page picture {
     border: 0;
 }
 
-.link-card-domain {
+.link-card-domain,
+.link-card-category {
     min-width: 0;
     white-space: nowrap;
     overflow: hidden;

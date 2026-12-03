@@ -4,7 +4,7 @@
 // written out as static HTML: these pages carry no script beyond the theme toggle.
 // ─────────────────────────────────────────────────────────────────────────────
 
-import { type Frame, renderArticle, resized, WIDE_SCALE } from './article';
+import { formatDate, type Frame, renderArticle, resized, WIDE_SCALE } from './article';
 import { esc } from './html';
 import type { LinkPreview } from './link-preview';
 import { PAGE_ICONS, renderFonts, renderPageShell } from '../page-shell';
@@ -15,13 +15,6 @@ import { blogPagePath, paginate, renderPagination } from './pagination';
 export const SITE_URL = 'https://esp-9.dev';
 export const BLOG_TITLE = 'RYOTA KATADA / BLOG';
 export const BLOG_DESCRIPTION = '技術とガジェットとコーヒーと、日々のこと。片田 凌太（Ryota Katada）のブログです。';
-
-const JST_DATE = new Intl.DateTimeFormat('ja-JP', { timeZone: 'Asia/Tokyo', year: 'numeric', month: '2-digit', day: '2-digit' });
-
-/** ISO 8601 → YYYY.MM.DD in Japan time */
-function formatDate(iso: string): string {
-    return JST_DATE.format(new Date(iso)).replaceAll('/', '.');
-}
 
 function pad(n: number): string {
     return String(n).padStart(2, '0');
@@ -194,12 +187,17 @@ export function postTitles(posts: Post[]): Map<string, string> {
 /**
  * The article at /blog/<id>. `posts` is the whole list, newest first.
  * `previews` holds the pages that its links standing alone in a paragraph lead to, which make their cards.
+ * Links to the other posts make theirs from `posts`.
  */
 export async function renderPost(posts: Post[], index: number, previews: ReadonlyMap<string, LinkPreview> = new Map()): Promise<string> {
     const post = posts[index];
     if (!post) throw new RangeError(`No post at index ${index}`);
     // Without an eyecatch, the first image of the body is the one that may be on the first screen
-    const body = await renderArticle(post.content, postTitles(posts), { eagerFirstImage: !post.eyecatch, previews });
+    const body = await renderArticle(post.content, postTitles(posts), {
+        eagerFirstImage: !post.eyecatch,
+        previews,
+        posts: new Map(posts.map((p) => [p.id, p])),
+    });
     // The revision date only shows when it is a later day than the publication
     const revised = formatDate(post.revisedAt);
     const sub = tags(post) + (revised === formatDate(post.publishedAt)

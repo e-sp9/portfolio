@@ -687,4 +687,44 @@ describe('build', () => {
             /^Link cards: 1 of 2 pages read in \d+\.\ds\. Left as links: https:\/\/down\.example\/$/,
         );
     });
+
+    test('makes the cards of links to the other posts from the posts it fetched, and reads none of them from the web', async () => {
+        const eyecatch = { url: 'https://images.microcms-assets.io/assets/service/media/eyecatch-older.png', width: 1200, height: 630 };
+        const content = [
+            'https://esp-9.dev/blog/older',
+            '/blog/older#part',
+            'https://www.kissa-katada.com/technology/older',
+            '/blog/unpublished',
+            'https://esp-9.dev/',
+            'https://orca.dev/',
+        ].map((url) => `<p><a href="${url}">${url}</a></p>`).join('');
+        spyOn(globalThis, 'fetch').mockResolvedValue(Response.json({
+            contents: [{ ...apiPost, id: 'newer', content }, { ...apiPost, id: 'older', title: 'Older & wiser', description: 'Before', eyecatch }],
+            totalCount: 2,
+        }));
+        const connected: string[] = [];
+        const connect = async (url: string) => {
+            connected.push(url);
+            return new Response('<head><title>Orca</title></head>', { headers: { 'content-type': 'text/html' } });
+        };
+        const log = spyOn(console, 'log').mockImplementation(() => {});
+        await Bun.write(join(dist, 'index.html'), '<body><div id="writing-picks"></div></body>');
+
+        await buildBlog(env, dist, { previews: { connect, resolve: async () => ['93.184.215.14'] } });
+        const html = await Bun.file(join(dist, 'blog/newer.html')).text();
+        const cards = [...html.matchAll(/<p class="link-card( link-card-post)?"><a href="([^"]*)"( target="_blank")?/g)].map(([, post, href, blank]) => `${post ? 'post' : 'site'} ${href}${blank ? ' new tab' : ''}`);
+        expect(cards).toEqual([
+            'post https://esp-9.dev/blog/older',
+            'post /blog/older#part',
+            'post /blog/older',
+            'site https://orca.dev/ new tab',
+        ]);
+        expect(html.match(/<span class="link-card-title">Older &amp; wiser<\/span>/g)).toHaveLength(3);
+        expect(html).toContain('srcset="https://images.microcms-assets.io/assets/service/media/eyecatch-older.png?fm=webp&amp;w=176 176w, ');
+        // Not among the posts, or not a post: links as before
+        expect(html).toContain('<p><a href="/blog/unpublished">/blog/unpublished</a></p>');
+        expect(html).toContain('<p><a href="https://esp-9.dev/">https://esp-9.dev/</a></p>');
+        expect(connected).toEqual(['https://orca.dev/']);
+        expect(log.mock.calls.map(([line]) => String(line)).find((line) => line.startsWith('Link cards:'))).toMatch(/^Link cards: 1 of 1 pages read in \d+\.\ds$/);
+    });
 });
