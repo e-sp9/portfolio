@@ -53,12 +53,15 @@ beforeAll(async () => {
         },
         fetch: () => new Response(null, { status: 404 }),
     });
-    browser = await chromium.launch({ channel: 'chromium' });
+    browser = await chromium.launch();
 }, 30_000);
 
 afterAll(async () => {
-    await browser?.close();
-    server?.stop(true);
+    try {
+        await browser?.close();
+    } finally {
+        server?.stop(true);
+    }
 });
 
 async function visit(width: number, path: string, check: (page: Page) => Promise<void>): Promise<void> {
