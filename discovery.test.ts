@@ -1,5 +1,5 @@
 import { expect, test } from 'bun:test';
-import { renderLlms, renderRobots, renderSitemap, jsonLd } from './discovery';
+import { FORMER_ORIGIN, ORIGIN, renderLlms, renderRobots, renderSitemap, jsonLd } from './discovery';
 import { renderIndex as renderBlogIndex, renderPost } from './blog/pages';
 import type { Post } from './blog/microcms';
 import { SEED } from './cms/seed';
@@ -17,11 +17,28 @@ const data = (html: string) => [...html.matchAll(/<script type="application\/ld\
 const homeName = '片田 凌太（Ryota Katada）';
 const homeDescription = '片田 凌太（かただ りょうた、カタダリョウタ、Ryota Katada）のポートフォリオ。プロダクトエンジニア。TypeScript、React、Rust、自作キーボード。';
 
+test('the site is at https://e-sp9.dev, and every page names it as its address', () => {
+    expect(ORIGIN).toBe('https://e-sp9.dev');
+    for (const [html, path] of [[index, ''], [hire, '/hire'], [things, '/things']] as const) {
+        expect(html).toContain(`<link rel="canonical" href="${ORIGIN}${path}">`);
+        expect(html).toContain(`<meta property="og:url" content="${ORIGIN}${path}">`);
+        const urls = JSON.stringify(data(html)).match(/https?:\/\/[^"]+/g) ?? [];
+        expect(urls.filter(url => /^https?:\/\/(?:[\w-]+\.)*(?:esp-9|e-sp9)\.dev\b/i.test(url) && !url.startsWith(`${ORIGIN}/`))).toEqual([]);
+        expect(html).not.toContain(new URL(FORMER_ORIGIN).hostname);
+    }
+    expect(JSON.stringify(data(index))).toContain(`"url":"${ORIGIN}/"`);
+    expect(JSON.stringify(data(hire))).toContain(`"url":"${ORIGIN}/hire"`);
+    const work = renderWorkIndex(SEED.works);
+    expect(work).toContain(`<link rel="canonical" href="${ORIGIN}/work">`);
+    expect(work).toContain(`<meta property="og:url" content="${ORIGIN}/work">`);
+    expect(renderBlogIndex([post])).toContain(`<link rel="canonical" href="${ORIGIN}/blog">`);
+});
+
 test('sitemap lists the canonical main pages, fixture cases and all posts with known dates only', () => {
     const cases = [{ ...SEED.works[0]!, slug: 'fixture-case' }];
     const xml = renderSitemap([post], cases);
     for (const path of ['/', '/things', '/hire', '/work', '/blog', '/work/fixture-case', '/blog/fixture-post']) {
-        expect(xml).toContain(`<loc>https://esp-9.dev${path}</loc>`);
+        expect(xml).toContain(`<loc>https://e-sp9.dev${path}</loc>`);
     }
     expect(xml.match(/<url>/g)).toHaveLength(7);
     expect(xml.match(/<lastmod>/g)).toHaveLength(1);
@@ -31,7 +48,7 @@ test('sitemap lists the canonical main pages, fixture cases and all posts with k
 });
 
 test('robots allows every crawler and advertises the sitemap', () => {
-    expect(renderRobots()).toBe('User-agent: *\nAllow: /\n\nSitemap: https://esp-9.dev/sitemap.xml\n');
+    expect(renderRobots()).toBe('User-agent: *\nAllow: /\n\nSitemap: https://e-sp9.dev/sitemap.xml\n');
 });
 
 test('llms uses existing copy and links in the llmstxt structure', () => {
@@ -39,16 +56,16 @@ test('llms uses existing copy and links in the llmstxt structure', () => {
     expect(llms).toStartWith(`# ${homeName}\n\n> ${homeDescription}\n\n`);
     for (const heading of ['## HIRE', '## LINKS', '## BLOG']) expect(llms).toContain(heading);
     for (const value of ['業務委託の開発', 'スポットの相談', '講師', 'https://x.com/e___sp9']) expect(llms).toContain(value);
-    expect(llms).toContain('[A \\[post\\] \\</script\\>](https://esp-9.dev/blog/fixture-post)');
-    for (const item of SEED.works) expect(llms).toContain(`https://esp-9.dev/work/${item.slug}`);
+    expect(llms).toContain('[A \\[post\\] \\</script\\>](https://e-sp9.dev/blog/fixture-post)');
+    for (const item of SEED.works) expect(llms).toContain(`https://e-sp9.dev/work/${item.slug}`);
     expect(renderLlms(index, hire, [], [])).not.toContain('/blog/fixture-post');
 });
 
 test('llms escapes angle brackets so titles cannot become autolinks inside link labels', () => {
     const title = 'A <https://example.com>';
     const llms = renderLlms(index, hire, [{ ...post, id: 'autolink-post', title }], [{ ...SEED.works[0]!, slug: 'autolink-case', title }]);
-    expect(llms).toContain('[A \\<https://example.com\\>](https://esp-9.dev/blog/autolink-post)');
-    expect(llms).toContain('[A \\<https://example.com\\>](https://esp-9.dev/work/autolink-case)');
+    expect(llms).toContain('[A \\<https://example.com\\>](https://e-sp9.dev/blog/autolink-post)');
+    expect(llms).toContain('[A \\<https://example.com\\>](https://e-sp9.dev/work/autolink-case)');
     expect(llms).not.toMatch(/(?<!\\)<https:\/\/example\.com/);
 });
 
@@ -92,7 +109,7 @@ test('article JSON-LD matches displayed headline and dates and safely handles sc
     const html = await renderPost([post], 0);
     const article = data(html)[0];
     expect(article['@type']).toBe('BlogPosting');
-    expect(article.author).toEqual({ '@type': 'Person', name: '片田 凌太', url: 'https://esp-9.dev/' });
+    expect(article.author).toEqual({ '@type': 'Person', name: '片田 凌太', url: 'https://e-sp9.dev/' });
     expect(article.headline).toBe(post.title);
     expect(article.datePublished).toBe(post.publishedAt);
     expect(article.dateModified).toBe(post.revisedAt);

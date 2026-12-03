@@ -364,7 +364,7 @@ async function readPage(url: string, network: Network, signal: AbortSignal): Pro
 /**
  * Whether an image of another site shows on this one: it is there, it is an image, and it does not
  * keep itself to its own site. Browsers hold an <img> to its Cross-Origin-Resource-Policy, and
- * esp-9.dev is never the same site. Only the headers are read.
+ * e-sp9.dev is never the same site. Only the headers are read.
  */
 async function showsHere(src: string, network: Network, signal: AbortSignal): Promise<boolean> {
     const fetched = await fetchPublic(src, { signal, headers: { Accept: 'image/*', 'User-Agent': USER_AGENT } }, network);

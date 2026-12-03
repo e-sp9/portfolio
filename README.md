@@ -1,6 +1,6 @@
-# esp-9.dev
+# e-sp9.dev
 
-Source of **[esp-9.dev](https://esp-9.dev)** — my personal portfolio.
+Source of **[e-sp9.dev](https://e-sp9.dev)** — my personal portfolio.
 
 A CRT-monitor-styled single page: procedurally generated 3D models of the handhelds I've
 played, in the order I played them (Game Boy Color, Game Boy Advance SP, Nintendo DS,
@@ -14,7 +14,7 @@ rendered as translucent glass with crisp feature edges, framed by status panels.
 - [glTF Transform](https://gltf-transform.dev) — `.glb` export in the model generation scripts
 - [microCMS](https://microcms.io) — where the blog posts, the cases at `/work` and the panels of the top page are written; fetched at build time
 - [Shiki](https://shiki.style) — syntax highlighting of the code blocks in posts, also at build time
-- [Cloudflare Workers](https://workers.cloudflare.com) — static assets plus a tiny Worker that 301-redirects `www.esp-9.dev` to the apex
+- [Cloudflare Workers](https://workers.cloudflare.com) — static assets plus a tiny Worker that 301-redirects `www.e-sp9.dev` and the old domain `esp-9.dev` to the apex
 
 ## Development
 
@@ -77,14 +77,14 @@ every model through a full turn).
 
 ## Things
 
-[`/things`](https://esp-9.dev/things) is a grid of stuff I like. Each card shows a photo,
+[`/things`](https://e-sp9.dev/things) is a grid of stuff I like. Each card shows a photo,
 name, category, a one-liner, and a link. To add one: drop the photo into `public/things/`
 and add one entry to [things.ts](things.ts). The page is `things.html` +
 `things-page.ts` + `things.css`, built alongside the top page.
 
 ## Work and the top page
 
-[`/work`](https://esp-9.dev/work) shows my client work as case studies: a card per case and nothing
+[`/work`](https://e-sp9.dev/work) shows my client work as case studies: a card per case and nothing
 else. Each case gets a page at `/work/<slug>`, and its whole card links there. The build
 ([work/build.ts](work/build.ts), run from [cms/build.ts](cms/build.ts)) writes static HTML plus one
 stylesheet ([work.css](work.css)). With no case, the WORK panel and `/work` say `まだありません。`.
@@ -135,7 +135,7 @@ The first time, before the code that reads the two APIs goes into `main` (steps 
 
 ## Hire
 
-[`/hire`](https://esp-9.dev/hire) is where to ask me for work: what I can take on, the kinds of
+[`/hire`](https://e-sp9.dev/hire) is where to ask me for work: what I can take on, the kinds of
 work I accept, and how to reach me. It is a static page, `hire.html` + `hire.css` (plus the theme toggle
 in `hire-page.ts`), built alongside the top page and linked from its LINKS panel.
 

@@ -26,9 +26,9 @@ for (const count of [0, 1, 10, 11, 20, 21]) {
             expect(data.items.length).toBeLessThanOrEqual(10);
             expect(html.match(/<article class="post panel"/g)?.length ?? 0).toBe(data.items.length);
             expect(html).toContain(`<title>${BLOG_TITLE}${page === 1 ? '' : ` / PAGE ${page}`}</title>`);
-            expect(html).toContain(`<link rel="canonical" href="https://esp-9.dev${path}">`);
+            expect(html).toContain(`<link rel="canonical" href="https://e-sp9.dev${path}">`);
             expect(blogFiles(all).has(`${path.slice(1)}.html`)).toBe(true);
-            expect(sitemap).toContain(`<loc>https://esp-9.dev${path}</loc>`);
+            expect(sitemap).toContain(`<loc>https://e-sp9.dev${path}</loc>`);
             if (expected === 1) {
                 expect(html).not.toContain('class="blog-pagination"');
             } else {

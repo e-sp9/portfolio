@@ -148,6 +148,13 @@ describe('article body', () => {
         );
     });
 
+    test('keeps links written with the old domain (esp-9.dev) within the site, as they were before the move', async () => {
+        const own = '<a href="https://esp-9.dev/blog/abc123#part">own</a><a href="https://esp-9.dev/hire" target="_self">hire</a>';
+        expect(await renderArticle(own, titles)).toBe(own);
+        // Its other addresses were opened in a new tab before the move too
+        expect(await renderArticle('<a href="https://www.esp-9.dev/">www</a>', titles)).toBe('<a href="https://www.esp-9.dev/" target="_blank" rel="noopener">www</a>');
+    });
+
     test('opens other sites in a new tab', async () => {
         const html = await renderArticle(
             '<a href="https://example.com/?a=1&amp;b=2">x</a><a href="https://www.kissa-katada.com/technology/gone">y</a><a href="#part">z</a>',
@@ -179,7 +186,7 @@ describe('pages', () => {
     test('an article shows its dates in Japan time, its number and its neighbours', async () => {
         const html = await renderPost(posts, 1);
         expect(html).toContain('<title>Another post | RYOTA KATADA</title>');
-        expect(html).toContain('<link rel="canonical" href="https://esp-9.dev/blog/abc123">');
+        expect(html).toContain('<link rel="canonical" href="https://e-sp9.dev/blog/abc123">');
         // 15:00 UTC is already the next day in Japan
         expect(html).toContain('<time class="post-date" datetime="2024-08-22T15:00:00.000Z">2024.08.23</time>');
         expect(html).toContain('UPDATED <time datetime="2024-09-08T12:00:00.000Z">2024.09.08</time>');
@@ -347,7 +354,7 @@ describe('pages', () => {
     test('the feed lists every post', () => {
         const xml = renderFeed(posts);
         expect(xml).toContain('<title>Newer &lt;b&gt;&amp;&lt;/b&gt;</title>');
-        expect(xml).toContain('<link>https://esp-9.dev/blog/abc123</link>');
+        expect(xml).toContain('<link>https://e-sp9.dev/blog/abc123</link>');
         expect(xml).toContain('<pubDate>Thu, 22 Aug 2024 15:00:00 GMT</pubDate>');
         expect(xml.match(/<item>/g)).toHaveLength(2);
     });
@@ -587,8 +594,8 @@ describe('build', () => {
             'robots.txt',
             'sitemap.xml',
         ]);
-        expect(await Bun.file(join(dist, 'sitemap.xml')).text()).toContain('https://esp-9.dev/blog/pick1');
-        expect(await Bun.file(join(dist, 'llms.txt')).text()).toContain('https://esp-9.dev/blog/abc123');
+        expect(await Bun.file(join(dist, 'sitemap.xml')).text()).toContain('https://e-sp9.dev/blog/pick1');
+        expect(await Bun.file(join(dist, 'llms.txt')).text()).toContain('https://e-sp9.dev/blog/abc123');
         expect(await Bun.file(join(dist, 'index.html')).text()).toContain('<a class="writing-entry" href="/blog/pick1">');
     });
 
@@ -691,10 +698,13 @@ describe('build', () => {
     test('makes the cards of links to the other posts from the posts it fetched, and reads none of them from the web', async () => {
         const eyecatch = { url: 'https://images.microcms-assets.io/assets/service/media/eyecatch-older.png', width: 1200, height: 630 };
         const content = [
-            'https://esp-9.dev/blog/older',
+            'https://e-sp9.dev/blog/older',
             '/blog/older#part',
             'https://www.kissa-katada.com/technology/older',
+            // The old domain, as posts written before the move have it
+            'https://esp-9.dev/blog/older',
             '/blog/unpublished',
+            'https://e-sp9.dev/',
             'https://esp-9.dev/',
             'https://orca.dev/',
         ].map((url) => `<p><a href="${url}">${url}</a></p>`).join('');
@@ -714,15 +724,17 @@ describe('build', () => {
         const html = await Bun.file(join(dist, 'blog/newer.html')).text();
         const cards = [...html.matchAll(/<p class="link-card( link-card-post)?"><a href="([^"]*)"( target="_blank")?/g)].map(([, post, href, blank]) => `${post ? 'post' : 'site'} ${href}${blank ? ' new tab' : ''}`);
         expect(cards).toEqual([
-            'post https://esp-9.dev/blog/older',
+            'post https://e-sp9.dev/blog/older',
             'post /blog/older#part',
+            'post /blog/older',
             'post /blog/older',
             'site https://orca.dev/ new tab',
         ]);
-        expect(html.match(/<span class="link-card-title">Older &amp; wiser<\/span>/g)).toHaveLength(3);
+        expect(html.match(/<span class="link-card-title">Older &amp; wiser<\/span>/g)).toHaveLength(4);
         expect(html).toContain('srcset="https://images.microcms-assets.io/assets/service/media/eyecatch-older.png?fm=webp&amp;w=176 176w, ');
         // Not among the posts, or not a post: links as before
         expect(html).toContain('<p><a href="/blog/unpublished">/blog/unpublished</a></p>');
+        expect(html).toContain('<p><a href="https://e-sp9.dev/">https://e-sp9.dev/</a></p>');
         expect(html).toContain('<p><a href="https://esp-9.dev/">https://esp-9.dev/</a></p>');
         expect(connected).toEqual(['https://orca.dev/']);
         expect(log.mock.calls.map(([line]) => String(line)).find((line) => line.startsWith('Link cards:'))).toMatch(/^Link cards: 1 of 1 pages read in \d+\.\ds$/);

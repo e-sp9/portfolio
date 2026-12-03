@@ -12,7 +12,7 @@ import type { MediaImage, Post } from './microcms';
 import { jsonLd } from '../discovery';
 import { blogPagePath, paginate, renderPagination } from './pagination';
 
-export const SITE_URL = 'https://esp-9.dev';
+export const SITE_URL = 'https://e-sp9.dev';
 export const BLOG_TITLE = 'RYOTA KATADA / BLOG';
 export const BLOG_DESCRIPTION = '技術とガジェットとコーヒーと、日々のこと。片田 凌太（Ryota Katada）のブログです。';
 

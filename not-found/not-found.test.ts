@@ -28,7 +28,7 @@ describe('page', () => {
         for (const { label, path } of NOT_FOUND_LINKS) {
             expect(html).toContain(`<a class="link-row" href="${path}">`);
             expect(html).toContain(`<span class="link-label">${label}</span>`);
-            expect(sitemap).toContain(`<loc>https://esp-9.dev${path}</loc>`);
+            expect(sitemap).toContain(`<loc>https://e-sp9.dev${path}</loc>`);
         }
     });
 
