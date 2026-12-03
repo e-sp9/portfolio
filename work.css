@@ -15,6 +15,14 @@ body.work-page {
     overflow: hidden auto;
 }
 
+html:has(body.work-page) {
+    --work-header-height: var(--vs-top);
+}
+
+html:has(body.work-page .work-column) {
+    scroll-padding-top: calc(var(--work-header-height) + 4px);
+}
+
 body.work-page {
     /* Width of the text column, as on the blog */
     --measure: calc(720 * var(--text-u));
@@ -36,6 +44,7 @@ body.work-page {
 
 /* Header stays fixed, like the top page; the screen scrolls underneath. */
 body.work-page #exp-header {
+    height: var(--work-header-height);
     pointer-events: auto;
     background: linear-gradient(var(--bg) 70%, transparent);
 }
@@ -380,9 +389,12 @@ body.work-page #exp-footer {
 }
 
 @media (max-width: 768px) {
+    html:has(body.work-page) {
+        --work-header-height: 48px;
+    }
+
     body.work-page #exp-header {
         top: 0;
-        height: 48px;
         background: var(--bg);
         z-index: 100;
     }

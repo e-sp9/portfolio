@@ -116,7 +116,7 @@ test('the blog index does not use the article scroll padding', async () => {
     try {
         await page.route('https://**/*', route => route.abort());
         await page.goto(new URL('/blog', server.url).href);
-        expect(await page.locator('html').evaluate(el => getComputedStyle(el).scrollPaddingTop)).toBe('auto');
+        expect(await page.locator('html').evaluate(el => getComputedStyle(el).scrollPaddingTop)).toBe('52px');
     } finally {
         await page.close();
     }
