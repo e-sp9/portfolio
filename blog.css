@@ -219,6 +219,14 @@ body.blog-page picture {
     color: var(--accent-hover);
 }
 
+body.blog-page:not(.dark-mode) .blog-link {
+    color: var(--accent-active);
+}
+
+body.blog-page:not(.dark-mode) .blog-link:hover {
+    text-decoration: underline;
+}
+
 /* ─── Post list ──────────────────────────────────────────────────────────── */
 
 .posts-grid {
@@ -514,8 +522,12 @@ body.blog-page picture {
     transition: color 200ms ease-out, text-decoration-color 200ms ease-out;
 }
 
+:where(body.blog-page:not(.dark-mode)) .article-body a,
 .article-body a:hover {
     color: var(--accent-hover);
+}
+
+.article-body a:hover {
     text-decoration-color: currentColor;
 }
 
