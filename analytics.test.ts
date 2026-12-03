@@ -180,7 +180,7 @@ test('a missing Accept-Language, HTTP/1.0 or an unknown User-Agent not shaped li
 
 async function fetchPage(path: string, events?: { writeDataPoint: (point: any) => void }, init?: RequestInit, contentType = 'text/html', status = 200) {
     const pending: Promise<unknown>[] = [];
-    const response = await worker.fetch(new Request(`https://esp-9.dev${path}`, init), {
+    const response = await worker.fetch(new Request(new URL(path, 'https://esp-9.dev'), init), {
         ASSETS: { fetch: async () => new Response('page', { status, headers: { 'Content-Type': contentType } }) },
         EVENTS: events,
     }, { waitUntil: promise => { pending.push(promise); } });
@@ -272,11 +272,11 @@ test('HTML 404s are redacted, other errors excluded and unexpected successful pa
     ]);
 });
 
-test('validated beacon writes are scheduled rather than executed synchronously', async () => {
+test.each(['https://esp-9.dev', 'https://e-sp9.dev'])('same-origin beacon on %s returns 204 and schedules a write', async origin => {
     const pending: Promise<unknown>[] = [];
     const points: unknown[] = [];
-    const response = await worker.fetch(new Request('https://esp-9.dev/api/event', {
-        method: 'POST', headers: { Origin: 'https://esp-9.dev' },
+    const response = await worker.fetch(new Request(`${origin}/api/event`, {
+        method: 'POST', headers: { Origin: origin },
         body: JSON.stringify({ event: 'contact_click_x', page: '/hire' }),
     }), {
         ASSETS: { fetch: async () => { throw new Error('must not fetch'); } },
@@ -310,6 +310,7 @@ test('beacons drop invalid, oversized, cross-origin and disallowed data', async 
         [JSON.stringify({ event: 'evil', page: '/' }), 'https://esp-9.dev'],
         ['{', 'https://esp-9.dev'], ['x'.repeat(2049), 'https://esp-9.dev'],
         [JSON.stringify({ event: 'contact_click_x', page: '/' }), 'https://evil.test'],
+        [JSON.stringify({ event: 'contact_click_x', page: '/' }), 'https://e-sp9.dev'],
         [JSON.stringify({ event: 'contact_click_x', page: '/' }), 'http://esp-9.dev'],
         [JSON.stringify({ event: 'contact_click_x', page: '/' }), 'https://esp-9.dev:8443'],
         [JSON.stringify({ event: 'contact_click_x', page: '/users/alice@example.com' }), 'https://esp-9.dev'],
@@ -331,11 +332,40 @@ test('beacon requires same-origin fetch metadata when Origin is absent', async (
     expect(points).toEqual([{ blobs: ['contact_click_x', '/hire'], indexes: ['contact_click_x'], doubles: [1] }]);
 });
 
-test('www redirect preserves status, path and query before assets or analytics', async () => {
-    const response = await worker.fetch(new Request('https://www.esp-9.dev/hire?x=1'), {
+test.each(['esp-9.dev', 'e-sp9.dev', 'E-SP9.DEV'])('apex %s serves assets and records an internal pageview', async host => {
+    const points: unknown[] = [];
+    const response = await fetchPage(`https://${host}/`, {
+        writeDataPoint: (point: unknown) => { points.push(point); },
+    }, { headers: { Referer: `https://${host}/hire` } });
+    expect(response.status).toBe(200);
+    expect(response.headers.get('Location')).toBeNull();
+    expect(await response.text()).toBe('page');
+    expect(points).toEqual([{ blobs: ['pageview', '/', 'internal', 'bot'], indexes: ['pageview'], doubles: [1] }]);
+});
+
+test.each([
+    ['www.esp-9.dev', 'esp-9.dev'],
+    ['www.e-sp9.dev', 'e-sp9.dev'],
+    ['WWW.E-SP9.DEV', 'e-sp9.dev'],
+    ['other.example', 'esp-9.dev'],
+])('%s redirects to %s with path and query before assets or analytics', async (host, destination) => {
+    const pathAndQuery = '/blog/a%20b?x=1&y=%2F';
+    const response = await worker.fetch(new Request(`https://${host}${pathAndQuery}`), {
         ASSETS: { fetch: async () => { throw new Error('must not fetch'); } },
         EVENTS: { writeDataPoint() { throw new Error('must not record'); } },
     }, { waitUntil() { throw new Error('must not schedule'); } });
     expect(response.status).toBe(301);
-    expect(response.headers.get('Location')).toBe('https://esp-9.dev/hire?x=1');
+    expect(response.headers.get('Location')).toBe(`https://${destination}${pathAndQuery}`);
+});
+
+test('Wrangler registers all four custom domains', async () => {
+    const config = Bun.JSONC.parse(await Bun.file(new URL('./wrangler.jsonc', import.meta.url)).text()) as {
+        routes: { pattern: string; custom_domain: boolean }[];
+    };
+    expect(config.routes.toSorted((a, b) => a.pattern.localeCompare(b.pattern))).toEqual([
+        { pattern: 'e-sp9.dev', custom_domain: true },
+        { pattern: 'esp-9.dev', custom_domain: true },
+        { pattern: 'www.e-sp9.dev', custom_domain: true },
+        { pattern: 'www.esp-9.dev', custom_domain: true },
+    ]);
 });
