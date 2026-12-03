@@ -25,6 +25,15 @@
     <meta name="twitter:card" content="summary">
     <meta name="twitter:site" content="@e___sp9">
 
+    <!-- Saved dark theme, marked before any stylesheet: style.css styles body dark from the
+         first frame, without animating it in. body.dark-mode takes over (below, then
+         main.ts, which drops the mark). -->
+    <script>
+        try {
+            if (localStorage.getItem('portfolio-theme') === 'dark') document.documentElement.classList.add('dark-init');
+        } catch (_) { }
+    </script>
+
     <!-- Fonts -->
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -44,6 +53,10 @@
 </head>
 
 <body>
+    <!-- The theme the page scripts read and toggle, from the mark in <head> -->
+    <script>
+        if (document.documentElement.classList.contains('dark-init')) document.body.classList.add('dark-mode');
+    </script>
     <!-- Loader -->
     <div id="loader" class="hidden">
         <div class="loader-inner">

@@ -48,7 +48,10 @@
     --sidebar-w: 230px;
 }
 
-body.dark-mode {
+/* html.dark-init: the saved dark theme, marked by the home page (index.html) before style.css
+   applies, so body is dark even in a frame drawn before body.dark-mode is set */
+body.dark-mode,
+html.dark-init body {
     --bg: #0a0a0a;
     --surface: #1a1a1a;
     --grid-dot: #1f1f1f;
@@ -83,6 +86,11 @@ body {
         radial-gradient(circle, var(--grid-dot) 1px, transparent 1px) 0 0 / 24px 24px,
         var(--bg);
     transition: background-color 300ms ease-out;
+}
+
+/* The saved theme shows as it is, until main.ts drops the mark; a click animates */
+html.dark-init body {
+    transition: none;
 }
 
 /* ═══════════════════════════════════════════════════════════════════════════════
