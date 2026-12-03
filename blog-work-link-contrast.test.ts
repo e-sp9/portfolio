@@ -41,12 +41,15 @@ beforeAll(async () => {
         },
         fetch: () => new Response(null, { status: 404 }),
     });
-    browser = await chromium.launch({ channel: 'chromium' });
+    browser = await chromium.launch();
 });
 
 afterAll(async () => {
-    server?.stop(true);
-    await browser?.close();
+    try {
+        await browser?.close();
+    } finally {
+        server?.stop(true);
+    }
 });
 
 type Rgb = readonly [red: number, green: number, blue: number];
