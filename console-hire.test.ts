@@ -10,9 +10,9 @@ import { workFiles } from './work/site';
 
 function expectHireMessage(calls: unknown[][]): void {
     expect(calls).toEqual([[
-        `%cHIRE ME!\n%cZero console errors. 100% open for work.\nDev, AI workflows, consulting & teaching — let's ship something cool.\n%c→ https://esp-9.dev/hire`,
-        expect.stringMatching(/font-size: (?:4\d|5[0-6])px;.*font-weight: [7-9]00;.*color: #[0-9a-f]{6};.*background-color: #[0-9a-f]{6};/),
-        expect.stringMatching(/font-size: \d+px;.*color: #[0-9a-f]{6};.*background-color: #[0-9a-f]{6};/),
+        `%cHIRE ME!\n%cZero console errors. 100% open for work.\nDev, AI workflows, consulting & teaching — let's ship something cool.\n%c→ https://e-sp9.dev/hire`,
+        'font-size: 48px; font-weight: 900; font-family: system-ui, sans-serif; color: #3b82f6; text-shadow: 0 2px 0 rgba(15, 23, 42, 0.25);',
+        'font-size: 14px; line-height: 1.6;',
         '',
     ]]);
 }
@@ -27,10 +27,20 @@ test('logs once per window even when independent bundles evaluate the module', a
     runInNewContext(script, { console, window });
     runInNewContext(script, { console, window });
     expectHireMessage(calls);
+    expect(Reflect.ownKeys(window)).toEqual([Symbol.for('e-sp9.dev/console-hire')]);
 
     calls.length = 0;
     runInNewContext(script, { console, window: {} });
     expectHireMessage(calls);
+});
+
+test('a failure accessing window or logging cannot stop the importing module', async () => {
+    const build = await Bun.build({ entrypoints: ['./console-hire.ts'], format: 'iife' });
+    const script = await build.outputs[0]!.text();
+    const console = { log: () => { throw new Error('Logging unavailable'); } };
+
+    expect(() => runInNewContext(script, { console })).not.toThrow();
+    expect(() => runInNewContext(script, { console, window: {} })).not.toThrow();
 });
 
 describe('console message on the built site', () => {
