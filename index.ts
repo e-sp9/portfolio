@@ -32,7 +32,7 @@ Bun.serve({
     "/work.css": serveWork,
     // The 404 page's stylesheet (the build writes dist/not-found.css: not-found/build.ts)
     "/not-found.css": serveNotFoundStyles,
-    // The theme switch of /blog and /work, which have no bundle of their own
+    // The shared module for /blog, /work and 404, which have no bundle of their own
     // (the build writes dist/theme-switch.js: package.json)
     "/theme-switch.js": async () => {
       const { outputs } = await Bun.build({ entrypoints: ["./theme-switch.ts"] });
