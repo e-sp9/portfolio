@@ -507,6 +507,9 @@ function applySceneTheme(isDarkMode: boolean) {
 }
 
 const applyTheme = initThemeController({ onApply: applySceneTheme });
+// From here body.dark-mode, which the controller toggles, carries the theme alone; the mark
+// index.html put on <html> for the first frames would keep the background dark and unanimated
+document.documentElement.classList.remove('dark-init');
 
 // ═══════════════════════════════════════════════════════════════════════════════
 // INIT
