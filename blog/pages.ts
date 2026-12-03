@@ -112,13 +112,13 @@ const SHEET: Frame = {
 /** Cards whose eyecatch loads at once: what the first screen of most displays shows (two rows of three, or three of two). The rest wait until they are scrolled near. */
 const EAGER_CARDS = 6;
 
-/** The eyecatch as an image sized for its frame. It stands for the post, so its alt is the title. */
-function eyecatch(image: MediaImage, title: string, frame: Frame, loading: string): string {
+/** The decorative eyecatch, sized for its frame. The title is shown separately. */
+function eyecatch(image: MediaImage, frame: Frame, loading: string): string {
     const sources = resized(image.url, image.width, frame);
     const attributes = [
         ...(sources ? sources.img.map(([name, value]) => `${name}="${value}"`) : [`src="${esc(image.url)}"`]),
         ...(image.width && image.height ? [`width="${image.width}"`, `height="${image.height}"`] : []),
-        `alt="${esc(title)}"`,
+        'alt=""',
         loading,
         'decoding="async"',
     ].filter(Boolean).join(' ');
@@ -132,7 +132,7 @@ function card(post: Post, index: number): string {
     const loading = index === 0 ? 'fetchpriority="high"' : index < EAGER_CARDS ? '' : 'loading="lazy"';
     // A post without an eyecatch keeps the frame, so the cards in a row stay aligned
     const picture = post.eyecatch
-        ? `<div class="post-eyecatch">${eyecatch(post.eyecatch, post.title, CARD, loading)}</div>`
+        ? `<div class="post-eyecatch">${eyecatch(post.eyecatch, CARD, loading)}</div>`
         : '<div class="post-eyecatch post-eyecatch-none" aria-hidden="true">NO SIGNAL</div>';
     const description = post.description && `<p class="post-desc">${esc(post.description)}</p>`;
     return `            <article class="post panel" style="animation-delay: ${delay}ms">
@@ -234,7 +234,7 @@ export async function renderPost(posts: Post[], index: number, previews: Readonl
         </div>
 
         <article class="article">${post.eyecatch ? `
-            <div class="article-eyecatch">${eyecatch(post.eyecatch, post.title, SHEET, 'fetchpriority="high"')}</div>` : ''}
+            <div class="article-eyecatch">${eyecatch(post.eyecatch, SHEET, 'fetchpriority="high"')}</div>` : ''}
             <header class="article-head">
                 <div class="post-meta">${meta(post)}</div>
                 <h1 class="article-title">${esc(post.title)}</h1>${sub && `
