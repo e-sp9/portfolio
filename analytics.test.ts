@@ -357,6 +357,8 @@ test('the old domain redirects every path to e-sp9.dev with a 301 in one hop, ov
         ['http://www.e-sp9.dev/things?a=1', 'https://e-sp9.dev/things?a=1'],
         ['https://esp-9.dev:8443/robots.txt', 'https://e-sp9.dev/robots.txt'],
         ['https://esp-9.dev/no/such/page', 'https://e-sp9.dev/no/such/page'],
+        // An empty query is left out
+        ['https://esp-9.dev/hire?', 'https://e-sp9.dev/hire'],
     ]) {
         const response = await worker.fetch(new Request(from!), neverServed, neverScheduled);
         expect([from, response.status, response.headers.get('Location')]).toEqual([from, 301, to]);
@@ -366,6 +368,16 @@ test('the old domain redirects every path to e-sp9.dev with a 301 in one hop, ov
         method: 'POST', headers: { Origin: 'https://esp-9.dev' }, body: JSON.stringify({ event: 'contact_click_x', page: '/' }),
     }), neverServed, neverScheduled);
     expect([beacon.status, beacon.headers.get('Location')]).toEqual([301, 'https://e-sp9.dev/api/event']);
+});
+
+test('e-sp9.dev itself is served whatever its scheme and port: only the other hosts are brought to https', async () => {
+    for (const url of ['https://e-sp9.dev/hire', 'http://e-sp9.dev/hire', 'https://e-sp9.dev:8443/hire?']) {
+        const asked: string[] = [];
+        const response = await worker.fetch(new Request(url), {
+            ASSETS: { fetch: async (request: Request) => { asked.push(request.url); return new Response('page', { headers: { 'Content-Type': 'text/plain' } }); } },
+        }, { waitUntil() {} });
+        expect([response.status, await response.text(), asked]).toEqual([200, 'page', [url]]);
+    }
 });
 
 test('wrangler.jsonc keeps both domains on the Worker: e-sp9.dev is served, every other host redirects to it', async () => {

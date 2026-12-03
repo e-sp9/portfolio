@@ -77,44 +77,79 @@ gh secret set MICROCMS_API_KEY
 | `esp-9.dev`（旧ドメイン） | 同上 |
 | `www.esp-9.dev`（旧ドメイン） | 同上 |
 
-- 転送は `worker.ts` が行います。パスとクエリは引き継ぎ、`http://` やポート付きの URL も `https://e-sp9.dev` へ1回で転送します。
+- 転送は `worker.ts` が行います。パスとクエリは引き継ぎ、末尾が `?` だけの空のクエリは転送先で省きます。
+- ほかのホストからの転送では、`http://` やポート付きの URL も `https://` の既定のポートへ1回で転送します。スキームとポートをそろえるのはこの転送のときだけで、`e-sp9.dev` へのリクエストは、Worker はホスト名だけを見て、`http://` でもポート付きでもそのまま返します。
 - 旧ドメインの転送に、Cloudflare の Redirect Rules や Page Rules は使いません。Worker が転送するので要らず、使うと転送の決まりが2か所に分かれるためです。
 - `esp-9.dev` と `www.esp-9.dev` を `routes` から外さないでください。wrangler（4.65）は `routes` のカスタムドメインを、この Worker のカスタムドメインの全体として Cloudflare に送ります。外すと、次のデプロイで旧ドメインが Worker から外れ、旧 URL が転送されなくなるおそれがあります。
 - GitHub Actions のデプロイでは、wrangler は確認を出さずに、`routes` のホスト名にある DNS レコードや、ほかの Worker に付いたカスタムドメインを置き換えます。`e-sp9.dev` と `www.e-sp9.dev` には Worker のほかに使うレコードを作らないでください。
-- 転送を残すあいだ、`esp-9.dev` のドメインの登録を更新し続けてください。Google の案内では、転送は少なくとも 180 日、旧 URL への検索からの流入が続くあいだは残します。
+- 旧ドメインの転送と `routes` の2つは残し続けます。Google のサイト移転のガイドは、転送を原則として少なくとも1年残すように勧めています。Search Console のアドレス変更ツールの案内では少なくとも 180 日で、Google 検索から旧 URL への流入が続くならそれより長く残します。そのあいだ `esp-9.dev` のドメインの登録を更新し続けてください。アドレス変更ツールの案内は旧ドメインの登録を少なくとも1年続けることも勧めています。
 
 ### esp-9.dev から e-sp9.dev への切り替え（#131）
 
 `e-sp9.dev` は Cloudflare Registrar で取得したので、ゾーンはすでに Cloudflare にあり、ネームサーバーの移行は要りません。
 
-wrangler deploy は Worker のコードを公開してからカスタムドメインを付けるので、カスタムドメインを付けられずにデプロイが失敗しても、新しいコードは公開されたままです。旧ドメインへのアクセスはまだつながらない `e-sp9.dev` へ転送され、サイトが止まります。これを避けるため、1〜4 をマージの前に済ませてください。
+切り替えは2つの PR に分けて、順にマージします。
 
-マージの前
+| | PR | 中身 |
+| --- | --- | --- |
+| ステップ 1 | 準備の PR（`Refs #131`） | `routes` に4つのカスタムドメインを入れる。`e-sp9.dev` と `esp-9.dev` のどちらでもサイトを返し、`www.e-sp9.dev` は `https://e-sp9.dev` へ、`www.esp-9.dev` は `https://esp-9.dev` へ 301 で転送する |
+| ステップ 2 | URL を `e-sp9.dev` にそろえる PR（#132、`Closes #131`） | 上の「ドメイン」のとおり |
+
+1つの PR で切り替えない理由は次の2つです。
+
+- wrangler deploy は Worker のコードを公開してからカスタムドメインを付けます。カスタムドメインの追加と旧ドメインからの転送を一度に公開すると、ドメインを付けられなかったときに、旧ドメインへのアクセスがまだつながらない `e-sp9.dev` へ転送され、サイトが止まります。ステップ 1 の Worker はどちらのドメインでもサイトを返すので、ドメインを付けられなくても旧ドメインは開けます。
+- `e-sp9.dev` から `esp-9.dev` への 301 を一度でも返すと、ブラウザがその転送をキャッシュします。ステップ 2 の `esp-9.dev` から `e-sp9.dev` への 301 と合わせると、転送がループします（`ERR_TOO_MANY_REDIRECTS`）。ステップ 1 より前の Worker は `esp-9.dev` 以外のホストを `esp-9.dev` へ 301 で転送するので、その Worker に `e-sp9.dev` を付けないでください。ダッシュボードから付けることも含みます。
+
+ステップ 1 の前
 
 1. Cloudflare のダッシュボードで、`e-sp9.dev` のゾーンが `esp-9.dev` と同じアカウントにあり、状態が Active であることを確かめる。
-2. `e-sp9.dev` の **DNS → Records** に、`e-sp9.dev` と `www.e-sp9.dev` のレコードがないことを確かめる。あれば、デプロイがそのレコードを置き換えます。
-3. **My Profile → API Tokens** で、GitHub の Secret `CLOUDFLARE_API_TOKEN` に登録したトークンを編集し、**Zone Resources** に `e-sp9.dev` を足す。`esp-9.dev` は残す。
-4. **Workers & Pages → portfolio → Settings → Domains & Routes → Add → Custom domain** で、`e-sp9.dev` と `www.e-sp9.dev` を足す。いまの Worker は `esp-9.dev` 以外のホストを `esp-9.dev` へ転送するので、`curl -sI https://e-sp9.dev/` が `301` と `location: https://esp-9.dev/` を返せば、新しいドメインの DNS と証明書がそろっています。
-5. 4 のあと、続けて PR をマージする。4 からマージまでのあいだに `main` のデプロイ（microCMS の Webhook から起動したものを含む）が走ると、4 で足したドメインが外れるおそれがあります。外れても、マージのデプロイがもう一度付けます。
+2. `e-sp9.dev` と `www.e-sp9.dev` にぶつかるものがないことを確かめる。
+   - `e-sp9.dev` の **DNS → Records** に、名前が `e-sp9.dev` か `www.e-sp9.dev` の A、AAAA、CNAME のレコードがない。MX と TXT のレコードはぶつかりません。
+   - **Workers & Pages** のほかの Worker の **Settings → Domains & Routes** に、`e-sp9.dev` か `www.e-sp9.dev` が付いていない。
 
-マージのあと
+   GitHub Actions の wrangler は、ぶつかるレコードやほかの Worker のドメインを確認なしに置き換える設定を送ります。ダッシュボードでは、CNAME などがあるホストにカスタムドメインを足せません。見つかったときは、要らないレコードを削除し、ほかの Worker からドメインを外してから進めてください。残す必要があるものなら、ここで止めて相談してください。
+3. **My Profile → API Tokens** で、GitHub の Secret `CLOUDFLARE_API_TOKEN` に登録したトークンを編集し、**Zone Resources** に `e-sp9.dev` を足す。Zone の権限 **Workers Routes : Edit** が `e-sp9.dev` にも効くようになります。`esp-9.dev` は残す。
 
-6. **Actions → Deploy** が成功し、`bun run deploy` のログに4つのカスタムドメイン（`e-sp9.dev (custom domain)` など）が出ることを確かめる。
-7. 次のコマンドで、応答がコメントのとおりになることを確かめる。
+ステップ 1
+
+4. ステップ 1 の PR をマージする。
+5. 次のすべてを確かめる。
+   - **Actions → Deploy** が成功し、`bun run deploy` のログに4つのカスタムドメイン（`e-sp9.dev (custom domain)` など）が出ている。
+   - **Actions → Deploy** に実行中と待機中の実行がなく、最後に成功した実行がステップ 1 のマージ以降のコミットをデプロイしている。ステップ 1 より前のコミットのデプロイは `routes` に旧ドメインの2つしかないので、あとから走ると `e-sp9.dev` と `www.e-sp9.dev` を Worker から外すおそれがあります。
+   - 次のコマンドで、どちらも TLS のエラーなく 200 を返し、301 を返さない。
+
+     ```bash
+     curl -sI https://e-sp9.dev/    # 200
+     curl -sI https://esp-9.dev/    # 200
+     ```
+
+ステップ 2
+
+6. ステップ 2 の PR（#132）をマージする。
+7. **Actions → Deploy** が成功したあと、次のコマンドで、応答がコメントのとおりになることを確かめる。
 
    ```bash
    curl -sI https://e-sp9.dev/               # 200
-   curl -sI 'https://esp-9.dev/blog?x=1'     # 301、location: https://e-sp9.dev/blog?x=1
-   curl -sI https://www.esp-9.dev/hire       # 301、location: https://e-sp9.dev/hire
+   curl -sI https://esp-9.dev/               # 301、location: https://e-sp9.dev/
+   curl -sI https://www.esp-9.dev/           # 301、location: https://e-sp9.dev/
    curl -sI https://www.e-sp9.dev/           # 301、location: https://e-sp9.dev/
+   curl -sI 'https://esp-9.dev/blog?x=1'     # 301、location: https://e-sp9.dev/blog?x=1
    curl -s https://e-sp9.dev/robots.txt      # Sitemap: https://e-sp9.dev/sitemap.xml
    ```
 
-8. Search Console で、旧ドメインのプロパティと同じ Google アカウントに `e-sp9.dev` のプロパティを足して所有権を確認し、`https://e-sp9.dev/sitemap.xml` を送信する。ドメイン プロパティなら、確認の TXT レコードを `e-sp9.dev` の DNS に足します。TXT レコードは Worker のカスタムドメインとぶつかりません。プロパティの追加と確認は、マージの前に済ませてもかまいません。
-9. 旧ドメインのプロパティの **設定 → アドレス変更** で、新しいサイトに `e-sp9.dev` のプロパティを選び、検証のあと申請する。
-10. microCMS の `profile` の MAKING で、名前が `esp-9.dev` の項目を `e-sp9.dev` に直して公開する。`cms/seed/profile.json` は直してあります。公開すると、Webhook からデプロイが起動します。
+ステップ 2 のあと
 
-6 が失敗して `https://esp-9.dev/` が開けないときは、**Workers & Pages → portfolio → Deployments** で直前のバージョンに戻すと、旧ドメインで元のサイトが表示されます。トークンの **Zone Resources** と 2 のレコードを確かめて直してから、**Actions → Deploy → Run workflow** でデプロイし直してください。
+8. Search Console で次を行う。すべて旧ドメインのプロパティと同じ Google アカウントで行います。
+   - `e-sp9.dev` のプロパティを足して所有権を確認し、`https://e-sp9.dev/sitemap.xml` を送信する。ドメイン プロパティなら、確認の TXT レコードを `e-sp9.dev` の DNS に足します。TXT レコードは Worker のカスタムドメインとぶつかりません。追加と確認は、ステップ 1 の前に済ませてもかまいません。
+   - 旧ドメインの `esp-9.dev` と `www.esp-9.dev` のプロパティがそれぞれあり、所有権を確認済みであることを確かめる。なければ足して確認する。アドレス変更ツールは指定したドメインの下のサブドメイン（`www` を含む）を移さないためです。
+   - `esp-9.dev` と `www.esp-9.dev` のプロパティのそれぞれで、**設定 → アドレス変更** を開き、新しいサイトに `e-sp9.dev` のプロパティを選んで、検証のあと申請する。
+9. microCMS の `profile` の MAKING で、名前が `esp-9.dev` の項目を `e-sp9.dev` に直して公開する。`cms/seed/profile.json` は直してあります。公開すると、Webhook からデプロイが起動します。
+
+切り戻すとき
+
+- ステップ 2 のあとで切り戻すときは、**Workers & Pages → portfolio → Deployments** で、ステップ 1 のバージョン（どちらのドメインでもサイトを返すもの）に戻してください。ステップ 1 より前のバージョンには戻さないでください。そのバージョンは `e-sp9.dev` を `esp-9.dev` へ 301 で転送するので、`esp-9.dev` から `e-sp9.dev` への 301 をキャッシュしたブラウザで転送がループします。
+- ダッシュボードで戻しても `main` はステップ 2 のままなので、次のデプロイ（microCMS の Webhook から起動したものを含む）でステップ 2 がまた公開されます。切り戻したままにするなら、ステップ 2 を戻す PR を `main` にマージしてください。
+- ステップ 1 のデプロイがドメインを付けられずに失敗しても、ステップ 1 の Worker は旧ドメインでサイトを返します。トークンの **Zone Resources** と手順 2 を確かめて直してから、**Actions → Deploy → Run workflow** で実行し直してください。
 
 ## microCMS の Webhook
 
