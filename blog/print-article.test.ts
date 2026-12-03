@@ -1,6 +1,6 @@
 import { expect, test } from 'bun:test';
 import { chromium } from '@playwright/test';
-import { renderPost } from './pages';
+import { renderIndex, renderPost } from './pages';
 import post from './fixtures/theme-toggle/post.json';
 
 const viewport = { width: 900, height: 1000 };
@@ -165,6 +165,63 @@ test('printed tables keep natural column widths below four columns and share the
             for (const table of tables) expect(table.overflow).toBeLessThanOrEqual(0.5);
             await page.close();
         }
+    } finally {
+        await browser.close();
+    }
+}, 30_000);
+
+function darkPixels(pdf: Uint8Array, page: number) {
+    const raster = poppler('pdftoppm', ['-f', String(page), '-l', String(page), '-r', '96', '-gray', '-singlefile', '-'], pdf);
+    const header = /^P5\n(\d+) (\d+)\n255\n/.exec(raster.subarray(0, 64).toString());
+    if (!header) throw new Error(`No grayscale raster for PDF page ${page}`);
+    const width = Number(header[1]);
+    const pixels = raster.subarray(header[0].length);
+    expect(pixels.length).toBe(width * Number(header[2]));
+    return pixels.subarray(page === 1 ? 100 * width : 0).filter(pixel => pixel < 96).length;
+}
+
+test.each(['light', 'dark'])('printed blog index cards appear immediately on load in %s mode while keeping screen entrance', async (theme) => {
+    const { outputs } = await Bun.build({ entrypoints: [`${import.meta.dir}/../blog.css`] });
+    const css = await outputs[0]!.text();
+    const posts = Array.from({ length: 10 }, (_, index) => ({
+        ...post,
+        id: `post-${index + 1}`,
+        title: `Blog index card ${index + 1} for immediate print verification`,
+        description: `Summary paragraph for card ${index + 1} so each printed card carries visible dark text.`,
+    }));
+    const html = renderIndex(posts);
+    const origin = 'http://blog.test';
+    const indexUrl = `${origin}/blog`;
+    const browser = await chromium.launch();
+    try {
+        const page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
+        await page.route('**/*', route => {
+            const url = route.request().url();
+            if (url === indexUrl) return route.fulfill({ contentType: 'text/html; charset=utf-8', body: html });
+            if (url === `${origin}/blog.css`) return route.fulfill({ contentType: 'text/css', body: css });
+            return route.abort();
+        });
+        await page.addInitScript(theme => localStorage.setItem('portfolio-theme', theme), theme);
+        await page.goto(indexUrl);
+        const pdf = await page.pdf({
+            format: 'A4',
+            margin: { top: '0.4in', right: '0.4in', bottom: '0.4in', left: '0.4in' },
+        });
+
+        expect(await page.locator('body').evaluate(el => el.classList.contains('dark-mode'))).toBe(theme === 'dark');
+        const screenAnimations = await page.locator('.post').evaluateAll(els => els.map(el => getComputedStyle(el).animationName));
+        expect(screenAnimations).toHaveLength(10);
+        expect(new Set(screenAnimations)).toEqual(new Set(['fadeSlideIn']));
+
+        expect(darkPixels(pdf, 1)).toBeGreaterThan(2000);
+        expect(darkPixels(pdf, 2)).toBeGreaterThan(2000);
+
+        await page.emulateMedia({ media: 'print' });
+        const printStyles = await page.locator('.post').evaluateAll(els => els.map(el => ({
+            animationName: getComputedStyle(el).animationName,
+            opacity: getComputedStyle(el).opacity,
+        })));
+        expect(printStyles.every(style => style.animationName === 'none' && style.opacity === '1')).toBe(true);
     } finally {
         await browser.close();
     }

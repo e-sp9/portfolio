@@ -206,7 +206,6 @@ body.not-found-page #exp-footer {
 
 @media (max-width: 768px) {
     body.not-found-page #exp-header {
-        position: fixed;
         top: 0;
         height: 48px;
         background: var(--bg);
@@ -253,5 +252,12 @@ body.not-found-page #exp-footer {
         flex-direction: column;
         justify-content: center;
         gap: 4px;
+    }
+}
+
+@media print {
+    .nf-signal,
+    .nf-links {
+        animation: none;
     }
 }

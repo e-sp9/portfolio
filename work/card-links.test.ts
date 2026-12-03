@@ -18,7 +18,7 @@ interface Spot {
 
 /** /work and the pages of `works`, rendered once, at the paths the static assets serve them */
 async function serve(works: Work[]) {
-    const files = new Map(await Promise.all([...workFiles({ ...SEED, works })].map(async ([path, render]) => [path, await render()] as const)));
+    const files = new Map(await Promise.all([...workFiles(works)].map(async ([path, render]) => [path, await render()] as const)));
     return Bun.serve({
         port: 0,
         fetch(req) {
