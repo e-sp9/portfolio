@@ -15,12 +15,28 @@ afterAll(async () => {
     await browser?.close();
 });
 
-function luminance(rgb: number[]) {
-    return rgb.slice(0, 3).reduce((sum, value, i) => {
-        const channel = value / 255;
-        const linear = channel <= 0.04045 ? channel / 12.92 : ((channel + 0.055) / 1.055) ** 2.4;
-        return sum + linear * [0.2126, 0.7152, 0.0722][i];
-    }, 0);
+type Rgb = readonly [red: number, green: number, blue: number];
+
+function parseColor(value: string): { rgb: Rgb; alpha: number } {
+    const [red, green, blue, alpha = 1, ...extra] = value.match(/[\d.]+/g)?.map(Number) ?? [];
+    if (!value.startsWith('rgb') || red === undefined || green === undefined || blue === undefined || extra.length > 0) {
+        throw new Error(`Expected a computed rgb() or rgba() color, got "${value}"`);
+    }
+    return { rgb: [red, green, blue], alpha };
+}
+
+function linearChannel(value: number) {
+    const channel = value / 255;
+    return channel <= 0.04045 ? channel / 12.92 : ((channel + 0.055) / 1.055) ** 2.4;
+}
+
+function luminance([red, green, blue]: Rgb) {
+    return 0.2126 * linearChannel(red) + 0.7152 * linearChannel(green) + 0.0722 * linearChannel(blue);
+}
+
+function composite([topRed, topGreen, topBlue]: Rgb, alpha: number, [red, green, blue]: Rgb): Rgb {
+    const mix = (top: number, bottom: number) => top * alpha + bottom * (1 - alpha);
+    return [mix(topRed, red), mix(topGreen, green), mix(topBlue, blue)];
 }
 
 test.each([
@@ -48,15 +64,12 @@ test.each([
             gridDot: getComputedStyle(document.body).backgroundImage.match(/rgba?\([^)]+\)/)![0],
             panel: getComputedStyle(handle.closest('.hire-panel')!).backgroundColor,
         }));
-        const channels = (value: string) => value.match(/[\d.]+/g)!.map(Number);
-        const [red, green, blue, alpha = 1] = channels(panel);
-        const inkLuminance = luminance(channels(ink));
+        const { rgb: panelRgb, alpha: panelAlpha } = parseColor(panel);
+        const inkLuminance = luminance(parseColor(ink).rgb);
 
         // The blurred grid behind the translucent panel lies between these two colors.
         for (const backdrop of [background, gridDot]) {
-            const surface = channels(backdrop).slice(0, 3)
-                .map((value, i) => value * (1 - alpha) + [red, green, blue][i] * alpha);
-            const surfaceLuminance = luminance(surface);
+            const surfaceLuminance = luminance(composite(panelRgb, panelAlpha, parseColor(backdrop).rgb));
             const contrast = (Math.max(inkLuminance, surfaceLuminance) + 0.05)
                 / (Math.min(inkLuminance, surfaceLuminance) + 0.05);
             expect(contrast).toBeGreaterThanOrEqual(4.5);
