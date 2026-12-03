@@ -160,9 +160,14 @@ interface StandaloneLink {
     written: string;
     /** The ID of the post it leads to, when it is one of these: its card is made from the post, and nothing is read from the web */
     post?: string;
+    /** The link's own id, as written: the card's link keeps it, so what leads to the link still does */
+    id?: string;
 }
 
-/** Elements that only style text. The URL of a link may be written in them; anything else in a link would be lost with its card. */
+/**
+ * Elements that only style text. The URL of a link may be written in them; anything else in a link would be lost with its card,
+ * and so would an id one of them has.
+ */
 const FORMATTING = new Set(['b', 'strong', 'i', 'em', 'u', 's', 'strike', 'del', 'ins', 'mark', 'span', 'code', 'small', 'sub', 'sup']);
 
 /**
@@ -172,19 +177,19 @@ const FORMATTING = new Set(['b', 'strong', 'i', 'em', 'u', 's', 'strike', 'del',
  * one of these posts, at /blog/<id> on this site (the path alone too) or on the old blog. Other links
  * within this site, paragraphs in lists, quotes and tables, a link with text of its own, a link beside
  * anything else, even a <br>, and a link that holds anything but its URL and formatting, such as an
- * image or a <br>, are left out.
+ * image or a <br>, or formatting with an id, are left out.
  */
 async function standaloneParagraphs(html: string, titles: ReadonlyMap<string, string>): Promise<Map<number, StandaloneLink>> {
     const found = new Map<number, StandaloneLink>();
     let index = -1;
-    let paragraph: { links: number; written: string; rel: string; text: string; besides: boolean } | null = null;
+    let paragraph: { links: number; written: string; rel: string; id: string; text: string; besides: boolean } | null = null;
     let inLink = false;
 
     await new HTMLRewriter()
         .on(`${ROOT} > p`, {
             element(el) {
                 const at = ++index;
-                const current = (paragraph = { links: 0, written: '', rel: '', text: '', besides: false });
+                const current = (paragraph = { links: 0, written: '', rel: '', id: '', text: '', besides: false });
                 el.onEndTag(() => {
                     paragraph = null;
                     if (current.links !== 1 || current.besides) return;
@@ -195,7 +200,7 @@ async function standaloneParagraphs(html: string, titles: ReadonlyMap<string, st
                     const post = linkedPost(url, titles);
                     // Another site is only ever linked to by its absolute URL
                     if (post !== undefined || (!onSite(url) && ABSOLUTE.test(href))) {
-                        found.set(at, { href, rel: current.rel, written: current.written, ...(post !== undefined && { post }) });
+                        found.set(at, { href, rel: current.rel, written: current.written, ...(post !== undefined && { post }), ...(current.id && { id: current.id }) });
                     }
                 });
             },
@@ -210,7 +215,7 @@ async function standaloneParagraphs(html: string, titles: ReadonlyMap<string, st
             element(el) {
                 if (!paragraph) return;
                 if (inLink) {
-                    if (!FORMATTING.has(el.tagName)) paragraph.besides = true;
+                    if (!FORMATTING.has(el.tagName) || el.hasAttribute('id')) paragraph.besides = true;
                     return;
                 }
                 if (el.tagName !== 'a' || paragraph.links++ > 0) {
@@ -219,6 +224,7 @@ async function standaloneParagraphs(html: string, titles: ReadonlyMap<string, st
                 }
                 paragraph.written = el.getAttribute('href') ?? '';
                 paragraph.rel = unesc(el.getAttribute('rel') ?? '');
+                paragraph.id = el.getAttribute('id') ?? '';
                 inLink = true;
                 el.onEndTag(() => {
                     inLink = false;
@@ -251,6 +257,19 @@ const CARD_PICTURE: Frame = {
 /** What the card of a post shows of it */
 export type LinkedPost = Pick<Post, 'id' | 'title' | 'description' | 'publishedAt' | 'category' | 'eyecatch'>;
 
+/** An attribute as written: its character references stay as they were. A quote it may hold is the only character that could end the attribute. */
+function asWritten(value: string): string {
+    return value.replaceAll('"', '&quot;');
+}
+
+/**
+ * The id of the paragraph or the link a card stands for, as written, so that a link to it still leads to the card.
+ * Nothing when there is none.
+ */
+function idAttribute(id: string | null | undefined): string {
+    return id ? ` id="${asWritten(id)}"` : '';
+}
+
 /** An image from another site: never in the way of the page, and told nothing of it */
 function foreignImage(className: string, src: string, width: number, height: number): string {
     return `<img class="${className}" src="${esc(src)}" alt="" width="${width}" height="${height}" loading="lazy" decoding="async" referrerpolicy="no-referrer">`;
@@ -259,15 +278,15 @@ function foreignImage(className: string, src: string, width: number, height: num
 /**
  * A link that stands alone in its paragraph, as a card: the title of its page, a line of its
  * description, its domain with its icon, and its picture. Everything from the page is escaped.
+ * `id` is that of the paragraph.
  */
-function linkCard(link: StandaloneLink, preview: LinkPreview): string {
+function linkCard(link: StandaloneLink, preview: LinkPreview, id: string | null): string {
     const url = new URL(link.href);
     const domain = domainToUnicode(url.hostname).replace(/^www\./, '') || url.hostname;
     // Other sites open in a new tab, as the links in the text do
     const rel = [...new Set([...link.rel.split(/\s+/).filter(Boolean), 'noopener'])].join(' ');
     return (
-        // As written: its character references stay as they were. A quote it may hold is the only character that could end the attribute.
-        `<p class="link-card"><a href="${link.written.replaceAll('"', '&quot;')}" target="_blank" rel="${esc(rel)}">` +
+        `<p class="link-card"${idAttribute(id)}><a href="${asWritten(link.written)}"${idAttribute(link.id)} target="_blank" rel="${esc(rel)}">` +
         '<span class="link-card-text">' +
         `<span class="link-card-title">${esc(preview.title)}</span>` +
         (preview.description && `<span class="link-card-desc">${esc(preview.description)}</span>`) +
@@ -292,28 +311,42 @@ function cardPicture(image: MediaImage): string {
     return sources ? `<picture>${sources.source}<img ${attributes}></picture>` : `<img ${attributes}>`;
 }
 
+/** A field of a post as text: anything but a string, a field left out included, is none */
+function field(value: unknown): string {
+    return typeof value === 'string' ? value : '';
+}
+
 /**
  * A link to one of these posts that stands alone in its paragraph, as a card made from the post,
  * with nothing read from the web: its title, a line of its description, its category and date, and
- * its eyecatch. It opens here, in the same tab, as the other links within the site do: no target, no
- * rel (noreferrer would hide that the reader came from this site), and → where the card of another
- * site has ↗ (blog.css). A link written as this site's own address leads where it did; one to the
- * old blog, or to this site by another of its addresses, leads straight to the post here.
+ * its eyecatch. Those it lacks are left out; without a title there is no card, as for another site.
+ * It opens here, in the same tab, as the other links within the site do: no target, no rel
+ * (noreferrer would hide that the reader came from this site), and → where the card of another site
+ * has ↗ (blog.css). A link written as this site's own address leads where it did. One to this site by
+ * another of its addresses leads to the same page at that address, query and fragment and all. One to
+ * the old blog leads to the post here with its fragment, as in the text: its query was the old blog's.
+ * `id` is that of the paragraph.
  */
-function postCard(link: StandaloneLink, post: LinkedPost): string {
+function postCard(link: StandaloneLink, post: LinkedPost, id: string | null): string | null {
+    const title = field(post.title);
+    if (!title.trim()) return null;
     const url = siteUrl(link.href)!;
-    const href = url.origin === ORIGIN ? link.written.replaceAll('"', '&quot;') : `/blog/${post.id}${esc(url.hash)}`;
+    const href = url.origin === ORIGIN ? asWritten(link.written) : `/blog/${post.id}${esc(onSite(url) ? url.search + url.hash : url.hash)}`;
+    const description = field(post.description);
+    const category = field(post.category);
+    const published = field(post.publishedAt);
+    const eyecatch = post.eyecatch && field(post.eyecatch.url) ? post.eyecatch : null;
     return (
-        `<p class="link-card link-card-post"><a href="${href}">` +
+        `<p class="link-card link-card-post"${idAttribute(id)}><a href="${href}"${idAttribute(link.id)}>` +
         '<span class="link-card-text">' +
-        `<span class="link-card-title">${esc(post.title)}</span>` +
-        (post.description && `<span class="link-card-desc">${esc(post.description)}</span>`) +
+        `<span class="link-card-title">${esc(title)}</span>` +
+        (description ? `<span class="link-card-desc">${esc(description)}</span>` : '') +
         '<span class="link-card-site">' +
-        (post.category ? `<span class="link-card-category">${esc(post.category.toUpperCase())}</span>` : '') +
-        `<time class="link-card-date" datetime="${esc(post.publishedAt)}">${formatDate(post.publishedAt)}</time>` +
+        (category ? `<span class="link-card-category">${esc(category.toUpperCase())}</span>` : '') +
+        (Number.isFinite(Date.parse(published)) ? `<time class="link-card-date" datetime="${esc(published)}">${formatDate(published)}</time>` : '') +
         '</span>' +
         '</span>' +
-        (post.eyecatch ? `<span class="link-card-image">${cardPicture(post.eyecatch)}</span>` : '') +
+        (eyecatch ? `<span class="link-card-image">${cardPicture(eyecatch)}</span>` : '') +
         '</a></p>'
     );
 }
@@ -367,7 +400,8 @@ export async function renderArticle(
                 if (!link) return;
                 const post = link.post === undefined ? undefined : posts.get(link.post);
                 const preview = link.post === undefined ? previews.get(pageKey(link.href)) : undefined;
-                const card = post ? postCard(link, post) : preview ? linkCard(link, preview) : null;
+                const id = el.getAttribute('id');
+                const card = post ? postCard(link, post, id) : preview ? linkCard(link, preview, id) : null;
                 if (card) el.replace(card, { html: true });
             },
         })

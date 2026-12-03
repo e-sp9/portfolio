@@ -247,6 +247,50 @@ describe('link cards of the posts of this blog', () => {
         }
     });
 
+    test('by another address of this site, the query and the fragment both lead on; from the old blog, only the fragment does, as in the text', async () => {
+        for (const [url, href] of [
+            ['https://www.esp-9.dev/blog/abc123?via=reader&amp;view=compact#part', '/blog/abc123?via=reader&amp;view=compact#part'],
+            ['http://esp-9.dev/blog/abc123?via=reader#part', '/blog/abc123?via=reader#part'],
+            ['http://www.esp-9.dev/blog/abc123/?via=reader', '/blog/abc123?via=reader'],
+            // Escaped as an attribute: the URL encodes what would end it, and & is written as a reference
+            ['https://www.esp-9.dev/blog/abc123?q=a&quot;b&lt;c&amp;d=1#x&quot;y', '/blog/abc123?q=a%22b%3Cc&amp;d=1#x%22y'],
+        ] as const) {
+            expect(await renderArticle(bare(url), titles, { posts })).toBe(card(href));
+        }
+        const old = 'https://www.kissa-katada.com/technology/abc123?amp=1#part';
+        expect(await renderArticle(bare(old), titles, { posts })).toBe(card('/blog/abc123#part'));
+        // The same address as a link in the text
+        expect(await renderArticle(`<p>See <a href="${old}">this</a>.</p>`, titles)).toBe('<p>See <a href="/blog/abc123#part">this</a>.</p>');
+    });
+
+    test('keeps the id of the paragraph and of the link, as written, so that what led to them leads to the card', async () => {
+        const post = await renderArticle(`<p id="related"><a href="/blog/abc123">/blog/abc123</a></p>`, titles, { posts });
+        expect(post).toBe(card('/blog/abc123').replace('<p class="link-card link-card-post">', '<p class="link-card link-card-post" id="related">'));
+        const site = await renderArticle(`<p id='tool "one"'><a id="orca&amp;co" href="https://orca.dev/">https://orca.dev/</a></p>`, titles, {
+            previews: new Map([['https://orca.dev/', orca]]),
+        });
+        expect(site).toBe(ORCA_CARD.replace('<p class="link-card"><a href="https://orca.dev/"', '<p class="link-card" id="tool &quot;one&quot;"><a href="https://orca.dev/" id="orca&amp;co"'));
+        expect(await renderArticle(`<p><a href="${own}" id="ref">${own}</a></p>`, titles, { posts })).toBe(card(own).replace(`<a href="${own}">`, `<a href="${own}" id="ref">`));
+        // An id on formatting in the link: no card, so as not to lose it
+        for (const body of [`<p><a href="${own}"><span id="x">${own}</span></a></p>`, `<p><a href="${own}"><sup id="fnref:1">${own}</sup></a></p>`]) {
+            expect(await renderArticle(body, titles, { posts })).toBe(await renderArticle(body, titles));
+        }
+    });
+
+    test('leaves out what a post lacks, and makes no card of a post without a title', async () => {
+        const lacking = (fields: Record<string, unknown>) => new Map([['abc123', { ...another, ...fields } as unknown as LinkedPost]]);
+        const bareCard =
+            `<p class="link-card link-card-post"><a href="${own}"><span class="link-card-text"><span class="link-card-title">Another post</span>` +
+            '<span class="link-card-site"></span></span></a></p>';
+        for (const publishedAt of [undefined, '', 'not a date', 0]) {
+            const html = await renderArticle(bare(own), titles, { posts: lacking({ description: undefined, category: undefined, publishedAt, eyecatch: { url: undefined, width: 1200, height: 630 } }) });
+            expect(html).toBe(bareCard);
+        }
+        for (const title of [undefined, '', '  ']) {
+            expect(await renderArticle(bare(own), titles, { posts: lacking({ title }) })).toBe(bare(own));
+        }
+    });
+
     test('opens here even when the editor marked the link for a new tab', async () => {
         const html = await renderArticle('<p><a href="/blog/abc123" target="_blank" rel="noopener noreferrer nofollow">/blog/abc123</a></p>', titles, { posts });
         expect(html).toBe(card('/blog/abc123'));

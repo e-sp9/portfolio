@@ -119,7 +119,7 @@ test('link cards fit the column on a phone and on a desktop, with the picture on
     }
 }, 30_000);
 
-test('cards of posts fit the column beside the cards of other sites, in light and dark, with → and the eyecatch only where there is room', async () => {
+test('cards of posts fit the column beside the cards of other sites, in light and dark, readable, with → and the eyecatch only where there is room', async () => {
     const { outputs } = await Bun.build({ entrypoints: [`${import.meta.dir}/../blog.css`] });
     const css = await outputs[0]!.text();
     const asked: string[] = [];
@@ -213,6 +213,9 @@ test('cards of posts fit the column beside the cards of other sites, in light an
                                 descClipped: desc ? desc.scrollWidth > desc.clientWidth : false,
                                 siteFont: getComputedStyle(site).fontFamily,
                                 siteSize: getComputedStyle(site).fontSize,
+                                siteColor: rgb(getComputedStyle(site).color),
+                                // The domain, the category and the date, each as drawn
+                                meta: Array.from(site.querySelectorAll('.link-card-domain, .link-card-category, .link-card-date'), (el) => rgb(getComputedStyle(el).color)),
                                 arrow: getComputedStyle(site, '::after').content,
                                 // The date is never cut: a long category gives way to it
                                 dateWhole: date ? date.scrollWidth <= date.clientWidth && date.getBoundingClientRect().right <= site.getBoundingClientRect().right + 0.5 : null,
@@ -223,6 +226,19 @@ test('cards of posts fit the column beside the cards of other sites, in light an
                         }),
                     };
                 });
+                // The title's colour while the pointer is on the card, once it has changed
+                const hovered: number[][] = [];
+                const cardLinks = page.locator('.link-card a');
+                for (let i = 0; i < (await cardLinks.count()); i++) {
+                    await cardLinks.nth(i).hover();
+                    hovered.push(await cardLinks.nth(i).evaluate(async (card) => {
+                        const title = card.querySelector('.link-card-title')!;
+                        await Promise.all(title.getAnimations().map((animation) => animation.finished));
+                        return getComputedStyle(title).color.match(/\d+(\.\d+)?/g)!.slice(0, 3).map(Number);
+                    }));
+                }
+                await page.mouse.move(0, 0);
+
                 expect(layout.dark).toBe(theme === 'dark');
                 expect(layout.pageWidth).toBe(width);
                 // Two cards of posts and one of another site; the link in the sentence and the one to no post stay links
@@ -235,9 +251,18 @@ test('cards of posts fit the column beside the cards of other sites, in light an
                     expect(card.siteLines).toBe(1);
                     expect(card.height).toBeCloseTo(card.textHeight + 2, 0);
                     // The same well, type and colours as the card of another site
-                    for (const key of ['background', 'border', 'titleSize', 'titleColor', 'siteFont', 'siteSize'] as const) expect(card[key]).toEqual(orca[key]);
+                    for (const key of ['background', 'border', 'titleSize', 'titleColor', 'siteFont', 'siteSize', 'siteColor'] as const) expect(card[key]).toEqual(orca[key]);
+                    // Every line of text at 4.5:1 on the well (WCAG 1.4.3), the small type of the domain, category and date included
                     expect(contrast(card.titleColor, card.background)).toBeGreaterThanOrEqual(4.5);
                     if (card.descColor) expect(contrast(card.descColor, card.background)).toBeGreaterThanOrEqual(4.5);
+                    expect(card.meta.length).toBeGreaterThan(0);
+                    for (const color of card.meta) expect(contrast(color, card.background)).toBeGreaterThanOrEqual(4.5);
+                }
+                // And the title on hover, which turns blue
+                expect(hovered).toHaveLength(3);
+                for (const [i, color] of hovered.entries()) {
+                    expect(color).not.toEqual(layout.cards[i]!.titleColor);
+                    expect(contrast(color, layout.cards[i]!.background)).toBeGreaterThanOrEqual(4.5);
                 }
                 expect(orca.background).toEqual(theme === 'dark' ? [10, 10, 10] : [245, 245, 245]);
                 // Posts open here, with →; the other site in a new tab, with ↗

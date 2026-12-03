@@ -727,6 +727,11 @@ body.blog-page picture {
     color: var(--accent);
 }
 
+/* On the light well --accent falls below 4.5:1: the darker blue the links of the text turn to on hover */
+body.blog-page:not(.dark-mode) .article-body .link-card a:hover .link-card-title {
+    color: var(--accent-hover);
+}
+
 /* One line of the description */
 .link-card-desc {
     font-size: calc(13 * var(--text-u));
@@ -744,7 +749,8 @@ body.blog-page picture {
     font-family: var(--font-display);
     font-size: calc(11 * var(--text-u));
     letter-spacing: calc(1 * var(--text-u));
-    color: var(--dim);
+    /* Small type: --dim would fall below 4.5:1 on the well in both themes */
+    color: var(--txt);
 }
 
 /* Opens in a new tab: ↗, as for the posts on other sites in WRITING */
