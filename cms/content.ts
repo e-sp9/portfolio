@@ -5,7 +5,7 @@
 // The schemas are in cms/schema/, the content they started with in cms/seed/.
 // ─────────────────────────────────────────────────────────────────────────────
 
-import { BlogSourceError } from '../blog/microcms';
+import { BlogSourceError, microCmsAccess, microCmsListQuery, requestMicroCms } from '../microcms-client';
 
 /** A case at /work, with a page of its own at /work/<slug> */
 export interface Work {
@@ -84,50 +84,13 @@ export const RESERVED_SLUGS = ['404', 'index'];
 const WORKS = 'works';
 const PROFILE = 'profile';
 const WORK_FIELDS = 'id,publishedAt,order,title,summary,problem,work,outcome';
-const PAGE_SIZE = 100;
 
-/**
- * Reads one API of microCMS and returns its JSON. Errors name the API and never the URL,
- * so the service domain and the key stay out of logs. blog/microcms.ts reads the posts the same way.
- */
 async function read(env: Env, endpoint: string, query: URLSearchParams): Promise<unknown> {
-    const domain = env.MICROCMS_SERVICE_DOMAIN;
-    const apiKey = env.MICROCMS_API_KEY;
-    if (!domain || !apiKey) {
-        const missing = ['MICROCMS_SERVICE_DOMAIN', 'MICROCMS_API_KEY'].filter((name) => !env[name]).join(' and ');
-        throw new BlogSourceError(
-            `Missing ${missing}. The top page and /work are built from microCMS: ` +
-            'set both variables in .env, or as GitHub Secrets for the deploy workflow.',
-        );
-    }
-    // The key is only ever sent to <domain>.microcms.io
-    if (!/^[a-z0-9-]+$/i.test(domain)) {
-        throw new BlogSourceError('MICROCMS_SERVICE_DOMAIN must be the subdomain only: the "xxx" of xxx.microcms.io.');
-    }
-    let response: Response;
-    try {
-        response = await fetch(`https://${domain}.microcms.io/api/v1/${endpoint}?${query}`, {
-            headers: { 'X-MICROCMS-API-KEY': apiKey },
-            // A redirect would take the key to another host
-            redirect: 'error',
-            signal: AbortSignal.timeout(15_000),
-        });
-    } catch (error) {
-        const code = (error as { code?: unknown }).code;
-        throw new BlogSourceError(`No answer from microCMS for /${endpoint} (${typeof code === 'string' ? code : (error as Error).name}).`);
-    }
-    if (!response.ok) {
-        // microCMS explains itself in `message`, quoted as one short line without the domain or the key
-        const body = (await response.json().catch(() => null)) as { message?: unknown } | null;
-        const message = typeof body?.message === 'string'
-            ? body.message.replaceAll(domain, '***').replaceAll(apiKey, '***').replace(/\s+/g, ' ').trim().slice(0, 200)
-            : '';
-        const said = message && ` It said: ${message.replace(/\.?$/, '.')}`;
-        const check = [401, 403, 404].includes(response.status)
-            ? ` Check that the ${endpoint} API exists, that its content is published, and that MICROCMS_API_KEY may GET it.`
-            : '';
-        throw new BlogSourceError(`microCMS answered ${response.status} for /${endpoint}.${said}${check}`);
-    }
+    const access = microCmsAccess(env, 'The top page and /work are built from microCMS');
+    const response = await requestMicroCms(
+        access, endpoint, query,
+        `Check that the ${endpoint} API exists, that its content is published, and that MICROCMS_API_KEY may GET it.`,
+    );
     return response.json().catch(() => {
         throw new BlogSourceError(`microCMS answered /${endpoint} with something that is not JSON.`);
     });
@@ -305,7 +268,7 @@ export async function fetchWorks(env: Env = process.env): Promise<Work[]> {
     const contents: unknown[] = [];
     let total: number | undefined;
     for (;;) {
-        const query = new URLSearchParams({ fields: WORK_FIELDS, orders: 'order', limit: String(PAGE_SIZE), offset: String(contents.length) });
+        const query = microCmsListQuery(WORK_FIELDS, 'order', contents.length);
         const page = fields(await read(env, WORKS, query), `/${WORKS}`);
         if (!Array.isArray(page.contents) || !Number.isInteger(page.totalCount) || (page.totalCount as number) < 0) {
             throw new BlogSourceError(`microCMS answered /${WORKS} without a list of contents and a totalCount.`);
