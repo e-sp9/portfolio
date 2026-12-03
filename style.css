@@ -20,6 +20,7 @@
     --border-hi: #d4d4d4;
     --accent: #3b82f6;
     --accent-hover: #2563eb;
+    --accent-active: #1d4ed8;
     --accent-secondary: #6366f1;
     --txt: #666666;
     --txt-br: #1a1a1a;
@@ -1700,7 +1701,7 @@ body.dark-mode .panel:hover {
         --grid-dot: transparent;
         --border: #e5e5e5;
         --border-hi: #d4d4d4;
-        --accent: #1d4ed8;
+        --accent: var(--accent-active);
         --accent-hover: var(--accent);
         --accent-secondary: #4338ca;
         --txt: #404040;

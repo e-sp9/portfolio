@@ -143,6 +143,14 @@ body.work-page .exp-type:hover {
     color: var(--accent-hover);
 }
 
+body.work-page:not(.dark-mode) .work-link {
+    color: var(--accent-active);
+}
+
+body.work-page:not(.dark-mode) .work-link:hover {
+    text-decoration: underline;
+}
+
 /* ─── Cases ──────────────────────────────────────────────────────────────── */
 
 /* The cards, a case's sheet and its links to the other cases share the width of a blog article */
