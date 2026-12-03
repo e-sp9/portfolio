@@ -945,6 +945,11 @@ body.blog-page #exp-footer {
         grid-template-columns: 1fr;
     }
 
+    /* The oldest and newest posts have one neighbour: no empty row */
+    .article-nav > span:empty {
+        display: none;
+    }
+
     body.blog-page #exp-footer {
         height: auto;
         padding: 16px;
