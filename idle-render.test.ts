@@ -75,7 +75,7 @@ test('reduced motion skips idle renders but redraws a dragged model and invalida
         await page.waitForFunction(reduced =>
             (window as unknown as { renderCalls: number }).renderCalls > reduced, reduced);
     } finally {
-        await browser.close();
         server.kill();
+        await Promise.all([browser.close(), server.exited]);
     }
-}, 120_000);
+}, 180_000);
