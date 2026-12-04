@@ -155,7 +155,7 @@ gh secret set MICROCMS_API_KEY
 
 D1 のデータベース `portfolio`（`VIEWS_DB`）に、ブログ記事の累計閲覧数と X の連絡リンクのクリック数を保存します。クリック数はページ別・JST の日別に集計します。
 
-- デプロイ前に、D1 を編集できる Cloudflare アカウントでマイグレーションを適用し、過去のクリック3件を投入してください。 [本番適用手順](ANALYTICS.md#production-setup)
+- `main` にマージすると本番デプロイが始まります。マージ前に D1 のマイグレーションを適用し、`portfolio_events` を再確認して過去のクリックを初期投入してください。件数を確認してからマージします。 [本番適用手順](ANALYTICS.md#production-setup)
 - D1 の権限不足でデプロイに失敗した場合は、ログに出た API のパスを確認し、GitHub Actions のトークン（`CLOUDFLARE_API_TOKEN`）に足りない権限だけを追加してください。 [Cloudflare の API トークンを作成する](#1-cloudflare-の-api-トークンを作成する)
 
 ## microCMS の Webhook

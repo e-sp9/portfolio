@@ -91,27 +91,35 @@ function methodNotAllowed(allow: string): Response {
     return new Response(null, { status: 405, headers: { Allow: allow, 'Cache-Control': 'no-store' } });
 }
 
-function increment(db: D1Database | undefined, ctx: Context | undefined, sql: string, ...values: string[]): void {
-    if (db && ctx) {
-        ctx.waitUntil(Promise.resolve().then(() => db.prepare(sql).bind(...values).run()).catch(() => { }));
-    }
+function deferWrite(ctx: Context, write: () => Promise<unknown>): void {
+    ctx.waitUntil(Promise.resolve().then(write).catch(() => { }));
 }
 
 export async function answerEvent(request: Request, db?: D1Database, ctx?: Context): Promise<Response> {
     if (request.method !== 'POST') return methodNotAllowed('POST');
     const body = validateBeaconBody(await readBeacon(request));
-    if (body) {
+    if (body && db && ctx) {
         const now = new Date();
-        increment(db, ctx, ADD_EVENT, body.event, body.page, dateInJst(now), now.toISOString());
+        deferWrite(ctx, () => db.prepare(ADD_EVENT).bind(body.event, body.page, dateInJst(now), now.toISOString()).run());
     }
     return noContent();
 }
 
-export async function answerViews(request: Request, db?: D1Database, ctx?: Context): Promise<Response> {
+export async function answerViews(
+    request: Request,
+    db?: D1Database,
+    ctx?: Context,
+    articleExists?: (path: string) => Promise<boolean>,
+): Promise<Response> {
     if (request.method === 'POST') {
         const body = await readBeacon(request) as { path?: unknown } | null;
-        const path = typeof body?.path === 'string' ? pageviewPath(body.path) : null;
-        if (path) increment(db, ctx, ADD_VIEW, path, new Date().toISOString());
+        const path = typeof body?.path === 'string' ? normalizeViewsPath(body.path) : null;
+        if (path && db && ctx && articleExists) {
+            const now = new Date().toISOString();
+            deferWrite(ctx, async () => {
+                if (await articleExists(path)) await db.prepare(ADD_VIEW).bind(path, now).run();
+            });
+        }
         return noContent();
     }
     if (request.method !== 'GET') return methodNotAllowed('GET, POST');

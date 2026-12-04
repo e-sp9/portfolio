@@ -516,7 +516,12 @@ test('through the Worker and D1, a browser view is counted and displayed on a la
             const forwarded = new Request(canonical, request);
             if (request.headers.get('Origin') === url.origin) forwarded.headers.set('Origin', canonical.origin);
             return worker.fetch(forwarded, {
-                ASSETS: { fetch: async (asset: Request) => fetch(new URL(new URL(asset.url).pathname, server.url)) },
+                ASSETS: {
+                    fetch: async (asset: Request) => fetch(new URL(new URL(asset.url).pathname, server.url), {
+                        method: asset.method,
+                        redirect: asset.redirect,
+                    }),
+                },
                 VIEWS_DB,
             }, { waitUntil: promise => { pending.push(promise); } });
         },

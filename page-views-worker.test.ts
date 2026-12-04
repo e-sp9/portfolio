@@ -309,11 +309,15 @@ async function beacon(path: string, body: BodyInit | null, options: {
     origin?: string;
     database?: D1Database | null;
     method?: string;
+    assetFetch?: (request: Request) => Promise<Response>;
 } = {}) {
-    const { origin = 'https://e-sp9.dev', headers = { Origin: origin }, database = d1(db), method = 'POST' } = options;
+    const {
+        origin = 'https://e-sp9.dev', headers = { Origin: origin }, database = d1(db), method = 'POST',
+        assetFetch = async () => new Response(null, { headers: { 'Content-Type': 'text/html; charset=utf-8' } }),
+    } = options;
     const pending: Promise<unknown>[] = [];
     const response = await worker.fetch(new Request(origin + path, { method, headers, body }), {
-        ASSETS: { fetch: async () => { throw new Error('analytics endpoints are answered by the Worker'); } },
+        ASSETS: { fetch: assetFetch },
         VIEWS_DB: database ?? undefined,
     }, { waitUntil: promise => { pending.push(promise); } });
     return { response, pending };
@@ -442,6 +446,56 @@ test('HTML responses do not schedule a count', async () => {
         expect([response.status, await response.text()]).toEqual([status, 'page']);
     }
     expect(queries).toEqual([]);
+});
+
+test('view beacons reject paths over 256 characters or with control characters before looking up an asset', async () => {
+    const lookedUp: string[] = [];
+    const assetFetch = async (request: Request) => {
+        lookedUp.push(new URL(request.url).pathname);
+        return new Response(null, { headers: { 'Content-Type': 'text/html' } });
+    };
+    for (const path of [`/blog/${'a'.repeat(251)}`, `/blog/${'a'.repeat(2000)}`, '/blog/a\0b', '/blog/a\n', '/blog/a\x7f', '/blog/a\x85']) {
+        const { response, pending } = await beacon('/api/views', JSON.stringify({ path }), { assetFetch });
+        await expectNoContent(response);
+        expect(pending).toHaveLength(0);
+    }
+    expect([lookedUp, queries]).toEqual([[], []]);
+
+    const path = `/blog/${'a'.repeat(250)}`;
+    const { response, pending } = await beacon('/api/views', JSON.stringify({ path }), { assetFetch });
+    await expectNoContent(response);
+    await Promise.all(pending);
+    expect([lookedUp, counts()]).toEqual([[path], { [path]: 1 }]);
+});
+
+test('view beacons return 204 before the asset lookup completes and count only after a 200 HTML response', async () => {
+    const { promise, resolve } = Promise.withResolvers<Response>();
+    const requested: string[][] = [];
+    const assetFetch = (request: Request) => {
+        requested.push([request.method, request.url, request.redirect]);
+        return promise;
+    };
+    const { response, pending } = await beacon('/api/views', articleBody, { assetFetch });
+    await expectNoContent(response);
+    expect(requested).toEqual([['HEAD', 'https://e-sp9.dev/blog/abc', 'manual']]);
+    expect(pending).toHaveLength(1);
+    expect(queries).toEqual([]);
+    resolve(new Response(null, { headers: { 'Content-Type': 'Text/HTML; charset=utf-8' } }));
+    await Promise.all(pending);
+    expect(counts()).toEqual({ '/blog/abc': 1 });
+});
+
+test.each([
+    ['missing article', async () => new Response(null, { status: 404, headers: { 'Content-Type': 'text/html' } })],
+    ['non-HTML asset', async () => new Response(null, { headers: { 'Content-Type': 'application/json' } })],
+    ['redirect', async () => Response.redirect('https://e-sp9.dev/blog/other')],
+    ['failed lookup', async () => { throw new Error('asset lookup failed'); }],
+] as const)('view beacons acknowledge a %s without adding a count', async (_, assetFetch) => {
+    const { response, pending } = await beacon('/api/views', articleBody, { assetFetch });
+    await expectNoContent(response);
+    expect(pending).toHaveLength(1);
+    await Promise.all(pending);
+    expect([queries, counts()]).toEqual([[], {}]);
 });
 
 test('view beacons add under the normalized path and preserve the first UTC timestamp', async () => {

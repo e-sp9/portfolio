@@ -16,7 +16,13 @@ export default {
             return Response.redirect(`https://${CANONICAL_HOST}${url.pathname}${url.search}`, 301);
         }
         if (url.pathname === '/api/event') return answerEvent(request, env.VIEWS_DB, ctx);
-        if (url.pathname === '/api/views') return answerViews(request, env.VIEWS_DB, ctx);
+        if (url.pathname === '/api/views') {
+            return answerViews(request, env.VIEWS_DB, ctx, async path => {
+                const article = await env.ASSETS.fetch(new Request(new URL(path, url), { method: 'HEAD', redirect: 'manual' }));
+                const mediaType = article.headers.get('Content-Type')?.split(';', 1)[0]?.trim().toLowerCase();
+                return article.status === 200 && mediaType === 'text/html';
+            });
+        }
         return env.ASSETS.fetch(request);
     },
 };

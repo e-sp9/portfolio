@@ -25,8 +25,9 @@ beforeAll(async () => {
 }, 20_000);
 
 afterAll(async () => {
-    await Promise.all([browser?.close(), server?.stop()]);
-}, 30_000);
+    await browser?.close();
+    await server?.stop();
+});
 
 async function openHome(viewport: { width: number; height: number }) {
     const page = await browser.newPage({ viewport, hasTouch: true, isMobile: true, reducedMotion: 'reduce' });
