@@ -10,7 +10,7 @@ import { PAGE_ICONS, renderFonts, renderPageShell } from '../page-shell';
 import type { Work } from '../cms/content';
 import { NONE_YET } from '../cms/home';
 
-const SITE_URL = 'https://esp-9.dev';
+const SITE_URL = 'https://e-sp9.dev';
 export const WORK_TITLE = 'RYOTA KATADA / WORK';
 export const WORK_DESCRIPTION = '片田 凌太（Ryota Katada）の仕事の事例。';
 

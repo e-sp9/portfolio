@@ -11,8 +11,8 @@ interface Env {
     EVENTS?: { writeDataPoint: (point: DataPoint) => void };
 }
 
-const CURRENT_HOST = 'esp-9.dev';
-const NEW_HOST = 'e-sp9.dev';
+// Every other host the Worker answers (www.e-sp9.dev, the old esp-9.dev and www.esp-9.dev in wrangler.jsonc) redirects here
+const CANONICAL_HOST = 'e-sp9.dev';
 
 function record(env: Env, point: DataPoint): void {
     try { env.EVENTS?.writeDataPoint(point); } catch { }
@@ -46,10 +46,9 @@ async function readBeacon(request: Request): Promise<ReturnType<typeof validateB
 export default {
     async fetch(request: Request, env: Env, ctx: { waitUntil: (promise: Promise<unknown>) => void }): Promise<Response> {
         const url = new URL(request.url);
-        // Serve both apex hosts until the cutover so browsers never cache a redirect from the new apex to the old one.
-        if (url.hostname !== CURRENT_HOST && url.hostname !== NEW_HOST) {
-            const target = url.hostname === `www.${NEW_HOST}` ? NEW_HOST : CURRENT_HOST;
-            return Response.redirect(`https://${target}${url.pathname}${url.search}`, 301);
+        if (url.hostname !== CANONICAL_HOST) {
+            // Straight to https and the default port, so http://esp-9.dev/x takes one hop, not two
+            return Response.redirect(`https://${CANONICAL_HOST}${url.pathname}${url.search}`, 301);
         }
         if (url.pathname === '/api/event' && request.method === 'POST') {
             const body = await readBeacon(request);

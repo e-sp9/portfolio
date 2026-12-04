@@ -3,7 +3,9 @@ import { unesc, esc } from './blog/html';
 import type { Work } from './cms/content';
 import { paginate } from './blog/pagination';
 
-export const ORIGIN = 'https://esp-9.dev';
+export const ORIGIN = 'https://e-sp9.dev';
+/** The site's address before #131. Posts may still link to it; worker.ts redirects it to ORIGIN. */
+export const FORMER_ORIGIN = 'https://esp-9.dev';
 
 export function jsonLd(value: unknown): string {
     return `<script type="application/ld+json">${JSON.stringify(value).replaceAll('<', '\\u003c')}</script>`;

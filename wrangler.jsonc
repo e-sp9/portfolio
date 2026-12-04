@@ -19,9 +19,11 @@
 		"enabled": true
 	},
 	"routes": [
-		{ "pattern": "esp-9.dev", "custom_domain": true },
-		{ "pattern": "www.esp-9.dev", "custom_domain": true },
 		{ "pattern": "e-sp9.dev", "custom_domain": true },
-		{ "pattern": "www.e-sp9.dev", "custom_domain": true }
+		{ "pattern": "www.e-sp9.dev", "custom_domain": true },
+		// The old domain: worker.ts redirects every path to e-sp9.dev with a 301. Keep both while the redirect is needed:
+		// wrangler deploy sends this list as the Worker's whole set of custom domains, so one left out may be detached (docs/DEPLOY.md)
+		{ "pattern": "esp-9.dev", "custom_domain": true },
+		{ "pattern": "www.esp-9.dev", "custom_domain": true }
 	]
 }

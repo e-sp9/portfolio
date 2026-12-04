@@ -4,50 +4,52 @@ import worker from './worker';
 
 test('referrer categories and UTM precedence', () => {
     for (const host of ['chatgpt.com', 'chat.openai.com', 'perplexity.ai', 'www.perplexity.ai', 'claude.ai', 'gemini.google.com', 'copilot.microsoft.com']) {
-        expect(classifyReferrer(`https://${host}/private?q=secret`, null, 'esp-9.dev')).toBe('ai');
+        expect(classifyReferrer(`https://${host}/private?q=secret`, null, 'e-sp9.dev')).toBe('ai');
     }
     for (const source of ['chatgpt.com', 'openai', 'perplexity', 'claude', 'gemini', 'copilot']) {
-        expect(classifyReferrer('https://google.com/', source, 'esp-9.dev')).toBe('ai');
+        expect(classifyReferrer('https://google.com/', source, 'e-sp9.dev')).toBe('ai');
     }
     for (const host of ['google.com', 'www.google.co.jp', 'bing.com']) {
-        expect(classifyReferrer(`https://${host}`, null, 'esp-9.dev')).toBe('search');
+        expect(classifyReferrer(`https://${host}`, null, 'e-sp9.dev')).toBe('search');
     }
     for (const host of ['x.com', 't.co', 'twitter.com']) {
-        expect(classifyReferrer(`https://${host}`, null, 'esp-9.dev')).toBe('social');
+        expect(classifyReferrer(`https://${host}`, null, 'e-sp9.dev')).toBe('social');
     }
-    expect(classifyReferrer('https://chatgpt.com', 'bing', 'esp-9.dev')).toBe('search');
-    expect(classifyReferrer('https://chatgpt.com', 'unknown', 'esp-9.dev')).toBe('other');
-    expect(classifyReferrer('https://esp-9.dev/hire', null, 'esp-9.dev')).toBe('internal');
-    for (const ref of [null, '']) expect(classifyReferrer(ref, null, 'esp-9.dev')).toBe('direct');
+    expect(classifyReferrer('https://chatgpt.com', 'bing', 'e-sp9.dev')).toBe('search');
+    expect(classifyReferrer('https://chatgpt.com', 'unknown', 'e-sp9.dev')).toBe('other');
+    expect(classifyReferrer('https://e-sp9.dev/hire', null, 'e-sp9.dev')).toBe('internal');
+    for (const ref of [null, '']) expect(classifyReferrer(ref, null, 'e-sp9.dev')).toBe('direct');
     for (const ref of ['garbage', 'https://chatgpt.com.evil.test', 'https://unknown.test']) {
-        expect(classifyReferrer(ref, null, 'esp-9.dev')).toBe('other');
+        expect(classifyReferrer(ref, null, 'e-sp9.dev')).toBe('other');
     }
 });
 
 test('referers from the site itself are internal; outside and missing referers keep their category', () => {
-    const internal = ['https://esp-9.dev/', 'https://esp-9.dev/hire?private=secret#top', 'https://www.esp-9.dev/blog',
-        'https://ESP-9.DEV/work', 'https://esp-9.dev./things', 'https://esp-9.dev:443/', 'https://esp-9.dev:8443/', 'http://esp-9.dev/hire'];
-    for (const self of ['esp-9.dev', 'www.esp-9.dev', 'ESP-9.DEV']) {
+    const internal = ['https://e-sp9.dev/', 'https://e-sp9.dev/hire?private=secret#top', 'https://www.e-sp9.dev/blog',
+        'https://E-SP9.DEV/work', 'https://e-sp9.dev./things', 'https://e-sp9.dev:443/', 'https://e-sp9.dev:8443/', 'http://e-sp9.dev/hire'];
+    for (const self of ['e-sp9.dev', 'www.e-sp9.dev', 'E-SP9.DEV']) {
         for (const ref of internal) expect(classifyReferrer(ref, null, self)).toBe('internal');
     }
-    for (const ref of ['https://blog.esp-9.dev/', 'https://esp-9.dev.evil.test/', 'https://notesp-9.dev/', 'https://evil.test/esp-9.dev']) {
-        expect(classifyReferrer(ref, null, 'esp-9.dev')).toBe('other');
+    for (const ref of ['https://blog.e-sp9.dev/', 'https://e-sp9.dev.evil.test/', 'https://note-sp9.dev/', 'https://evil.test/e-sp9.dev']) {
+        expect(classifyReferrer(ref, null, 'e-sp9.dev')).toBe('other');
     }
+    // The old domain only redirects (#131): its Referer comes from a page left open from before the move (docs/ANALYTICS.md)
+    expect(classifyReferrer('https://esp-9.dev/hire', null, 'e-sp9.dev')).toBe('other');
     const outside = [['https://www.google.co.jp/', 'search'], ['https://t.co/abc', 'social'], ['https://chatgpt.com/', 'ai'],
         ['https://unknown.test/', 'other'], [null, 'direct'], ['', 'direct']] as const;
-    for (const [ref, category] of outside) expect(classifyReferrer(ref, null, 'esp-9.dev')).toBe(category);
-    for (const ref of ['https://esp-9.dev/hire', 'https://www.esp-9.dev/']) {
-        for (const source of ['chatgpt', 'bing', 'x.com', 'unknown']) expect(classifyReferrer(ref, source, 'esp-9.dev')).toBe('internal');
+    for (const [ref, category] of outside) expect(classifyReferrer(ref, null, 'e-sp9.dev')).toBe(category);
+    for (const ref of ['https://e-sp9.dev/hire', 'https://www.e-sp9.dev/']) {
+        for (const source of ['chatgpt', 'bing', 'x.com', 'unknown']) expect(classifyReferrer(ref, source, 'e-sp9.dev')).toBe('internal');
     }
-    for (const ref of [null, '', 'garbage', 'https://unknown.test/']) expect(classifyReferrer(ref, 'chatgpt', 'esp-9.dev')).toBe('ai');
+    for (const ref of [null, '', 'garbage', 'https://unknown.test/']) expect(classifyReferrer(ref, 'chatgpt', 'e-sp9.dev')).toBe('ai');
 });
 
 test('HTML request detection excludes API and non-GET', () => {
     const html = new Response('', { headers: { 'Content-Type': 'text/html; charset=utf-8' } });
-    for (const path of ['/', '/hire', '/hire.html', '/foo.php']) expect(isHtmlPageRequest(new Request(`https://esp-9.dev${path}`), html)).toBe(true);
-    for (const path of ['/api/event', '/api']) expect(isHtmlPageRequest(new Request(`https://esp-9.dev${path}`), html)).toBe(false);
-    expect(isHtmlPageRequest(new Request('https://esp-9.dev/', { method: 'POST' }), html)).toBe(false);
-    expect(isHtmlPageRequest(new Request('https://esp-9.dev/', { headers: { Accept: 'text/html' } }), new Response(''))).toBe(false);
+    for (const path of ['/', '/hire', '/hire.html', '/foo.php']) expect(isHtmlPageRequest(new Request(`https://e-sp9.dev${path}`), html)).toBe(true);
+    for (const path of ['/api/event', '/api']) expect(isHtmlPageRequest(new Request(`https://e-sp9.dev${path}`), html)).toBe(false);
+    expect(isHtmlPageRequest(new Request('https://e-sp9.dev/', { method: 'POST' }), html)).toBe(false);
+    expect(isHtmlPageRequest(new Request('https://e-sp9.dev/', { headers: { Accept: 'text/html' } }), new Response(''))).toBe(false);
 });
 
 test('beacon validator accepts only allowlisted events and paths', () => {
@@ -180,7 +182,7 @@ test('a missing Accept-Language, HTTP/1.0 or an unknown User-Agent not shaped li
 
 async function fetchPage(path: string, events?: { writeDataPoint: (point: any) => void }, init?: RequestInit, contentType = 'text/html', status = 200) {
     const pending: Promise<unknown>[] = [];
-    const response = await worker.fetch(new Request(new URL(path, 'https://esp-9.dev'), init), {
+    const response = await worker.fetch(new Request(new URL(path, 'https://e-sp9.dev'), init), {
         ASSETS: { fetch: async () => new Response('page', { status, headers: { 'Content-Type': contentType } }) },
         EVENTS: events,
     }, { waitUntil: promise => { pending.push(promise); } });
@@ -231,11 +233,11 @@ test('pageviews and HTML 404s store only the visitor label, never the request he
 test('pageviews reached from a page on the site are recorded as internal', async () => {
     const points: unknown[] = [];
     const events = { writeDataPoint: (point: unknown) => { points.push(point); } };
-    await fetchPage('/hire', events, { headers: { Referer: 'https://esp-9.dev/' } });
-    await fetchPage('/hire?utm_source=chatgpt', events, { headers: { Referer: 'https://esp-9.dev/' } });
+    await fetchPage('/hire', events, { headers: { Referer: 'https://e-sp9.dev/' } });
+    await fetchPage('/hire?utm_source=chatgpt', events, { headers: { Referer: 'https://e-sp9.dev/' } });
     await fetchPage('/hire?utm_source=chatgpt', events, { headers: { Referer: 'https://unknown.test/' } });
     await fetchPage('/hire', events);
-    await fetchPage('/missing', events, { headers: { Referer: 'https://esp-9.dev/blog' } }, 'text/html', 404);
+    await fetchPage('/missing', events, { headers: { Referer: 'https://e-sp9.dev/blog' } }, 'text/html', 404);
     expect(points).toEqual([
         { blobs: ['pageview', '/hire', 'internal', 'bot'], indexes: ['pageview'], doubles: [1] },
         { blobs: ['pageview', '/hire', 'internal', 'bot'], indexes: ['pageview'], doubles: [1] },
@@ -272,11 +274,11 @@ test('HTML 404s are redacted, other errors excluded and unexpected successful pa
     ]);
 });
 
-test.each(['https://esp-9.dev', 'https://e-sp9.dev'])('same-origin beacon on %s returns 204 and schedules a write', async origin => {
+test('same-origin beacon on e-sp9.dev returns 204 and schedules a write', async () => {
     const pending: Promise<unknown>[] = [];
     const points: unknown[] = [];
-    const response = await worker.fetch(new Request(`${origin}/api/event`, {
-        method: 'POST', headers: { Origin: origin },
+    const response = await worker.fetch(new Request('https://e-sp9.dev/api/event', {
+        method: 'POST', headers: { Origin: 'https://e-sp9.dev' },
         body: JSON.stringify({ event: 'contact_click_x', page: '/hire' }),
     }), {
         ASSETS: { fetch: async () => { throw new Error('must not fetch'); } },
@@ -295,7 +297,7 @@ test.each(['https://esp-9.dev', 'https://e-sp9.dev'])('same-origin beacon on %s 
 test('beacon returns 204 with missing or throwing analytics binding', async () => {
     for (const events of [undefined, { writeDataPoint() { throw new Error('unavailable'); } }]) {
         const response = await fetchPage('/api/event', events, {
-            method: 'POST', headers: { Origin: 'https://esp-9.dev' },
+            method: 'POST', headers: { Origin: 'https://e-sp9.dev' },
             body: JSON.stringify({ event: 'contact_click_x', page: '/hire' }),
         });
         expect(response.status).toBe(204);
@@ -306,14 +308,15 @@ test('beacons drop invalid, oversized, cross-origin and disallowed data', async 
     const points: unknown[] = [];
     const events = { writeDataPoint: (point: unknown) => { points.push(point); } };
     for (const [body, origin] of [
-        [JSON.stringify({ event: 'contact_click_x', page: '/hire' }), 'https://esp-9.dev'],
-        [JSON.stringify({ event: 'evil', page: '/' }), 'https://esp-9.dev'],
-        ['{', 'https://esp-9.dev'], ['x'.repeat(2049), 'https://esp-9.dev'],
+        [JSON.stringify({ event: 'contact_click_x', page: '/hire' }), 'https://e-sp9.dev'],
+        [JSON.stringify({ event: 'evil', page: '/' }), 'https://e-sp9.dev'],
+        ['{', 'https://e-sp9.dev'], ['x'.repeat(2049), 'https://e-sp9.dev'],
         [JSON.stringify({ event: 'contact_click_x', page: '/' }), 'https://evil.test'],
-        [JSON.stringify({ event: 'contact_click_x', page: '/' }), 'https://e-sp9.dev'],
-        [JSON.stringify({ event: 'contact_click_x', page: '/' }), 'http://esp-9.dev'],
-        [JSON.stringify({ event: 'contact_click_x', page: '/' }), 'https://esp-9.dev:8443'],
-        [JSON.stringify({ event: 'contact_click_x', page: '/users/alice@example.com' }), 'https://esp-9.dev'],
+        // A page left open on the old domain is another origin
+        [JSON.stringify({ event: 'contact_click_x', page: '/' }), 'https://esp-9.dev'],
+        [JSON.stringify({ event: 'contact_click_x', page: '/' }), 'http://e-sp9.dev'],
+        [JSON.stringify({ event: 'contact_click_x', page: '/' }), 'https://e-sp9.dev:8443'],
+        [JSON.stringify({ event: 'contact_click_x', page: '/users/alice@example.com' }), 'https://e-sp9.dev'],
     ] as const) {
         expect((await fetchPage('/api/event', events, { method: 'POST', body, headers: { Origin: origin } })).status).toBe(204);
     }
@@ -332,7 +335,7 @@ test('beacon requires same-origin fetch metadata when Origin is absent', async (
     expect(points).toEqual([{ blobs: ['contact_click_x', '/hire'], indexes: ['contact_click_x'], doubles: [1] }]);
 });
 
-test.each(['esp-9.dev', 'e-sp9.dev', 'E-SP9.DEV'])('apex %s serves assets and records an internal pageview', async host => {
+test.each(['e-sp9.dev', 'E-SP9.DEV'])('apex %s serves assets and records an internal pageview', async host => {
     const points: unknown[] = [];
     const response = await fetchPage(`https://${host}/`, {
         writeDataPoint: (point: unknown) => { points.push(point); },
@@ -344,10 +347,12 @@ test.each(['esp-9.dev', 'e-sp9.dev', 'E-SP9.DEV'])('apex %s serves assets and re
 });
 
 test.each([
-    ['www.esp-9.dev', 'esp-9.dev'],
+    ['esp-9.dev', 'e-sp9.dev'],
+    ['ESP-9.DEV', 'e-sp9.dev'],
+    ['www.esp-9.dev', 'e-sp9.dev'],
     ['www.e-sp9.dev', 'e-sp9.dev'],
     ['WWW.E-SP9.DEV', 'e-sp9.dev'],
-    ['other.example', 'esp-9.dev'],
+    ['other.example', 'e-sp9.dev'],
 ])('%s redirects to %s with path and query before assets or analytics', async (host, destination) => {
     const pathAndQuery = '/blog/a%20b?x=1&y=%2F';
     const response = await worker.fetch(new Request(`https://${host}${pathAndQuery}`), {
@@ -358,9 +363,48 @@ test.each([
     expect(response.headers.get('Location')).toBe(`https://${destination}${pathAndQuery}`);
 });
 
-test('Wrangler registers all four custom domains', async () => {
+const neverServed = {
+    ASSETS: { fetch: async () => { throw new Error('must not fetch'); } },
+    EVENTS: { writeDataPoint() { throw new Error('must not record'); } },
+};
+const neverScheduled = { waitUntil() { throw new Error('must not schedule'); } };
+
+test('the old domain redirects every path to e-sp9.dev with a 301 in one hop, over https and without a port', async () => {
+    for (const [from, to] of [
+        ['https://esp-9.dev/', 'https://e-sp9.dev/'],
+        ['https://esp-9.dev/blog/abc123?via=x&utm_source=chatgpt', 'https://e-sp9.dev/blog/abc123?via=x&utm_source=chatgpt'],
+        ['https://www.esp-9.dev/work/case-1', 'https://e-sp9.dev/work/case-1'],
+        ['http://esp-9.dev/hire', 'https://e-sp9.dev/hire'],
+        ['http://www.e-sp9.dev/things?a=1', 'https://e-sp9.dev/things?a=1'],
+        ['https://esp-9.dev:8443/robots.txt', 'https://e-sp9.dev/robots.txt'],
+        ['https://esp-9.dev/no/such/page', 'https://e-sp9.dev/no/such/page'],
+        // An empty query is left out
+        ['https://esp-9.dev/hire?', 'https://e-sp9.dev/hire'],
+    ]) {
+        const response = await worker.fetch(new Request(from!), neverServed, neverScheduled);
+        expect([from, response.status, response.headers.get('Location')]).toEqual([from, 301, to]);
+    }
+    // A beacon sent to the old domain is redirected too, and not recorded
+    const beacon = await worker.fetch(new Request('https://esp-9.dev/api/event', {
+        method: 'POST', headers: { Origin: 'https://esp-9.dev' }, body: JSON.stringify({ event: 'contact_click_x', page: '/' }),
+    }), neverServed, neverScheduled);
+    expect([beacon.status, beacon.headers.get('Location')]).toEqual([301, 'https://e-sp9.dev/api/event']);
+});
+
+test('e-sp9.dev itself is served whatever its scheme and port: only the other hosts are brought to https', async () => {
+    for (const url of ['https://e-sp9.dev/hire', 'http://e-sp9.dev/hire', 'https://e-sp9.dev:8443/hire?']) {
+        const asked: string[] = [];
+        const response = await worker.fetch(new Request(url), {
+            ASSETS: { fetch: async (request: Request) => { asked.push(request.url); return new Response('page', { headers: { 'Content-Type': 'text/plain' } }); } },
+        }, { waitUntil() {} });
+        expect([response.status, await response.text(), asked]).toEqual([200, 'page', [url]]);
+    }
+});
+
+test('Wrangler registers all four custom domains: e-sp9.dev is served, every other host redirects to it', async () => {
     const config = Bun.JSONC.parse(await Bun.file(new URL('./wrangler.jsonc', import.meta.url)).text()) as {
         routes: { pattern: string; custom_domain: boolean }[];
+        assets: { run_worker_first?: boolean };
     };
     expect(config.routes.toSorted((a, b) => a.pattern.localeCompare(b.pattern))).toEqual([
         { pattern: 'e-sp9.dev', custom_domain: true },
@@ -368,4 +412,13 @@ test('Wrangler registers all four custom domains', async () => {
         { pattern: 'www.e-sp9.dev', custom_domain: true },
         { pattern: 'www.esp-9.dev', custom_domain: true },
     ]);
+    // Without it, assets would be served on the other hosts without the redirect
+    expect(config.assets.run_worker_first).toBe(true);
+    for (const { pattern } of config.routes) {
+        const response = await worker.fetch(new Request(`https://${pattern}/hire?x=1`), {
+            ASSETS: { fetch: async () => new Response('page', { headers: { 'Content-Type': 'text/html' } }) },
+        }, { waitUntil() {} });
+        if (pattern === 'e-sp9.dev') expect(await response.text()).toBe('page');
+        else expect([pattern, response.status, response.headers.get('Location')]).toEqual([pattern, 301, 'https://e-sp9.dev/hire?x=1']);
+    }
 });

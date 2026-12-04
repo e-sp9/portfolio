@@ -224,7 +224,8 @@ describe('link cards of the posts of this blog', () => {
 
     test('nothing is read from the web for it: only links to other sites are listed to be read', async () => {
         const body = bare(own) + bare('https://orca.dev/') + bare('/blog/abc123') + bare('https://www.kissa-katada.com/technology/abc123') +
-            bare('https://www.esp-9.dev/blog/abc123') + bare('http://esp-9.dev/') + bare('https://t3.codes/');
+            bare('https://www.e-sp9.dev/blog/abc123') + bare('http://e-sp9.dev/') + bare('https://esp-9.dev/blog/abc123') +
+            bare('https://esp-9.dev/hire') + bare('http://www.esp-9.dev/') + bare('https://t3.codes/');
         expect(await standaloneLinks(body, titles)).toEqual(['https://orca.dev/', 'https://t3.codes/']);
         // A preview of the post's page is never used for its card
         const html = await renderArticle(bare(own), titles, { previews: new Map([[own, orca]]), posts });
@@ -240,8 +241,12 @@ describe('link cards of the posts of this blog', () => {
         for (const [url, href] of [
             ['https://www.kissa-katada.com/technology/abc123', '/blog/abc123'],
             ['https://kissa-katada.com/technology/abc123#part', '/blog/abc123#part'],
-            ['https://www.esp-9.dev/blog/abc123', '/blog/abc123'],
-            ['http://esp-9.dev/blog/abc123#part', '/blog/abc123#part'],
+            ['https://www.e-sp9.dev/blog/abc123', '/blog/abc123'],
+            ['http://e-sp9.dev/blog/abc123#part', '/blog/abc123#part'],
+            // The old domain, which posts written before the move link to
+            ['https://esp-9.dev/blog/abc123', '/blog/abc123'],
+            ['https://www.esp-9.dev/blog/abc123/#part', '/blog/abc123#part'],
+            ['http://esp-9.dev/blog/abc123?via=reader#part', '/blog/abc123?via=reader#part'],
         ] as const) {
             expect(await renderArticle(bare(url), titles, { posts })).toBe(card(href));
         }
@@ -249,11 +254,11 @@ describe('link cards of the posts of this blog', () => {
 
     test('by another address of this site, the query and the fragment both lead on; from the old blog, only the fragment does, as in the text', async () => {
         for (const [url, href] of [
-            ['https://www.esp-9.dev/blog/abc123?via=reader&amp;view=compact#part', '/blog/abc123?via=reader&amp;view=compact#part'],
-            ['http://esp-9.dev/blog/abc123?via=reader#part', '/blog/abc123?via=reader#part'],
-            ['http://www.esp-9.dev/blog/abc123/?via=reader', '/blog/abc123?via=reader'],
+            ['https://www.e-sp9.dev/blog/abc123?via=reader&amp;view=compact#part', '/blog/abc123?via=reader&amp;view=compact#part'],
+            ['http://e-sp9.dev/blog/abc123?via=reader#part', '/blog/abc123?via=reader#part'],
+            ['http://www.e-sp9.dev/blog/abc123/?via=reader', '/blog/abc123?via=reader'],
             // Escaped as an attribute: the URL encodes what would end it, and & is written as a reference
-            ['https://www.esp-9.dev/blog/abc123?q=a&quot;b&lt;c&amp;d=1#x&quot;y', '/blog/abc123?q=a%22b%3Cc&amp;d=1#x%22y'],
+            ['https://www.e-sp9.dev/blog/abc123?q=a&quot;b&lt;c&amp;d=1#x&quot;y', '/blog/abc123?q=a%22b%3Cc&amp;d=1#x%22y'],
         ] as const) {
             expect(await renderArticle(bare(url), titles, { posts })).toBe(card(href));
         }
@@ -535,7 +540,7 @@ describe('fetching previews', () => {
         const headers = init!.headers as Record<string, string>;
         expect(headers['User-Agent']).toBe('Mozilla/5.0 (compatible; link-preview)');
         expect(headers['Accept-Language']).toBe('ja,en;q=0.8');
-        expect(JSON.stringify(headers)).not.toContain('esp-9');
+        expect(JSON.stringify(headers)).not.toMatch(/e-sp9|esp-9/);
         expect(init!.signal).toBeInstanceOf(AbortSignal);
         expect(init!.redirect).toBe('manual');
     });

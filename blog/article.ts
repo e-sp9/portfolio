@@ -9,7 +9,7 @@ import { domainToUnicode } from 'node:url';
 import { esc, unesc, unescUrl } from './html';
 import { type LinkPreview, pageKey } from './link-preview';
 import type { MediaImage, Post } from './microcms';
-import { ORIGIN } from '../discovery';
+import { FORMER_ORIGIN, ORIGIN } from '../discovery';
 
 /** Width of the text column in CSS px. Keep in sync with --measure in blog.css. */
 const MEASURE = 720;
@@ -134,8 +134,8 @@ function siteUrl(value: string): URL | null {
     return value.startsWith('/') && URL.canParse(value, ORIGIN) ? new URL(value, ORIGIN) : null;
 }
 
-/** The hosts of this site: www. leads to the other one (worker.ts) */
-const SITE_HOSTS = [new URL(ORIGIN).hostname, `www.${new URL(ORIGIN).hostname}`];
+/** The hosts of this site, the old domain's included: all but ORIGIN's lead to it (worker.ts) */
+const SITE_HOSTS = [ORIGIN, FORMER_ORIGIN].flatMap((origin) => [new URL(origin).hostname, `www.${new URL(origin).hostname}`]);
 
 /** A page of this site, over https or http: never read from the web */
 function onSite(url: URL): boolean {
@@ -481,7 +481,8 @@ export async function renderArticle(
                 const href = unesc(el.getAttribute('href') ?? '');
                 if (!/^https?:\/\//i.test(href) || !URL.canParse(href)) return;
                 const url = new URL(href);
-                if (url.origin === ORIGIN) return;
+                // This site, also by the address posts were written with before the move: it opens here
+                if (url.origin === ORIGIN || url.origin === FORMER_ORIGIN) return;
 
                 // A link to one of these posts on the old blog: keep the reader here
                 const id = movedPost(url, titles);

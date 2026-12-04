@@ -477,7 +477,7 @@ describe('build', () => {
         }
         // The sitemap lists the cases /work has pages for, from the same read
         const sitemap = await Bun.file(join(dist, 'sitemap.xml')).text();
-        for (const work of SEED.works) expect(sitemap).toContain(`<loc>https://esp-9.dev/work/${work.slug}</loc>`);
+        for (const work of SEED.works) expect(sitemap).toContain(`<loc>https://e-sp9.dev/work/${work.slug}</loc>`);
         expect(await Bun.file(join(dist, 'index.html')).text()).toContain('<span class="skill-name" id="skill-name-1" aria-hidden="true">TypeScript</span>');
     });
 

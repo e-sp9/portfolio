@@ -135,7 +135,7 @@ test('cards of posts fit the column beside the cards of other sites, in light an
     });
     const bare = (url: string) => `<p><a href="${url}">${url}</a></p>`;
     const content = '<p>同じブログの記事も、ほかのサイトの記事と同じようにカードで出す。</p>' +
-        bare('https://esp-9.dev/blog/eyecatch') + bare('/blog/plain#part') + bare('https://orca.dev/') +
+        bare('https://e-sp9.dev/blog/eyecatch') + bare('/blog/plain#part') + bare('https://orca.dev/') +
         '<p>文の中の <a href="/blog/eyecatch">/blog/eyecatch</a> はリンクのまま。</p>' + bare('/blog/nope');
     const posts = [
         { ...post, id: 'current', content },

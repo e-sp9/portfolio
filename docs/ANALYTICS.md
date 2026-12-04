@@ -16,6 +16,9 @@ a leading `www.`; other subdomains are `other`. `direct` means neither `utm_sour
 Before this rule was deployed (#99), `direct` also included moves within the site, and they cannot be
 separated afterwards. Those were pageviews without `utm_source` whose Referer host was exactly
 `esp-9.dev`; Referers from `www.esp-9.dev` or `esp-9.dev.` were `other`.
+Since the move from `esp-9.dev` to `e-sp9.dev` (#131), the Worker redirects requests to the old domain
+before anything is recorded, so they are not counted; the page they land on is. A Referer from the old
+domain (a page of it left open from before the move) is `other`.
 GET requests are counted only with response status 200 or 404 and Content-Type `text/html`, regardless
 of the URL extension or Accept header; `/api`, `/api/*`, and non-HTML responses are excluded.
 Stored pageview paths are `/`, `/hire`, `/things`, `/work`, `/blog`,
