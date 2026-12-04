@@ -190,7 +190,9 @@ ORDER BY day, visitor
 
 ## View counts (D1)
 
-Each page shows how many times people have viewed it. The counts are in the D1 database
+A blog post shows how many times people have viewed it. D1 counts the views of every page, so
+that other pages can show theirs later, but only blog posts show a count, and `GET /api/views`
+answers for blog posts only. The counts are in the D1 database
 `portfolio` (binding `VIEWS_DB` in `wrangler.jsonc`), table `page_views`
 (`migrations/0001_page_views.sql`): `path` (a pageview path, primary key), `views` (an integer of 0
 or more; a `CHECK` refuses anything else, since an `INTEGER` column of SQLite would keep `0.5` as it
@@ -215,12 +217,14 @@ D1 fails, the view is just not counted.
 
 ### GET /api/views
 
-`GET /api/views?path=<pathname>` reads a count and never adds to one. `path` is normalized like the
-pageview paths, so `/blog/abc.html` and `/blog/abc/` read `/blog/abc`.
+`GET /api/views?path=<pathname>` reads the count of a blog post and never adds to one. `path` is
+normalized like the pageview paths, so `/blog/abc.html` and `/blog/abc/` read `/blog/abc`. Only a
+normalized path of the form `/blog/<id>` is answered; the counts D1 keeps for `/`, `/blog`,
+`/blog/page/<n>`, `/work`, `/work/<slug>`, `/things` and `/hire` are not.
 
 | Request | Status | Body | Cache-Control |
 | --- | --- | --- | --- |
-| `path` missing, empty, longer than 256 characters, or not a pageview path (`pageviewPath` gives `unknown`: a scheme, control characters, a query, `/blog/page/1`, …) | 400 | `{"error":"invalid_path"}` | `no-store` |
+| `path` missing, empty, longer than 256 characters, or not a blog post once normalized (any other page, and anything `pageviewPath` gives `unknown` for: a scheme, control characters, a query, `/blog/page/1`, …) | 400 | `{"error":"invalid_path"}` | `no-store` |
 | No binding, or D1 fails | 200 | `{"path":"/blog/abc","views":null}` | `no-store` |
 | Otherwise | 200 | `{"path":"/blog/abc","views":1712}`, `0` for a path never counted | `public, max-age=60, s-maxage=60` |
 | A method other than GET | 405 with `Allow: GET` | none | none |
@@ -230,11 +234,11 @@ the site's own pages read them. A count is kept for 60 seconds in the Workers ca
 (`caches.default`) under its normalized path, so D1 is read at most about once a minute per path and
 data center; refusals and `null` are not kept.
 
-`page-views.ts` writes the count into the elements marked `data-page-views`: the footer of `/`,
-`/blog`, `/work`, `/work/<slug>`, `/things` and `/hire`, and the bottom right corner of the article
-on `/blog/<id>`. Not on `/blog/page/<n>`, the post cards or the 404 page, and never in print. The
-marks come hidden and show only a count of 1 or more (`1 view`, `1,712 views`): with `0`, `null`, an
-error, scripts off, or the dev server (no D1), nothing shows.
+`page-views.ts` writes the count into the elements marked `data-page-views`. Only a blog post
+(`/blog/<id>`) has one, in the bottom right corner of its sheet, and `theme-switch.ts` loads
+`page-views.ts` only on a page with a mark, so no other page asks `/api/views`. The count never
+prints. The mark comes hidden and shows only a count of 1 or more (`1 view`, `1,712 views`): with
+`0`, `null`, an error, scripts off, or the dev server (no D1), nothing shows.
 
 ### Creating the tables and adding the earlier views
 
@@ -249,7 +253,7 @@ edit D1. The deploy only binds the database.
 
    Running it again changes nothing: wrangler keeps the applied migrations in its table
    `d1_migrations`, and the statements are `CREATE TABLE IF NOT EXISTS`. Until the tables exist,
-   views are not counted and pages show no count.
+   views are not counted and blog posts show no count.
 2. Deploy, and note when the deploy started, in UTC: the start of the deploy step of the GitHub
    Actions run, or when the new version was created (**Workers & Pages → portfolio →
    Deployments**, or `bunx wrangler versions list`). Both come before the new Worker counts a view.
@@ -292,16 +296,18 @@ edit D1. The deploy only binds the database.
    fails to complete, your DB will return to its original state and you can safely retry", as
    wrangler says). Run again, the first statement fails on the primary key and nothing is added.
    During the import D1 answers no other query, so for those seconds the Worker counts no view and
-   the pages show no count. Do not add `BEGIN` or `COMMIT`: D1 runs the file in a transaction of
+   blog posts show no count. Do not add `BEGIN` or `COMMIT`: D1 runs the file in a transaction of
    its own and refuses transaction statements.
 
-   Through the D1 REST API (`POST /accounts/{account_id}/d1/database/{database_id}/query`), or an
-   MCP tool that calls it, send both statements in one request: the whole file as one `sql`
-   string, or both in one `batch` array. Cloudflare's API reference says such a request runs as a
-   batch, and its D1 reference that a batch runs in one SQLite transaction: when a statement
-   fails, none of the batch's changes take effect. Never send them as two requests: when the second does not run, the
-   first has already recorded the backfill, and running the file again adds nothing until that row
-   of `view_backfills` is deleted.
+   Use wrangler, not the D1 REST API (`POST /accounts/{account_id}/d1/database/{database_id}/query`)
+   or an MCP tool that calls it. Cloudflare's API reference says that statements joined by
+   semicolons in one `sql`, as in each item of a `batch`, "will be executed as a batch", but it
+   does not say that a failed statement undoes the others in the request. D1's reference says that
+   only of `batch()` in a Worker binding ("If a statement fails or D1 cannot commit the
+   transaction, none of the changes in the batch take effect"). Never send the two statements as
+   two requests either: when the second does not run, the first has already recorded the
+   backfill, and running the file again adds nothing until that row of `view_backfills` is
+   deleted.
 
    A `views` with a fraction fails the `CHECK` of `page_views`, and the whole file with it.
 

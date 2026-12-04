@@ -1,10 +1,10 @@
 // ═══════════════════════════════════════════════════════════════════════════════
 // PAGE VIEWS: the view count of the page (GET /api/views, worker.ts), written into
-// every element marked data-page-views. They come hidden and stay hidden unless the
-// count is 1 or more, so nothing shows with scripts off, offline, at 0, or on the
-// dev server, which has no D1. To show the count on fewer pages, drop the mark from
-// the others: the footer's in page-shell.ts and the hand-written pages, the
-// article's in blog/pages.ts. Loaded on every page by theme-switch.ts.
+// every element marked data-page-views: on a blog post, the corner of its sheet
+// (blog/pages.ts). The mark comes hidden and stays hidden unless the count is 1 or
+// more, so nothing shows with scripts off, offline, at 0, or on the dev server,
+// which has no D1. theme-switch.ts loads this only on a page with a mark. To show
+// the count on more pages, mark them, and let /api/views answer for their paths.
 // ═══════════════════════════════════════════════════════════════════════════════
 
 /** "1 view", "1,234 views" */

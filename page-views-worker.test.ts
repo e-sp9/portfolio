@@ -149,6 +149,13 @@ test('the page is sent without waiting for D1: the write is left to ctx.waitUnti
     expect(written).toEqual([expect.stringMatching(/^INSERT INTO page_views .* \/hire$/)]);
 });
 
+test('D1 keeps counting every page, though only blog posts show theirs', async () => {
+    for (const path of ['/', '/index.html', '/blog', '/blog/page/2', '/blog/abc', '/work', '/work/staffing-db', '/things', '/hire', '/hire.html']) await visit(path);
+    expect(counts()).toEqual({
+        '/': 2, '/blog': 1, '/blog/abc': 1, '/blog/page/2': 1, '/hire': 2, '/things': 1, '/work': 1, '/work/staffing-db': 1,
+    });
+});
+
 test('views that come at the same time are all added', async () => {
     await Promise.all(Array.from({ length: 25 }, () => visit('/hire')));
     expect(counts()).toEqual({ '/hire': 25 });
@@ -218,15 +225,15 @@ const headersOf = (response: Response) => ({
     cors: response.headers.get('Access-Control-Allow-Origin'),
 });
 
-test('/api/views answers the count of the normalized path, 0 when it has none, and never adds to it', async () => {
+test('/api/views answers the count of a blog post at its normalized path, 0 when it has none, and never adds to it', async () => {
     seed('/blog/abc', 1712);
     seed('/', 1);
     for (const [query, body] of [
         ['?path=/blog/abc', { path: '/blog/abc', views: 1712 }],
         ['?path=/blog/abc.html', { path: '/blog/abc', views: 1712 }],
         ['?path=%2Fblog%2Fabc%2F', { path: '/blog/abc', views: 1712 }],
-        ['?path=/index.html&x=1', { path: '/', views: 1 }],
-        ['?path=/work/staffing-db', { path: '/work/staffing-db', views: 0 }],
+        ['?path=/blog/abc&x=1', { path: '/blog/abc', views: 1712 }],
+        ['?path=/blog/new-post_2', { path: '/blog/new-post_2', views: 0 }],
     ] as const) {
         const response = await views(query);
         expect([query, headersOf(response), await response.json()]).toEqual([query, {
@@ -237,10 +244,14 @@ test('/api/views answers the count of the normalized path, 0 when it has none, a
     expect(queries.every(query => query.startsWith('SELECT'))).toBe(true);
 });
 
-test('/api/views refuses a path outside the pageview paths with 400', async () => {
+test('/api/views refuses with 400 every path but a blog post, recorded or not', async () => {
+    // D1 keeps the counts of these pages too (below), but the API does not tell them
+    for (const path of ['/', '/blog', '/blog/page/2', '/work', '/work/staffing-db', '/things', '/hire']) seed(path, 5);
     for (const query of ['', '?path=', '?path=unknown', '?path=/foo.php', '?path=/blog/page/1', '?path=https://e-sp9.dev/blog',
         '?path=//evil.example/blog', '?path=blog', '?path=/blog%0A', '?path=/blog/abc%00', '?path=/blog/a%20b', '?path=/hire?x=1',
-        '?path=/api/views', `?path=/blog/${'a'.repeat(251)}`, '?other=/blog']) {
+        '?path=/api/views', `?path=/blog/${'a'.repeat(251)}`, '?other=/blog', '?path=/', '?path=/index.html', '?path=/blog',
+        '?path=/blog/', '?path=/blog.html', '?path=/blog/page/2', '?path=/blog/page/2/', '?path=/work', '?path=/work/staffing-db',
+        '?path=/things', '?path=/hire', '?path=/hire.html', '?path=/blog/abc/extra']) {
         const response = await views(query);
         expect([query, headersOf(response), await response.json()]).toEqual([query, {
             status: 400, type: 'application/json; charset=utf-8', cache: 'no-store', nosniff: 'nosniff', cors: null,
@@ -253,19 +264,19 @@ test('/api/views refuses a path outside the pageview paths with 400', async () =
 
 test('/api/views answers only GET, with 405 and Allow: GET', async () => {
     for (const method of ['POST', 'PUT', 'PATCH', 'DELETE', 'HEAD', 'OPTIONS']) {
-        const response = await views('?path=/hire', { method });
+        const response = await views('?path=/blog/abc', { method });
         expect([method, response.status, response.headers.get('Allow')]).toEqual([method, 405, 'GET']);
     }
     expect([queries, counts()]).toEqual([[], {}]);
 });
 
 test('/api/views answers views: null, not stored, without the binding or when D1 fails', async () => {
-    seed('/hire', 3);
+    seed('/blog/abc', 3);
     for (const env of [{ VIEWS_DB: undefined }, { VIEWS_DB: d1(db, 'prepare') }, { VIEWS_DB: d1(db, 'first') }]) {
-        const response = await views('?path=/hire.html', { env });
+        const response = await views('?path=/blog/abc.html', { env });
         expect([headersOf(response), await response.json()]).toEqual([
             { status: 200, type: 'application/json; charset=utf-8', cache: 'no-store', nosniff: 'nosniff', cors: null },
-            { path: '/hire', views: null },
+            { path: '/blog/abc', views: null },
         ]);
     }
 });
@@ -310,25 +321,27 @@ test('/api/views keeps a count in the edge cache under its normalized path, and 
 
 test('/api/views keeps neither refusals nor a missing count in the edge cache', async () => {
     const stored = fakeCaches();
+    seed('/hire', 4);
     await views('?path=/foo.php');
-    await views('?path=/hire', { env: { VIEWS_DB: undefined } });
-    await views('?path=/hire', { env: { VIEWS_DB: d1(db, 'first') } });
+    await views('?path=/hire');
+    await views('?path=/blog/abc', { env: { VIEWS_DB: undefined } });
+    await views('?path=/blog/abc', { env: { VIEWS_DB: d1(db, 'first') } });
     expect(stored.size).toBe(0);
-    seed('/hire', 2);
-    expect(await (await views('?path=/hire')).json()).toEqual({ path: '/hire', views: 2 });
+    seed('/blog/abc', 2);
+    expect(await (await views('?path=/blog/abc')).json()).toEqual({ path: '/blog/abc', views: 2 });
 });
 
 test.each(['match', 'put'] as const)('/api/views reads D1 when the edge cache fails at %s', async fail => {
     fakeCaches(fail);
-    seed('/things', 7);
-    const response = await views('?path=/things');
-    expect([response.status, await response.json()]).toEqual([200, { path: '/things', views: 7 }]);
+    seed('/blog/xyz', 7);
+    const response = await views('?path=/blog/xyz');
+    expect([response.status, await response.json()]).toEqual([200, { path: '/blog/xyz', views: 7 }]);
 });
 
 test('/api/views works where there is no caches global', async () => {
     delete (globalThis as { caches?: unknown }).caches;
-    seed('/things', 7);
-    expect(await (await views('?path=/things')).json()).toEqual({ path: '/things', views: 7 });
+    seed('/blog/xyz', 7);
+    expect(await (await views('?path=/blog/xyz')).json()).toEqual({ path: '/blog/xyz', views: 7 });
 });
 
 // ─── wrangler.jsonc and the backfill in docs/ANALYTICS.md ───────────────────

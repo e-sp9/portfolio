@@ -153,9 +153,9 @@ gh secret set MICROCMS_API_KEY
 
 ## 閲覧数（D1）
 
-各ページの閲覧数は D1 のデータベース `portfolio` にあります（`wrangler.jsonc` の `VIEWS_DB`、#137）。デプロイは Worker からこのデータベースを使えるようにするだけで、テーブルは作りません。
+ブログの記事に出す閲覧数は、D1 のデータベース `portfolio` にあります（`wrangler.jsonc` の `VIEWS_DB`、#137）。Worker はすべてのページの閲覧を D1 に数えますが、ページに出し、`/api/views` で答えるのはブログの記事の数だけです。デプロイは Worker からこのデータベースを使えるようにするだけで、テーブルは作りません。
 
-- テーブルは `VIEWS_DB` を足したデプロイの前に、D1 を編集できる Cloudflare のアカウントで手元から作ってください（`bunx wrangler d1 migrations apply portfolio --remote`）。テーブルがない間は閲覧数を数えず、ページにも出しません。テーブルがなくても、ページの配信とほかの記録は変わりません。
+- テーブルは `VIEWS_DB` を足したデプロイの前に、D1 を編集できる Cloudflare のアカウントで手元から作ってください（`bunx wrangler d1 migrations apply portfolio --remote`）。テーブルがない間は閲覧数を数えず、記事にも出しません。テーブルがなくても、ページの配信とほかの記録は変わりません。
 - D1 で数え始める前の閲覧数を Analytics Engine の記録から足す手順は、[ANALYTICS.md の View counts (D1)](ANALYTICS.md#view-counts-d1) にあります。
 - GitHub Actions のトークン（`CLOUDFLARE_API_TOKEN`）で、D1 を使う Worker をデプロイできるかは確かめていません。権限不足で失敗した場合は、「[1. Cloudflare の API トークンを作成する](#1-cloudflare-の-api-トークンを作成する)」のとおりログに出た API のパスを確認し、D1 の権限だけを足してください。テーブルの作成と閲覧数の追加はこのトークンでは行わないので、そのための権限は要りません。
 

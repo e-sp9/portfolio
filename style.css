@@ -455,22 +455,6 @@ body.dark-mode #theme-toggle .ts-visual::after {
     letter-spacing: calc(1.5 * var(--text-u));
 }
 
-/* The view count of the page (page-views.ts), just left of the copyright. It comes in hidden
-   and takes the room the footer leaves free (margin-left: auto), so showing it moves nothing.
-   The header's font (--fh), whose fallback is as narrow as Share Tech Mono: on the top page the
-   room between the model selector and the copyright is short. --txt rather than --dim, which
-   is too faint to read in either theme. */
-.ef-views {
-    margin-left: auto;
-    margin-right: calc(16 * var(--text-u));
-    font-family: var(--fh);
-    font-size: calc(11 * var(--text-u));
-    color: var(--txt);
-    letter-spacing: calc(1 * var(--text-u));
-    font-variant-numeric: tabular-nums;
-    white-space: nowrap;
-}
-
 /* ═══════════════════════════════════════════════════════════════════════════════
    MODEL SELECTOR
    ═══════════════════════════════════════════════════════════════════════════════ */
@@ -1555,21 +1539,6 @@ body.dark-mode .panel:hover {
         font-size: 11px;
     }
 
-    /* Stacked, the count comes last, under the copyright. Its line is there while it is hidden
-       (visibility, not display), so showing it moves nothing: neither the lines above it, nor
-       the footer, which sits at the bottom of the screen when the page is short */
-    .ef-views {
-        order: 1;
-        margin: 0;
-        line-height: 1.4;
-        min-height: 1.4em;
-    }
-
-    .ef-views[hidden] {
-        display: block;
-        visibility: hidden;
-    }
-
     .exp-label {
         font-size: 20px;
         letter-spacing: 2px;
@@ -1663,43 +1632,6 @@ body.dark-mode .panel:hover {
     }
 }
 
-/* On the top page from 769 to 899px, the model selector in the middle of the footer leaves no room
-   beside the copyright: the view count goes under it, the two lines aligned right and centered in
-   the footer together, the credit where it was. The count's line is there while it is hidden
-   (visibility, not display), so the copyright stays put when it shows. Not written
-   (width > 768px), which the build turns into (min-width: 768.001px), matched at 768px. */
-@media (not (max-width: 768px)) and (max-width: 899px) {
-    #overlay #exp-footer {
-        display: grid;
-        grid-template-columns: 1fr auto;
-        align-content: center;
-        row-gap: 2px;
-    }
-
-    #overlay .ef-credit {
-        grid-row: 1 / span 2;
-        justify-self: start;
-    }
-
-    #overlay .ef-copy {
-        grid-area: 1 / 2;
-        justify-self: end;
-    }
-
-    #overlay .ef-views {
-        grid-area: 2 / 2;
-        justify-self: end;
-        margin: 0;
-        line-height: 1.2;
-        min-height: 1.2em;
-    }
-
-    #overlay .ef-views[hidden] {
-        display: block;
-        visibility: hidden;
-    }
-}
-
 /* --- Extra small screens --- */
 @media (max-width: 480px) {
     /* Header: the theme switch, two buttons + name must fit in one row down to 320px */
@@ -1745,7 +1677,7 @@ body.dark-mode .panel:hover {
 }
 
 @media print {
-    /* The view count (page-views.ts) is for the screen, wherever a page shows it */
+    /* The view count (page-views.ts) is for the screen */
     [data-page-views] {
         display: none !important;
     }

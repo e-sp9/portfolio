@@ -48,6 +48,9 @@ async function countView(env: Env, path: string): Promise<void> {
 
 // Longer than any path of the site; a longer one is refused before it is read
 const MAX_VIEWS_PATH = 256;
+// The counts D1 keeps for every pageview path, but /api/views answers for blog posts only: the
+// only pages that show one. Normalized paths, so not /blog/page/<n>.
+const SHOWN_VIEWS_PATH = /^\/blog\/[A-Za-z0-9_-]+$/;
 const VIEWS_CACHE_CONTROL = 'public, max-age=60, s-maxage=60';
 
 function viewsJson(body: object, status: number, cacheControl: string): Response {
@@ -63,15 +66,15 @@ function edgeCache(): Cache | undefined {
 }
 
 /**
- * GET /api/views?path=<pathname>: the count of a page, read only. `path` is normalized like the
- * pageviews (pageviewPath), so the count of /blog/abc.html is that of /blog/abc. Without the
- * binding, or when D1 fails, views is null and nothing is cached, so the pages show nothing and
- * the browser logs no error.
+ * GET /api/views?path=<pathname>: the count of a blog post, read only. `path` is normalized like
+ * the pageviews (pageviewPath), so the count of /blog/abc.html is that of /blog/abc; any other
+ * page is refused. Without the binding, or when D1 fails, views is null and nothing is cached, so
+ * the post shows nothing and the browser logs no error.
  */
 async function readViews(url: URL, env: Env, ctx: Context): Promise<Response> {
     const asked = url.searchParams.get('path');
     const path = asked && asked.length <= MAX_VIEWS_PATH ? pageviewPath(asked) : 'unknown';
-    if (path === 'unknown') return viewsJson({ error: 'invalid_path' }, 400, 'no-store');
+    if (!SHOWN_VIEWS_PATH.test(path)) return viewsJson({ error: 'invalid_path' }, 400, 'no-store');
     const db = env.VIEWS_DB;
     if (!db) return viewsJson({ path, views: null }, 200, 'no-store');
     // Keyed by the normalized path alone, so /api/views?path=/blog/abc.html&x=1 reads the same entry

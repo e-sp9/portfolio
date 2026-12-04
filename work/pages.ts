@@ -64,7 +64,6 @@ ${renderPageShell({
         section: { label: 'WORK', href: '/work' },
         screenId: 'work-screen',
         credit: 'Built with Bun',
-        views: true,
         main: page.main,
     })}`;
 }
