@@ -141,7 +141,10 @@ function card(post: Post, index: number): string {
                     <div class="post-meta">${meta(post)}</div>
                     <h2 class="post-title"><a class="post-link" href="/blog/${post.id}">${esc(post.title)}</a></h2>
                     ${description}
-                    ${tags(post)}
+                    <div class="post-foot">
+                        ${tags(post)}
+                        <span class="post-views" data-page-views="/blog/${esc(post.id)}" hidden></span>
+                    </div>
                 </div>
             </article>`;
 }

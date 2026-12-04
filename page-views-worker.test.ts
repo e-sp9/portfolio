@@ -17,7 +17,7 @@ let db: Database;
 let queries: string[];
 
 /** The part of D1 worker.ts uses, over bun:sqlite */
-function d1(database: Database, fail?: 'prepare' | 'run' | 'first') {
+function d1(database: Database, fail?: 'prepare' | 'run' | 'first' | 'all') {
     return {
         prepare(query: string) {
             queries.push(query);
@@ -33,6 +33,10 @@ function d1(database: Database, fail?: 'prepare' | 'run' | 'first') {
                 async first<T>() {
                     if (fail === 'first') throw new Error('D1 unavailable');
                     return (database.query(query).get(...(values as never[])) ?? null) as T | null;
+                },
+                async all<T>() {
+                    if (fail === 'all') throw new Error('D1 unavailable');
+                    return { results: database.query(query).all(...(values as never[])) as T[] };
                 },
             };
             return statement;
@@ -130,6 +134,7 @@ test('the page is sent without waiting for D1: the write is left to ctx.waitUnti
                 bind(...args: unknown[]) { values = args; return statement; },
                 run: async () => { await slow; written.push(`${query} ${values[0]}`); },
                 first: async <T>() => null as T | null,
+                all: async <T>() => ({ results: [] as T[] }),
             };
             return statement;
         },
@@ -342,6 +347,82 @@ test('/api/views works where there is no caches global', async () => {
     delete (globalThis as { caches?: unknown }).caches;
     seed('/blog/xyz', 7);
     expect(await (await views('?path=/blog/xyz')).json()).toEqual({ path: '/blog/xyz', views: 7 });
+});
+
+test('batch views are read once, sorted and deduplicated by normalized path, then cached', async () => {
+    const stored = fakeCaches();
+    seed('/blog/a', 1926);
+    const result = { views: { '/blog/a': 1926, '/blog/b': 0 } };
+    for (const query of ['?paths=/blog/b.html,/blog/a/,/blog/a.html/', '?paths=/blog/a,/blog/b', '?paths=/blog/b,/blog/a']) {
+        const response = await views(query);
+        expect([headersOf(response), await response.json()]).toEqual([{
+            status: 200, type: 'application/json; charset=utf-8', cache: 'public, max-age=60, s-maxage=60', nosniff: 'nosniff', cors: null,
+        }, result]);
+    }
+    expect(queries).toEqual(['SELECT path, views FROM page_views WHERE path IN (?, ?)']);
+    expect([...stored.keys()]).toEqual(['https://e-sp9.dev/api/views?paths=%2Fblog%2Fa%2C%2Fblog%2Fb']);
+    expect(counts()).toEqual({ '/blog/a': 1926 });
+    expect(await (await views('?path=/blog/a')).json()).toEqual({ path: '/blog/a', views: 1926 });
+    expect(await (await views('?paths=/blog/a')).json()).toEqual({ views: { '/blog/a': 1926 } });
+});
+
+test('batch views reject invalid queries before reading D1 or the cache', async () => {
+    const stored = fakeCaches();
+    const twenty = Array.from({ length: 20 }, (_, i) => `/blog/${String(i).padStart(2, '0')}${'a'.repeat(248)}`);
+    const invalid = ['', '?path=/blog/a&paths=/blog/b', '?paths=/blog/a&paths=/blog/b', '?path=/blog/a&path=/blog/b',
+        '?paths=', '?paths=,/blog/a', '?paths=/blog/a,', '?paths=/blog/a,,/blog/b',
+        ...['/', '/blog', '/blog/page/2', '/work', '/work/slug', '/things', '/hire', '/blog/b%00', '/blog/b%0A', '/blog/b%7F',
+            `/blog/${'b'.repeat(251)}`].map(path => `?paths=/blog/a,${path}`),
+        `?paths=${Array(21).fill('/blog/a').join(',')}`, `?paths=${twenty.join(',')}b`];
+    for (const query of invalid) {
+        const response = await views(query);
+        expect([query, response.status, headersOf(response).cache, await response.json()]).toEqual([
+            query, 400, 'no-store', { error: 'invalid_path' },
+        ]);
+    }
+    expect([stored.size, queries]).toEqual([0, []]);
+    const response = await views(`?paths=${twenty.join(',')}`);
+    expect([response.status, await response.json()]).toEqual([200, { views: Object.fromEntries(twenty.map(path => [path, 0])) }]);
+    expect(queries).toEqual([`SELECT path, views FROM page_views WHERE path IN (${Array(20).fill('?').join(', ')})`]);
+});
+
+test('batch views allow GET only', async () => {
+    for (const method of ['POST', 'PUT', 'PATCH', 'DELETE', 'HEAD', 'OPTIONS']) {
+        const response = await views('?paths=/blog/a,/blog/b', { method });
+        expect([response.status, response.headers.get('Allow'), headersOf(response).cache]).toEqual([405, 'GET', 'no-store']);
+    }
+    expect(queries).toEqual([]);
+});
+
+test('batch views keep good rows and replace unsafe counts with null without caching', async () => {
+    const stored = fakeCaches();
+    const rows = [1, 1.5, -1, NaN, 2 ** 53, null, '12'].map((views, i) => ({ path: `/blog/a${i}`, views }));
+    const statement = { bind: () => statement, all: async () => ({ results: rows }) };
+    const response = await views(`?paths=${[...rows.map(row => row.path), '/blog/missing'].join(',')}`, {
+        env: { VIEWS_DB: { prepare: () => statement } },
+    });
+    expect([response.status, headersOf(response).cache, await response.json(), stored.size]).toEqual([200, 'no-store', {
+        views: { '/blog/a0': 1, '/blog/a1': null, '/blog/a2': null, '/blog/a3': null, '/blog/a4': null, '/blog/a5': null,
+            '/blog/a6': null, '/blog/missing': 0 },
+    }, 0]);
+});
+
+test('batch views answer with all nulls and no cache entry without D1 or when it fails', async () => {
+    const stored = fakeCaches();
+    for (const VIEWS_DB of [undefined, d1(db, 'prepare'), d1(db, 'all')]) {
+        const response = await views('?paths=/blog/b/,/blog/a', { env: { VIEWS_DB } });
+        expect([response.status, headersOf(response).cache, await response.json()]).toEqual([
+            200, 'no-store', { views: { '/blog/a': null, '/blog/b': null } },
+        ]);
+    }
+    expect([stored.size, counts()]).toEqual([0, {}]);
+});
+
+test.each(['match', 'put'] as const)('batch views still work when the cache fails at %s', async fail => {
+    fakeCaches(fail);
+    seed('/blog/a', 7);
+    const response = await views('?paths=/blog/a,/blog/b');
+    expect([response.status, await response.json()]).toEqual([200, { views: { '/blog/a': 7, '/blog/b': 0 } }]);
 });
 
 // ─── wrangler.jsonc and the backfill in docs/ANALYTICS.md ───────────────────

@@ -8,7 +8,7 @@
 
 import './console-hire';
 
-// The view count (page-views.ts), loaded only by a page with a mark for it: a blog post
+// View counts (page-views.ts), loaded only by blog pages with marks for them
 if (document.querySelectorAll('[data-page-views]').length > 0) import('./page-views').catch(() => { });
 
 const button = document.getElementById('theme-toggle');
