@@ -11,11 +11,16 @@ jobs:
   test:
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2]
     steps:
       - uses: actions/checkout@v4
       - uses: oven-sh/setup-bun@v2
       - run: bun install --frozen-lockfile
       - run: bunx playwright install --with-deps --only-shell chromium
       - run: sudo apt-get install -y poppler-utils
-      - run: bun test
+      - run: bun test --shard=${{ matrix.shard }}/2
       - run: bun run test:e2e
+        if: matrix.shard == 1
