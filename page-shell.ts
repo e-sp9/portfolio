@@ -33,6 +33,8 @@ interface PageShell {
     screenId: string;
     main: string;
     credit: string;
+    /** The view count in the footer (page-views.ts); off where the page shows it elsewhere, or not at all */
+    views?: boolean;
     beforeTheme?: string;
 }
 
@@ -71,7 +73,8 @@ ${page.main}
 
     <!-- Footer -->
     <div id="exp-footer">
-        <span class="ef-credit">${esc(page.credit)}</span>
+        <span class="ef-credit">${esc(page.credit)}</span>${page.views ? `
+        <span class="ef-views" data-page-views hidden></span>` : ''}
         <span class="ef-copy">&copy; 2026 RYOTA KATADA</span>
     </div>
 

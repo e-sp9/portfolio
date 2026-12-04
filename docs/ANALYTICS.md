@@ -187,3 +187,102 @@ WHERE index1 = 'pageview' AND timestamp > NOW() - INTERVAL '7' DAY
 GROUP BY day, visitor
 ORDER BY day, visitor
 ```
+
+## View counts (D1)
+
+Each page shows how many times people have viewed it. The counts are in the D1 database
+`portfolio` (binding `VIEWS_DB` in `wrangler.jsonc`), table `page_views`
+(`migrations/0001_page_views.sql`): `path` (a pageview path, primary key), `views` (a whole number
+of 0 or more) and `updated_at` (when the row last changed, ISO 8601 in UTC). Like the events above,
+nothing about the visitor is stored: no cookie, IP, User-Agent or session.
+
+The Worker adds 1 to the count of a path for a GET HTML 200 whose pageview path is not `unknown`
+and whose visitor is `human`, the same request that writes the `pageview` point. So D1 counts what
+`portfolio_events` counts with `blob4 = 'human' AND blob2 NOT IN ('not_found', 'unknown')`; bots,
+suspects, HTML 404s and the API are not counted. One statement adds the view, so views that come at
+the same time are all added:
+
+```sql
+INSERT INTO page_views (path, views, updated_at) VALUES (?1, 1, ?2)
+ON CONFLICT(path) DO UPDATE SET views = views + 1, updated_at = excluded.updated_at
+```
+
+It runs through `ctx.waitUntil` and never holds up or fails the page: without the binding, or when
+D1 fails, the view is just not counted.
+
+### GET /api/views
+
+`GET /api/views?path=<pathname>` reads a count and never adds to one. `path` is normalized like the
+pageview paths, so `/blog/abc.html` and `/blog/abc/` read `/blog/abc`.
+
+| Request | Status | Body | Cache-Control |
+| --- | --- | --- | --- |
+| `path` missing, empty, longer than 256 characters, or not a pageview path (`pageviewPath` gives `unknown`: a scheme, control characters, a query, `/blog/page/1`, …) | 400 | `{"error":"invalid_path"}` | `no-store` |
+| No binding, or D1 fails | 200 | `{"path":"/blog/abc","views":null}` | `no-store` |
+| Otherwise | 200 | `{"path":"/blog/abc","views":1712}`, `0` for a path never counted | `public, max-age=60, s-maxage=60` |
+| A method other than GET | 405 with `Allow: GET` | none | none |
+
+JSON answers carry `X-Content-Type-Options: nosniff` and no `Access-Control-Allow-Origin`: only
+the site's own pages read them. A count is kept for 60 seconds in the Workers cache
+(`caches.default`) under its normalized path, so D1 is read at most about once a minute per path and
+data center; refusals and `null` are not kept.
+
+`page-views.ts` writes the count into the elements marked `data-page-views`: the footer of `/`,
+`/blog`, `/work`, `/work/<slug>`, `/things` and `/hire`, and the bottom right corner of the article
+on `/blog/<id>`. Not on `/blog/page/<n>`, the post cards or the 404 page, and never in print. The
+marks come hidden and show only a count of 1 or more (`1 view`, `1,712 views`): with `0`, `null`, an
+error, scripts off, or the dev server (no D1), nothing shows.
+
+### Creating the tables and adding the earlier views
+
+The tables are created, and the earlier views added, by hand, with a Cloudflare login that can
+edit D1. The deploy only binds the database.
+
+1. Create the tables before the deploy that binds `VIEWS_DB` goes live:
+
+   ```sh
+   bunx wrangler d1 migrations apply portfolio --remote
+   ```
+
+   Running it again changes nothing: wrangler keeps the applied migrations in its table
+   `d1_migrations`, and the statements are `CREATE TABLE IF NOT EXISTS`. Until the tables exist,
+   views are not counted and pages show no count.
+2. Deploy, and note when the deploy finished, in UTC: the cutoff. D1 counts the views from then on.
+3. Read the human pageviews in `portfolio_events` from 2026-11-30 09:36 UTC (18:36 JST, when blob4
+   began) to the cutoff, by path, with the Analytics Engine SQL API:
+
+   ```sql
+   SELECT blob2 AS path, SUM(_sample_interval * double1) AS views
+   FROM portfolio_events
+   WHERE index1 = 'pageview' AND blob4 = 'human' AND blob2 NOT IN ('not_found', 'unknown')
+     AND timestamp >= toDateTime('2026-11-30 09:36:00') AND timestamp < toDateTime('<CUTOFF>')
+   GROUP BY path
+   ORDER BY path
+   ```
+
+4. Write them into a file, one row `('<PATH>', <VIEWS>)` for each path, `<CUTOFF>` as in step 3
+   (`YYYY-MM-DD hh:mm:ss`, UTC), and run it once with
+   `bunx wrangler d1 execute portfolio --remote --file backfill.sql`. The first `INSERT` adds the
+   counts only while `view_backfills` has no row for this backfill, and the second records it, so
+   run again, the file adds nothing (its second `INSERT` fails on the primary key). D1 runs a file
+   as one transaction, so a file that fails partway adds nothing either.
+
+   ```sql
+   -- backfill.sql: the human pageviews before the cutoff, added to page_views once
+   INSERT INTO page_views (path, views, updated_at)
+   SELECT column1, column2, strftime('%Y-%m-%dT%H:%M:%SZ', 'now')
+   FROM (VALUES
+       ('<PATH>', <VIEWS>)
+   ) AS backfill
+   WHERE column2 > 0
+     AND NOT EXISTS (SELECT 1 FROM view_backfills WHERE id = 'portfolio_events-human-2026-11-30T09:36Z')
+   ON CONFLICT(path) DO UPDATE SET views = views + excluded.views, updated_at = excluded.updated_at;
+   INSERT INTO view_backfills (id, cutoff_utc, applied_at)
+   VALUES ('portfolio_events-human-2026-11-30T09:36Z', '<CUTOFF>', strftime('%Y-%m-%dT%H:%M:%SZ', 'now'));
+   ```
+
+5. Check with `SELECT * FROM view_backfills` and
+   `SELECT path, views FROM page_views ORDER BY views DESC`.
+
+The counts are close, not exact: Analytics Engine may sample (`_sample_interval`), and for the few
+seconds a deploy takes to reach every data center, the old Worker still serves some pages.

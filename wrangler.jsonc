@@ -7,6 +7,15 @@
 	],
 	"main": "worker.ts",
 	"analytics_engine_datasets": [{ "binding": "EVENTS", "dataset": "portfolio_events" }],
+	// The view count each page shows (worker.ts, migrations/, docs/ANALYTICS.md)
+	"d1_databases": [
+		{
+			"binding": "VIEWS_DB",
+			"database_name": "portfolio",
+			"database_id": "4ed10bc2-d02a-49af-a60b-9159d4d751e6",
+			"migrations_dir": "migrations"
+		}
+	],
 	"assets": {
 		"directory": "./dist",
 		"binding": "ASSETS",

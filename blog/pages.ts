@@ -35,6 +35,8 @@ interface Page {
     image?: { url: string; width: number; height: number; alt: string };
     /** Contents of the virtual screen */
     main: string;
+    /** The view count in the footer (page-views.ts) */
+    views?: boolean;
 }
 
 function layout(page: Page): string {
@@ -80,6 +82,7 @@ ${renderPageShell({
         section: { label: 'BLOG', href: '/blog' },
         screenId: 'blog-screen',
         credit: 'Built with Bun + microCMS',
+        views: page.views,
         main: page.main,
     })}`;
 }
@@ -154,6 +157,8 @@ export function renderIndex(posts: Post[], page = 1): string {
         ogType: 'website',
         description: BLOG_DESCRIPTION,
         path: blogPagePath(page),
+        // On the list only: not on its later pages, nor on the cards
+        views: page === 1,
         main: `        <div class="blog-head">
             <h1 class="ph"><span class="dot b"></span> BLOG</h1>
             <div class="blog-sub">
@@ -243,6 +248,7 @@ export async function renderPost(posts: Post[], index: number, previews: Readonl
             <div class="article-body">
 ${body}
             </div>
+            <span class="article-views" data-page-views hidden></span>
         </article>
 
         <nav class="article-nav" aria-label="Other posts">

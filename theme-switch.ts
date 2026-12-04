@@ -3,10 +3,12 @@
 // page has loaded and gone idle, so it never holds up the page. The button
 // draws the same switch in CSS until then, and keeps it without WebGL.
 // Every page loads this: the top, /things and /hire through their bundles,
-// /blog, /work and 404 as /theme-switch.js.
+// /blog, /work and 404 as /theme-switch.js. So do the console note and the
+// view count (page-views.ts).
 // ═══════════════════════════════════════════════════════════════════════════════
 
 import './console-hire';
+import './page-views';
 
 const button = document.getElementById('theme-toggle');
 

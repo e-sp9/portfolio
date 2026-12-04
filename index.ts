@@ -38,6 +38,9 @@ Bun.serve({
       const { outputs } = await Bun.build({ entrypoints: ["./theme-switch.ts"] });
       return new Response(outputs[0]);
     },
+    // The view count lives in D1, which only the Worker reaches: here views is null, as the Worker
+    // answers without its binding, so the pages show no count and the console no error (page-views.ts)
+    "/api/views": () => Response.json({ path: null, views: null }, { headers: { "Cache-Control": "no-store" } }),
   },
   // Serve everything under ./public (3D models etc.) so adding a model
   // requires no server changes.
