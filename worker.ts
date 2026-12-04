@@ -11,7 +11,8 @@ interface Env {
     EVENTS?: { writeDataPoint: (point: DataPoint) => void };
 }
 
-const CANONICAL_HOST = 'esp-9.dev';
+const CURRENT_HOST = 'esp-9.dev';
+const NEW_HOST = 'e-sp9.dev';
 
 function record(env: Env, point: DataPoint): void {
     try { env.EVENTS?.writeDataPoint(point); } catch { }
@@ -45,9 +46,10 @@ async function readBeacon(request: Request): Promise<ReturnType<typeof validateB
 export default {
     async fetch(request: Request, env: Env, ctx: { waitUntil: (promise: Promise<unknown>) => void }): Promise<Response> {
         const url = new URL(request.url);
-        if (url.hostname !== CANONICAL_HOST) {
-            url.hostname = CANONICAL_HOST;
-            return Response.redirect(url.toString(), 301);
+        // Serve both apex hosts until the cutover so browsers never cache a redirect from the new apex to the old one.
+        if (url.hostname !== CURRENT_HOST && url.hostname !== NEW_HOST) {
+            const target = url.hostname === `www.${NEW_HOST}` ? NEW_HOST : CURRENT_HOST;
+            return Response.redirect(`https://${target}${url.pathname}${url.search}`, 301);
         }
         if (url.pathname === '/api/event' && request.method === 'POST') {
             const body = await readBeacon(request);
