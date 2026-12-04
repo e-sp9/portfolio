@@ -10,7 +10,7 @@ import { SEED } from './cms/seed';
 import hire from './hire.html';
 import index from './index.html';
 import { serveNotFound, serveNotFoundStyles } from './not-found/page';
-import { formatViews, isShownCount } from './page-views';
+import { formatListViews, formatViews, isShownCount } from './page-views';
 import things from './things.html';
 import { renderCase, renderIndex as renderWorkIndex } from './work/pages';
 import { workFiles } from './work/site';
@@ -22,7 +22,7 @@ import worker from './worker';
 const tagSets = [
     ['TypeScript', 'JavaScript', 'Cloudflare Workers', '長いタグを含む検証', 'アクセシビリティ'],
     [],
-    ['Bun', 'microCMS'],
+    ['ガジェット', 'キーボード', 'デスク'],
     ['Playwright'],
 ];
 const posts = Array.from({ length: POSTS_PER_PAGE + 4 }, (_, i) => ({
@@ -154,6 +154,23 @@ test.each(OTHERS)('%s has no count and never asks for one', async path => {
         await page.waitForLoadState('networkidle');
         if (path === '/') await page.locator('#model-retry:not([hidden])').waitFor();
         expect([await page.locator('[data-page-views], .ef-views, .article-views').count(), asked, scripts]).toEqual([0, [], []]);
+    } finally {
+        await close();
+    }
+}, 30_000);
+
+test('the list uses compact notation for counts of a million or more', () => {
+    expect([1, 1926, 999_999, 1_000_000, 1_200_000, Number.MAX_SAFE_INTEGER].map(formatListViews)).toEqual([
+        '1 view', '1,926 views', '999,999 views', '1M views', '1.2M views', '9007.2T views',
+    ]);
+});
+
+test('an article shows a count of a million or more in full', async () => {
+    const { page, asked, close } = await open(article, json(1_200_000));
+    try {
+        await page.locator(MARK).waitFor();
+        expect(await page.locator(MARK).textContent()).toBe('1,200,000 views');
+        expect(asked).toEqual([article]);
     } finally {
         await close();
     }
@@ -348,7 +365,7 @@ for (const dark of [false, true]) {
     test.each([375, 768, 1280])(`the ${dark ? 'dark' : 'light'} list at %dpx shows counts without shifts, overlap or overflow`, async width => {
         let release!: () => void;
         const held = new Promise<void>(resolve => { release = resolve; });
-        const counts = { ...listCounts(0), '/blog/post-4': Number.MAX_SAFE_INTEGER, '/blog/post-5': 36 };
+        const counts = { ...listCounts(0), '/blog/post-4': 999_999, '/blog/post-5': Number.MAX_SAFE_INTEGER };
         const { page, close } = await open('/blog', async route => {
             await held;
             await listJson(counts)(route);
@@ -366,12 +383,12 @@ for (const dark of [false, true]) {
                 await Promise.all(grid.getAnimations({ subtree: true }).map(animation => animation.finished));
             });
             const before = await listLayout(page);
-            expect(before.slice(0, 3).map(item => item.tags.length)).toEqual([5, 0, 2]);
+            expect(before.slice(0, 3).map(item => item.tags.length)).toEqual([5, 0, 3]);
             expect(await page.locator(`${LIST_MARK}:visible`).count()).toBe(0);
             const releasedAt = await page.evaluate(() => performance.now());
             release();
             const marks = page.locator(LIST_MARK);
-            await marks.nth(4).waitFor();
+            await marks.nth(5).waitFor();
             await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
             const after = await listLayout(page);
             expect(after).toEqual(before);
@@ -389,7 +406,20 @@ for (const dark of [false, true]) {
                     expect(a.mark.bottom).toBeCloseTo(b.mark.bottom, 1);
                 }
             }
-            expect(await marks.nth(4).evaluate(mark => mark.scrollWidth <= mark.clientWidth)).toBe(true);
+            for (const [i, label] of [[4, '999,999 views'], [5, '9007.2T views']] as const) {
+                const mark = marks.nth(i);
+                expect(await mark.textContent()).toBe(label);
+                expect(await mark.evaluate(el => {
+                    const text = document.createRange();
+                    text.selectNodeContents(el);
+                    return text.getBoundingClientRect().left >= el.getBoundingClientRect().left;
+                })).toBe(true);
+            }
+            if (width === 1280) {
+                const shortTags = after[2]!.tags.flat();
+                expect(shortTags).toHaveLength(3);
+                expect(new Set(shortTags.map(tag => tag.top)).size).toBe(1);
+            }
             expect(await page.evaluate(() => document.body.classList.contains('dark-mode'))).toBe(dark);
             expect(await contrast(page, `${LIST_MARK}:not([hidden]) >> nth=0`)).toBeGreaterThanOrEqual(4.5);
         } finally {

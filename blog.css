@@ -406,8 +406,9 @@ body.blog-page:not(.dark-mode) .blog-link:hover {
 
 .post-views {
     display: block;
-    /* Reserve enough space for any safe integer, even before the count arrives. */
-    flex: 0 0 calc(27ch + 28 * var(--text-u));
+    /* Both "999,999 views" and the longest compact count occupy 13 characters.
+       Allow a fraction of a pixel for glyph rounding. */
+    flex: 0 0 calc(13ch + 13 * var(--text-u) + 0.1px);
     min-width: 0;
     min-height: 1.6em;
     margin-left: auto;

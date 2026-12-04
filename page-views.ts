@@ -6,10 +6,15 @@
 import { pageviewPath } from './analytics';
 
 const VIEWS_BATCH_SIZE = 20;
+const COMPACT_VIEWS = new Intl.NumberFormat('en-US', { notation: 'compact', maximumFractionDigits: 1, useGrouping: false });
 
 /** "1 view", "1,234 views" */
 export function formatViews(views: number): string {
     return `${views.toLocaleString('en-US')} ${views === 1 ? 'view' : 'views'}`;
+}
+
+export function formatListViews(views: number): string {
+    return views < 1_000_000 ? formatViews(views) : `${COMPACT_VIEWS.format(views)} views`;
 }
 
 /** A count worth showing: a whole number of 1 or more */
@@ -27,7 +32,7 @@ async function showCounts(paths: string[], marksByPath: Map<string, HTMLElement[
             const count = single ? views : typeof views === 'object' && views?.[pageviewPath(path)];
             if (!isShownCount(count)) continue;
             for (const mark of marksByPath.get(path)!) {
-                mark.textContent = formatViews(count);
+                mark.textContent = mark.classList.contains('post-views') ? formatListViews(count) : formatViews(count);
                 mark.hidden = false;
             }
         }
