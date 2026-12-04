@@ -35,8 +35,9 @@ function record(env: Env, point: DataPoint): void {
     try { env.EVENTS?.writeDataPoint(point); } catch { }
 }
 
-// One statement, so views that come at the same time are all added
-const COUNT_VIEW = 'INSERT INTO page_views (path, views, updated_at) VALUES (?1, 1, ?2) ' +
+// One statement, so views that come at the same time are all added. first_counted_at is set by the
+// first view of a path only: the backfill counts the views before the earliest of them.
+const COUNT_VIEW = 'INSERT INTO page_views (path, views, updated_at, first_counted_at) VALUES (?1, 1, ?2, ?2) ' +
     'ON CONFLICT(path) DO UPDATE SET views = views + 1, updated_at = excluded.updated_at';
 const READ_VIEWS = 'SELECT views FROM page_views WHERE path = ?1';
 

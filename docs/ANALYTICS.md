@@ -192,9 +192,12 @@ ORDER BY day, visitor
 
 Each page shows how many times people have viewed it. The counts are in the D1 database
 `portfolio` (binding `VIEWS_DB` in `wrangler.jsonc`), table `page_views`
-(`migrations/0001_page_views.sql`): `path` (a pageview path, primary key), `views` (a whole number
-of 0 or more) and `updated_at` (when the row last changed, ISO 8601 in UTC). Like the events above,
-nothing about the visitor is stored: no cookie, IP, User-Agent or session.
+(`migrations/0001_page_views.sql`): `path` (a pageview path, primary key), `views` (an integer of 0
+or more; a `CHECK` refuses anything else, since an `INTEGER` column of SQLite would keep `0.5` as it
+is), `updated_at` (when the row last changed) and `first_counted_at` (when the row was made, by the
+first view the Worker counted for the path or by a backfill, and never changed after). Both times
+are ISO 8601 in UTC. Like the events above, nothing about the visitor is stored: no cookie, IP,
+User-Agent or session.
 
 The Worker adds 1 to the count of a path for a GET HTML 200 whose pageview path is not `unknown`
 and whose visitor is `human`, the same request that writes the `pageview` point. So D1 counts what
@@ -203,7 +206,7 @@ suspects, HTML 404s and the API are not counted. One statement adds the view, so
 the same time are all added:
 
 ```sql
-INSERT INTO page_views (path, views, updated_at) VALUES (?1, 1, ?2)
+INSERT INTO page_views (path, views, updated_at, first_counted_at) VALUES (?1, 1, ?2, ?2)
 ON CONFLICT(path) DO UPDATE SET views = views + 1, updated_at = excluded.updated_at
 ```
 
@@ -247,12 +250,29 @@ edit D1. The deploy only binds the database.
    Running it again changes nothing: wrangler keeps the applied migrations in its table
    `d1_migrations`, and the statements are `CREATE TABLE IF NOT EXISTS`. Until the tables exist,
    views are not counted and pages show no count.
-2. Deploy, and note when the deploy finished, in UTC: the cutoff. D1 counts the views from then on.
-3. Read the human pageviews in `portfolio_events` from 2026-11-30 09:36 UTC (18:36 JST, when blob4
-   began) to the cutoff, by path, with the Analytics Engine SQL API:
+2. Deploy, and note when the deploy started, in UTC: the start of the deploy step of the GitHub
+   Actions run, or when the new version was created (**Workers & Pages → portfolio →
+   Deployments**, or `bunx wrangler versions list`). Both come before the new Worker counts a view.
+3. Find the cutoff, the time up to which the earlier views are added. D1 holds every view from
+   the first one the new Worker counted, so the cutoff must not be later than that view:
 
    ```sql
-   SELECT blob2 AS path, SUM(_sample_interval * double1) AS views
+   SELECT MIN(first_counted_at) FROM page_views
+   ```
+
+   The cutoff is the earlier of this time and the start of the deploy (step 2), in
+   `YYYY-MM-DD hh:mm:ss` (UTC), with the fraction of a second dropped. When `page_views` has no rows
+   yet, the Worker has counted no view, and the cutoff is when the deploy finished. Run this before
+   the backfill (step 5), which makes rows of its own. While the deploy reaches every data center,
+   for a few seconds, the old Worker still serves some pages: those views are in `portfolio_events`
+   but not in D1, and fall after the cutoff, so a few views may be left out. None is counted twice.
+4. Read the human pageviews in `portfolio_events` from 2026-11-30 09:36:00 UTC (18:36 JST, when
+   blob4 began: earlier pageviews have no label, and `blob4 = 'human'` leaves them out) to the
+   cutoff, by path, with the Analytics Engine SQL API. `double1` is 1 for every pageview, so the
+   count is the sum of `_sample_interval`, and `round` and `toUInt32` make it a whole number:
+
+   ```sql
+   SELECT blob2 AS path, toUInt32(round(SUM(_sample_interval))) AS views
    FROM portfolio_events
    WHERE index1 = 'pageview' AND blob4 = 'human' AND blob2 NOT IN ('not_found', 'unknown')
      AND timestamp >= toDateTime('2026-11-30 09:36:00') AND timestamp < toDateTime('<CUTOFF>')
@@ -260,29 +280,46 @@ edit D1. The deploy only binds the database.
    ORDER BY path
    ```
 
-4. Write them into a file, one row `('<PATH>', <VIEWS>)` for each path, `<CUTOFF>` as in step 3
-   (`YYYY-MM-DD hh:mm:ss`, UTC), and run it once with
-   `bunx wrangler d1 execute portfolio --remote --file backfill.sql`. The first `INSERT` adds the
-   counts only while `view_backfills` has no row for this backfill, and the second records it, so
-   run again, the file adds nothing (its second `INSERT` fails on the primary key). D1 runs a file
-   as one transaction, so a file that fails partway adds nothing either.
+5. Write them into `backfill.sql`, one row `('<PATH>', <VIEWS>)` for each path, `<CUTOFF>` as in
+   step 3, and run it once, as one request:
+
+   ```sh
+   bunx wrangler d1 execute portfolio --remote --file backfill.sql
+   ```
+
+   The first statement records the backfill in `view_backfills`, and the second adds the counts.
+   wrangler sends the file to D1's import, which runs it whole or not at all ("if the execution
+   fails to complete, your DB will return to its original state and you can safely retry", as
+   wrangler says). Run again, the first statement fails on the primary key and nothing is added.
+   During the import D1 answers no other query, so for those seconds the Worker counts no view and
+   the pages show no count. Do not add `BEGIN` or `COMMIT`: D1 runs the file in a transaction of
+   its own and refuses transaction statements.
+
+   Through the D1 REST API (`POST /accounts/{account_id}/d1/database/{database_id}/query`), or an
+   MCP tool that calls it, send both statements in one request: the whole file as one `sql`
+   string, or both in one `batch` array. Cloudflare's API reference says such a request runs as a
+   batch, and its D1 reference that a batch runs in one SQLite transaction: when a statement
+   fails, none of the batch's changes take effect. Never send them as two requests: when the second does not run, the
+   first has already recorded the backfill, and running the file again adds nothing until that row
+   of `view_backfills` is deleted.
+
+   A `views` with a fraction fails the `CHECK` of `page_views`, and the whole file with it.
 
    ```sql
    -- backfill.sql: the human pageviews before the cutoff, added to page_views once
-   INSERT INTO page_views (path, views, updated_at)
-   SELECT column1, column2, strftime('%Y-%m-%dT%H:%M:%SZ', 'now')
+   INSERT INTO view_backfills (id, cutoff_utc, applied_at)
+   VALUES ('portfolio_events-human-2026-11-30T09:36Z', '<CUTOFF>', strftime('%Y-%m-%dT%H:%M:%SZ', 'now'));
+   INSERT INTO page_views (path, views, updated_at, first_counted_at)
+   SELECT column1, column2, strftime('%Y-%m-%dT%H:%M:%SZ', 'now'), strftime('%Y-%m-%dT%H:%M:%SZ', 'now')
    FROM (VALUES
        ('<PATH>', <VIEWS>)
    ) AS backfill
    WHERE column2 > 0
-     AND NOT EXISTS (SELECT 1 FROM view_backfills WHERE id = 'portfolio_events-human-2026-11-30T09:36Z')
    ON CONFLICT(path) DO UPDATE SET views = views + excluded.views, updated_at = excluded.updated_at;
-   INSERT INTO view_backfills (id, cutoff_utc, applied_at)
-   VALUES ('portfolio_events-human-2026-11-30T09:36Z', '<CUTOFF>', strftime('%Y-%m-%dT%H:%M:%SZ', 'now'));
    ```
 
-5. Check with `SELECT * FROM view_backfills` and
+6. Check with `SELECT * FROM view_backfills` and
    `SELECT path, views FROM page_views ORDER BY views DESC`.
 
-The counts are close, not exact: Analytics Engine may sample (`_sample_interval`), and for the few
-seconds a deploy takes to reach every data center, the old Worker still serves some pages.
+The counts are close, not exact: Analytics Engine may sample (`_sample_interval`), and the views
+the old Worker served during the deploy are left out (step 3).

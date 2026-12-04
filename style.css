@@ -1663,12 +1663,40 @@ body.dark-mode .panel:hover {
     }
 }
 
-/* On the top page from 769 to 899px, the model selector in the middle of the footer leaves the
-   copyright no room for the view count beside it: it stays hidden there. Not written
+/* On the top page from 769 to 899px, the model selector in the middle of the footer leaves no room
+   beside the copyright: the view count goes under it, the two lines aligned right and centered in
+   the footer together, the credit where it was. The count's line is there while it is hidden
+   (visibility, not display), so the copyright stays put when it shows. Not written
    (width > 768px), which the build turns into (min-width: 768.001px), matched at 768px. */
 @media (not (max-width: 768px)) and (max-width: 899px) {
+    #overlay #exp-footer {
+        display: grid;
+        grid-template-columns: 1fr auto;
+        align-content: center;
+        row-gap: 2px;
+    }
+
+    #overlay .ef-credit {
+        grid-row: 1 / span 2;
+        justify-self: start;
+    }
+
+    #overlay .ef-copy {
+        grid-area: 1 / 2;
+        justify-self: end;
+    }
+
     #overlay .ef-views {
-        display: none;
+        grid-area: 2 / 2;
+        justify-self: end;
+        margin: 0;
+        line-height: 1.2;
+        min-height: 1.2em;
+    }
+
+    #overlay .ef-views[hidden] {
+        display: block;
+        visibility: hidden;
     }
 }
 

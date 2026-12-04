@@ -207,65 +207,78 @@ function layout(page: Page) {
     });
 }
 
-for (const width of [375, 1280]) {
-    test.each(SHOWN.filter(([path]) => ['/', article, '/work', '/hire'].includes(path)))(`at ${width}px, showing the count on %s moves nothing`, async (path, selector) => {
-        let release!: () => void;
-        const held = new Promise<void>(resolve => { release = resolve; });
-        const { page, close } = await open(path, async route => { await held; await json(1712)(route); }, { viewport: { width, height: 800 } });
-        try {
-            await page.evaluate(() => {
-                const shifts: { value: number; startTime: number }[] = [];
-                (window as unknown as { shifts: typeof shifts }).shifts = shifts;
-                new PerformanceObserver(list => { for (const entry of list.getEntries()) shifts.push(entry as never); }).observe({ type: 'layout-shift', buffered: true });
-            });
-            // The top page settles once its model has failed to load (no models here)
-            if (path === '/') await page.locator('#model-retry:not([hidden])').waitFor();
-            await page.evaluate(() => document.fonts.ready.then(() => new Promise(requestAnimationFrame)));
-            const before = await layout(page);
-            const releasedAt = await page.evaluate(() => performance.now());
-            release();
-            await page.locator(`${selector}:not([hidden])`).waitFor();
-            await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
-            const after = await layout(page);
-            const shifted = await page.evaluate(since => (window as unknown as { shifts: { value: number; startTime: number }[] }).shifts
-                .filter(shift => shift.startTime >= since).reduce((sum, shift) => sum + shift.value, 0), releasedAt);
-            expect(shifted).toBe(0);
-            expect(after).toEqual(before);
-            expect(after.scrollWidth).toBe(width);
-            const mark = await page.locator(selector).boundingBox();
-            expect(mark!.x).toBeGreaterThanOrEqual(0);
-            expect(mark!.x + mark!.width).toBeLessThanOrEqual(width);
-            if (selector.includes('ef-views')) {
-                const copy = (await page.locator('.ef-copy').boundingBox())!;
-                // Beside the copyright on wide screens, under it on phones
-                if (width === 375) expect(mark!.y).toBeGreaterThanOrEqual(copy.y + copy.height);
-                else expect([Math.round(mark!.x + mark!.width) <= Math.round(copy.x), Math.abs((mark!.y + mark!.height / 2) - (copy.y + copy.height / 2)) < 2]).toEqual([true, true]);
-            } else {
-                // In the bottom padding of the sheet, below the text
-                const sheet = (await page.locator('.article').boundingBox())!;
-                const body = (await page.locator('.article-body').boundingBox())!;
-                expect(mark!.y).toBeGreaterThanOrEqual(body.y + body.height);
-                expect(mark!.y + mark!.height).toBeLessThanOrEqual(sheet.y + sheet.height);
-            }
-        } finally {
-            release();
-            await close();
-        }
-    }, 60_000);
-}
+// Phones and wide screens on four pages; on the top page also the widths where the count goes under the copyright
+const SHIFT_CASES: [number, string, string][] = [
+    ...[375, 1280].flatMap(width => SHOWN.filter(([path]) => ['/', article, '/work', '/hire'].includes(path))
+        .map(([path, selector]): [number, string, string] => [width, path, selector])),
+    ...[769, 834, 899].map((width): [number, string, string] => [width, '/', '#exp-footer > .ef-views']),
+];
 
-test('on the top page the count keeps clear of the model selector, and stays hidden where there is no room', async () => {
-    for (const width of [769, 800, 899, 900, 1001, 1024, 1280, 1441, 1920]) {
+test.each(SHIFT_CASES)('at %dpx, showing the count on %s moves nothing', async (width, path, selector) => {
+    let release!: () => void;
+    const held = new Promise<void>(resolve => { release = resolve; });
+    const { page, close } = await open(path, async route => { await held; await json(1712)(route); }, { viewport: { width, height: 800 } });
+    try {
+        await page.evaluate(() => {
+            const shifts: { value: number; startTime: number }[] = [];
+            (window as unknown as { shifts: typeof shifts }).shifts = shifts;
+            new PerformanceObserver(list => { for (const entry of list.getEntries()) shifts.push(entry as never); }).observe({ type: 'layout-shift', buffered: true });
+        });
+        // The top page settles once its model has failed to load (no models here)
+        if (path === '/') await page.locator('#model-retry:not([hidden])').waitFor();
+        await page.evaluate(() => document.fonts.ready.then(() => new Promise(requestAnimationFrame)));
+        const before = await layout(page);
+        const releasedAt = await page.evaluate(() => performance.now());
+        release();
+        await page.locator(`${selector}:not([hidden])`).waitFor();
+        await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+        const after = await layout(page);
+        const shifted = await page.evaluate(since => (window as unknown as { shifts: { value: number; startTime: number }[] }).shifts
+            .filter(shift => shift.startTime >= since).reduce((sum, shift) => sum + shift.value, 0), releasedAt);
+        expect(shifted).toBe(0);
+        expect(after).toEqual(before);
+        expect(after.scrollWidth).toBe(width);
+        const mark = await page.locator(selector).boundingBox();
+        expect(mark!.x).toBeGreaterThanOrEqual(0);
+        expect(mark!.x + mark!.width).toBeLessThanOrEqual(width);
+        if (selector.includes('ef-views')) {
+            const copy = (await page.locator('.ef-copy').boundingBox())!;
+            // Under the copyright on phones and on the top page up to 899px, beside it on wider screens
+            if (width <= 899) expect(mark!.y).toBeGreaterThanOrEqual(copy.y + copy.height);
+            else expect([Math.round(mark!.x + mark!.width) <= Math.round(copy.x), Math.abs((mark!.y + mark!.height / 2) - (copy.y + copy.height / 2)) < 2]).toEqual([true, true]);
+        } else {
+            // In the bottom padding of the sheet, below the text
+            const sheet = (await page.locator('.article').boundingBox())!;
+            const body = (await page.locator('.article-body').boundingBox())!;
+            expect(mark!.y).toBeGreaterThanOrEqual(body.y + body.height);
+            expect(mark!.y + mark!.height).toBeLessThanOrEqual(sheet.y + sheet.height);
+        }
+    } finally {
+        release();
+        await close();
+    }
+}, 60_000);
+
+test('on the top page the count shows at every width, clear of the model selector and the copyright', async () => {
+    for (const width of [769, 800, 834, 899, 900, 1001, 1024, 1280, 1441, 1920]) {
         const { page, close } = await open('/', json(123456), { viewport: { width, height: 800 } });
         try {
             await page.locator('#model-retry:not([hidden])').waitFor();
-            await page.locator('.ef-views:not([hidden])').waitFor({ state: 'attached' });
-            expect(await page.locator('.ef-views').textContent()).toBe('123,456 views');
-            const visible = await page.locator('.ef-views').isVisible();
-            expect([width, visible]).toEqual([width, width >= 900]);
-            if (!visible) continue;
-            const [mark, selector, copy] = await Promise.all(['.ef-views', '#model-selector', '.ef-copy'].map(s => page.locator(s).boundingBox()));
-            expect([width, mark!.x >= selector!.x + selector!.width, mark!.x + mark!.width <= copy!.x]).toEqual([width, true, true]);
+            await page.locator('.ef-views:not([hidden])').waitFor();
+            expect([width, await page.locator('.ef-views').textContent(), await page.locator('.ef-views').isVisible()]).toEqual([width, '123,456 views', true]);
+            const [mark, selector, copy, footer] = (await Promise.all(['.ef-views', '#model-selector', '.ef-copy', '#exp-footer']
+                .map(s => page.locator(s).boundingBox()))).map(box => box!);
+            const right = (box: typeof mark) => box!.x + box!.width;
+            const bottom = (box: typeof mark) => box!.y + box!.height;
+            if (width <= 899) {
+                // Under the copyright, aligned right with it, both inside the footer and clear of the selector
+                expect([width, mark!.y >= bottom(copy), Math.abs(right(mark) - right(copy)) <= 1, copy!.y >= footer!.y,
+                    bottom(mark) <= bottom(footer), mark!.x >= right(selector), copy!.x >= right(selector)]).toEqual([width, true, true, true, true, true, true]);
+            } else {
+                // Beside the copyright, clear of the selector
+                expect([width, mark!.x >= right(selector), right(mark) <= copy!.x]).toEqual([width, true, true]);
+            }
+            expect([width, right(mark) <= width, await page.evaluate(() => document.documentElement.scrollWidth)]).toEqual([width, true, width]);
         } finally {
             await close();
         }

@@ -1,5 +1,5 @@
 import { Database } from 'bun:sqlite';
-import { afterEach, beforeEach, expect, test } from 'bun:test';
+import { afterEach, beforeEach, expect, setSystemTime, test } from 'bun:test';
 import worker from './worker';
 
 // What worker.ts counts and answers for the view count (Issue #137), against SQLite with the
@@ -64,17 +64,26 @@ async function visit(path: string, { headers = HUMAN as Record<string, string>, 
     return { response, points };
 }
 
-test('the migration can run again, and keeps the count a whole number of 0 or more under a path', () => {
+test('the migration can run again, and keeps the count an integer of 0 or more under a path', () => {
     db.run(MIGRATION);
     expect(db.query('SELECT name FROM sqlite_master WHERE type = \'table\' ORDER BY name').all()).toEqual([{ name: 'page_views' }, { name: 'view_backfills' }]);
-    // Only the path, the count and the time: nothing about the visitor
-    expect(db.query('SELECT name FROM pragma_table_info(\'page_views\')').all().map(row => (row as { name: string }).name)).toEqual(['path', 'views', 'updated_at']);
+    // Only the path, the count and two times: nothing about the visitor
+    expect(db.query('SELECT name FROM pragma_table_info(\'page_views\')').all().map(row => (row as { name: string }).name)).toEqual(['path', 'views', 'updated_at', 'first_counted_at']);
     expect(db.query('SELECT name FROM pragma_table_info(\'view_backfills\')').all().map(row => (row as { name: string }).name)).toEqual(['id', 'cutoff_utc', 'applied_at']);
-    expect(() => db.run('INSERT INTO page_views (path, views, updated_at) VALUES (\'/\', -1, \'now\')')).toThrow(/CHECK/);
-    expect(() => db.run('INSERT INTO page_views (path, views, updated_at) VALUES (NULL, 1, \'now\')')).toThrow(/NOT NULL/);
-    expect(() => db.run('INSERT INTO page_views (path, views) VALUES (\'/\', 1)')).toThrow(/NOT NULL/);
-    db.run('INSERT INTO page_views (path, updated_at) VALUES (\'/\', \'now\')');
-    expect(counts()).toEqual({ '/': 0 });
+    const insert = (path: unknown, views: unknown, times = ['now', 'now']) => () =>
+        db.query('INSERT INTO page_views (path, views, updated_at, first_counted_at) VALUES (?1, ?2, ?3, ?4)').run(path as never, views as never, times[0] as never, times[1] as never);
+    // An INTEGER column of SQLite would keep 0.5 as it is, and /api/views would answer null
+    for (const views of [-1, 0.5, 1.5, '0.5', 'abc', null]) expect(insert(`/${views}`, views)).toThrow(/CHECK|NOT NULL/);
+    expect(insert(null, 1)).toThrow(/NOT NULL/);
+    expect(insert('/x', 1, ['now', null as never])).toThrow(/NOT NULL/);
+    expect(() => db.run('INSERT INTO page_views (path, views, first_counted_at) VALUES (\'/\', 1, \'now\')')).toThrow(/NOT NULL/);
+    // A REAL or a text that is a whole number becomes an INTEGER on the way in
+    insert('/one', 1.0)();
+    insert('/two', '2')();
+    db.run('INSERT INTO page_views (path, updated_at, first_counted_at) VALUES (\'/\', \'now\', \'now\')');
+    expect(counts()).toEqual({ '/': 0, '/one': 1, '/two': 2 });
+    expect(db.query('SELECT DISTINCT typeof(views) AS type FROM page_views').all()).toEqual([{ type: 'integer' }]);
+    expect(() => db.run('UPDATE page_views SET views = views + 0.5 WHERE path = \'/one\'')).toThrow(/CHECK/);
 });
 
 test('a human HTML 200 of a pageview path adds 1 under its normalized path, beside the Analytics Engine point', async () => {
@@ -89,6 +98,55 @@ test('a human HTML 200 of a pageview path adds 1 under its normalized path, besi
     expect(counts()).toEqual({ '/': 2, '/blog/abc': 3, '/blog/page/2': 1 });
     const row = db.query('SELECT updated_at FROM page_views WHERE path = \'/\'').get() as { updated_at: string };
     expect(new Date(row.updated_at).toISOString()).toBe(row.updated_at);
+});
+
+test('the first view of a path sets first_counted_at, and later views leave it as it is', async () => {
+    try {
+        setSystemTime(new Date('2026-12-06T01:02:03.004Z'));
+        await visit('/hire');
+        setSystemTime(new Date('2026-12-07T05:06:07.008Z'));
+        await visit('/hire');
+        await visit('/things');
+    } finally {
+        setSystemTime();
+    }
+    expect(db.query('SELECT path, views, updated_at, first_counted_at FROM page_views ORDER BY path').all()).toEqual([
+        { path: '/hire', views: 2, updated_at: '2026-12-07T05:06:07.008Z', first_counted_at: '2026-12-06T01:02:03.004Z' },
+        { path: '/things', views: 1, updated_at: '2026-12-07T05:06:07.008Z', first_counted_at: '2026-12-07T05:06:07.008Z' },
+    ]);
+    // The earliest view D1 has counted: the backfill counts the views before it
+    expect(db.query('SELECT MIN(first_counted_at) AS first FROM page_views').get()).toEqual({ first: '2026-12-06T01:02:03.004Z' });
+});
+
+test('the page is sent without waiting for D1: the write is left to ctx.waitUntil', async () => {
+    let finish!: () => void;
+    const slow = new Promise<void>(resolve => { finish = resolve; });
+    const written: string[] = [];
+    const waited: Promise<unknown>[] = [];
+    const VIEWS_DB = {
+        prepare: (query: string) => {
+            let values: unknown[] = [];
+            const statement = {
+                bind(...args: unknown[]) { values = args; return statement; },
+                run: async () => { await slow; written.push(`${query} ${values[0]}`); },
+                first: async <T>() => null as T | null,
+            };
+            return statement;
+        },
+    };
+    const response = await Promise.race([
+        worker.fetch(new Request('https://e-sp9.dev/hire', { headers: HUMAN }), {
+            ASSETS: { fetch: async () => new Response('page', { headers: { 'Content-Type': 'text/html' } }) },
+            VIEWS_DB,
+        }, { waitUntil: promise => { waited.push(promise); } }),
+        Bun.sleep(1000).then(() => { throw new Error('the page waited for D1'); }),
+    ]);
+    expect([response.status, await response.text(), waited.length]).toEqual([200, 'page', 1]);
+    const state = await Promise.race([waited[0]!.then(() => 'settled'), Bun.sleep(50).then(() => 'pending')]);
+    expect([state, written]).toEqual(['pending', []]);
+    finish();
+    await waited[0];
+    expect(written).toEqual([expect.stringMatching(/^INSERT INTO page_views .* \/hire$/)]);
 });
 
 test('views that come at the same time are all added', async () => {
@@ -148,7 +206,8 @@ async function views(query: string, { method = 'GET', env = {} as Record<string,
 }
 
 function seed(path: string, count: number) {
-    db.query('INSERT INTO page_views (path, views, updated_at) VALUES (?1, ?2, ?3)').run(path, count, new Date().toISOString());
+    const now = new Date().toISOString();
+    db.query('INSERT INTO page_views (path, views, updated_at, first_counted_at) VALUES (?1, ?2, ?3, ?3)').run(path, count, now);
 }
 
 const headersOf = (response: Response) => ({
@@ -286,25 +345,52 @@ test('wrangler.jsonc binds the D1 database portfolio as VIEWS_DB, beside the Ana
     expect(config.assets).toEqual({ directory: './dist', binding: 'ASSETS', run_worker_first: true, not_found_handling: '404-page' });
 });
 
-test('the backfill in docs/ANALYTICS.md adds the counts once, whether or not a second run stops at its error', async () => {
-    const docs = await Bun.file(new URL('./docs/ANALYTICS.md', import.meta.url)).text();
+function backfillStatements(docs: string, rows: string) {
     const backfill = [...docs.matchAll(/```sql\n([\s\S]*?)```/g)].map(match => match[1]!).find(sql => sql.includes('INSERT INTO view_backfills'));
     expect(backfill).toBeDefined();
     // The values the doc says to fill in from the Analytics Engine query
-    const statements = backfill!
+    return backfill!
         .replaceAll('<CUTOFF>', '2026-12-05 01:00:00')
-        .replace('(\'<PATH>\', <VIEWS>)', '(\'/\', 120), (\'/blog/abc\', 5), (\'/hire\', 0)')
+        .replace('(\'<PATH>\', <VIEWS>)', rows)
         .split(/;\s*\n/).map(statement => statement.trim()).filter(statement => statement.replace(/^--.*$/gm, '').trim());
+}
+
+test('the backfill in docs/ANALYTICS.md records itself first, rolls back when its second statement fails, and adds the counts once', async () => {
+    const docs = await Bun.file(new URL('./docs/ANALYTICS.md', import.meta.url)).text();
+    const statements = backfillStatements(docs, '(\'/\', 120), (\'/blog/abc\', 5), (\'/hire\', 0)');
     expect(statements).toHaveLength(2);
+    expect(statements[0]).toStartWith('-- backfill.sql');
+    expect(statements[0]).toContain('INSERT INTO view_backfills');
     seed('/', 3);
-    // As D1 runs a file: in one transaction, stopping at the first error
-    const inTransaction = db.transaction(() => { for (const statement of statements) db.run(statement); });
-    inTransaction();
+    // As D1 runs a batch or an imported file: in one transaction, in order, stopping at the first error
+    const asD1 = db.transaction(() => { for (const statement of statements) db.run(statement); });
+    // The second statement fails on the first run (here a trigger stands in for any failure)
+    db.run('CREATE TRIGGER fail_insert BEFORE INSERT ON page_views BEGIN SELECT RAISE(ABORT, \'interrupted\'); END');
+    db.run('CREATE TRIGGER fail_update BEFORE UPDATE ON page_views BEGIN SELECT RAISE(ABORT, \'interrupted\'); END');
+    expect(() => asD1()).toThrow(/interrupted/);
+    expect([counts(), db.query('SELECT COUNT(*) AS n FROM view_backfills').get()]).toEqual([{ '/': 3 }, { n: 0 }]);
+    db.run('DROP TRIGGER fail_insert');
+    db.run('DROP TRIGGER fail_update');
+    // Run again, it adds the counts; once more, it stops at its first statement
+    asD1();
     expect(counts()).toEqual({ '/': 123, '/blog/abc': 5 });
-    expect(() => inTransaction()).toThrow(/UNIQUE/);
-    // Statement by statement, going on past an error: still nothing is added again
-    const errors = statements.flatMap(statement => { try { db.run(statement); return []; } catch (error) { return [String(error)]; } });
-    expect(errors).toEqual([expect.stringMatching(/UNIQUE/)]);
+    expect(() => asD1()).toThrow(/UNIQUE/);
+    // Statement by statement, stopping at the first error, as a client that sends one request at a time would
+    expect(() => { for (const statement of statements) db.run(statement); }).toThrow(/UNIQUE/);
     expect(counts()).toEqual({ '/': 123, '/blog/abc': 5 });
     expect(db.query('SELECT id, cutoff_utc FROM view_backfills').all()).toEqual([{ id: 'portfolio_events-human-2026-11-30T09:36Z', cutoff_utc: '2026-12-05 01:00:00' }]);
+    // A row the backfill makes gets its own first_counted_at; the row the Worker made keeps its own
+    const first = db.query('SELECT path, first_counted_at FROM page_views ORDER BY path').all() as { path: string; first_counted_at: string }[];
+    expect(first.map(row => row.path)).toEqual(['/', '/blog/abc']);
+    expect(first.every(row => /^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.\d+)?Z$/.test(row.first_counted_at))).toBe(true);
+});
+
+test('a backfill with a count that is not a whole number fails whole and adds nothing', async () => {
+    const docs = await Bun.file(new URL('./docs/ANALYTICS.md', import.meta.url)).text();
+    seed('/', 3);
+    for (const rows of ['(\'/\', 120.5)', '(\'/\', 7), (\'/new\', 0.5)']) {
+        const statements = backfillStatements(docs, rows);
+        expect(() => db.transaction(() => { for (const statement of statements) db.run(statement); })()).toThrow(/CHECK/);
+        expect([counts(), db.query('SELECT COUNT(*) AS n FROM view_backfills').get()]).toEqual([{ '/': 3 }, { n: 0 }]);
+    }
 });
