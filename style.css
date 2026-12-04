@@ -814,6 +814,8 @@ body.dark-mode .panel:hover {
 }
 
 .project-tech {
+    /* Holds REPO (floated right) when it moves below the last line, so it stays above the rule under the entry */
+    display: flow-root;
     font-family: var(--fp);
     font-size: calc(12 * var(--body-u));
     color: var(--dim);
