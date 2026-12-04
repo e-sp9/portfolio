@@ -227,10 +227,11 @@ normalized path of the form `/blog/<id>` is answered; the counts D1 keeps for `/
 | `path` missing, empty, longer than 256 characters, or not a blog post once normalized (any other page, and anything `pageviewPath` gives `unknown` for: a scheme, control characters, a query, `/blog/page/1`, …) | 400 | `{"error":"invalid_path"}` | `no-store` |
 | No binding, or D1 fails | 200 | `{"path":"/blog/abc","views":null}` | `no-store` |
 | Otherwise | 200 | `{"path":"/blog/abc","views":1712}`, `0` for a path never counted | `public, max-age=60, s-maxage=60` |
-| A method other than GET | 405 with `Allow: GET` | none | none |
+| A method other than GET | 405 with `Allow: GET` | none | `no-store` |
 
 JSON answers carry `X-Content-Type-Options: nosniff` and no `Access-Control-Allow-Origin`: only
-the site's own pages read them. A count is kept for 60 seconds in the Workers cache
+the site's own pages read them. The Worker and the dev server (`index.ts`) answer with the same code
+(`page-views-api.ts`); the dev server has no D1, so it answers as the Worker without the binding. A count is kept for 60 seconds in the Workers cache
 (`caches.default`) under its normalized path, so D1 is read at most about once a minute per path and
 data center; refusals and `null` are not kept.
 
@@ -265,14 +266,17 @@ edit D1. The deploy only binds the database.
    ```
 
    The cutoff is the earlier of this time and the start of the deploy (step 2), in
-   `YYYY-MM-DD hh:mm:ss` (UTC), with the fraction of a second dropped. When `page_views` has no rows
-   yet, the Worker has counted no view, and the cutoff is when the deploy finished. Run this before
-   the backfill (step 5), which makes rows of its own. While the deploy reaches every data center,
+   `YYYY-MM-DD hh:mm:ss` (UTC), with the fraction of a second dropped. When the query gives `NULL`,
+   the cutoff is the start of the deploy all the same, never when it finished: the Worker writes a
+   pageview to Analytics Engine before it adds it to D1 through `ctx.waitUntil`, so a view of the
+   new Worker can be in `portfolio_events` before D1 has a row for it. Run this before the
+   backfill (step 5), which makes rows of its own. While the deploy reaches every data center,
    for a few seconds, the old Worker still serves some pages: those views are in `portfolio_events`
    but not in D1, and fall after the cutoff, so a few views may be left out. None is counted twice.
-4. Read the human pageviews in `portfolio_events` from 2026-11-30 09:36:00 UTC (18:36 JST, when
-   blob4 began: earlier pageviews have no label, and `blob4 = 'human'` leaves them out) to the
-   cutoff, by path, with the Analytics Engine SQL API. `double1` is 1 for every pageview, so the
+4. Read the human pageviews in `portfolio_events` from 2026-11-30 09:36:00 UTC (18:36 JST) to the
+   cutoff, by path, with the Analytics Engine SQL API. 09:36:00 is a lower bound a little before
+   the deploy that added blob4 (09:37:01 to 09:37:08 UTC); the pageviews written before that deploy
+   have no label, and `blob4 = 'human'` leaves them out. `double1` is 1 for every pageview, so the
    count is the sum of `_sample_interval`, and `round` and `toUInt32` make it a whole number:
 
    ```sql

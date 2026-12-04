@@ -262,10 +262,10 @@ test('/api/views refuses with 400 every path but a blog post, recorded or not', 
     expect(queries).toEqual(['SELECT views FROM page_views WHERE path = ?1']);
 });
 
-test('/api/views answers only GET, with 405 and Allow: GET', async () => {
+test('/api/views answers only GET, with 405, Allow: GET and no-store', async () => {
     for (const method of ['POST', 'PUT', 'PATCH', 'DELETE', 'HEAD', 'OPTIONS']) {
         const response = await views('?path=/blog/abc', { method });
-        expect([method, response.status, response.headers.get('Allow')]).toEqual([method, 405, 'GET']);
+        expect([method, response.status, response.headers.get('Allow'), response.headers.get('Cache-Control')]).toEqual([method, 405, 'GET', 'no-store']);
     }
     expect([queries, counts()]).toEqual([[], {}]);
 });
