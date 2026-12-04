@@ -1,17 +1,11 @@
 import { Database } from 'bun:sqlite';
 import { afterEach, beforeEach, expect, setSystemTime, test } from 'bun:test';
+import type { D1Database } from './analytics-api';
 import worker from './worker';
 
-// What worker.ts counts and answers for the view count (Issue #137), against SQLite with the
-// migration applied: D1 is SQLite, so the statements run as they would there.
-
-const MIGRATION = await Bun.file(new URL('./migrations/0001_page_views.sql', import.meta.url)).text();
-const HUMAN = {
-    'User-Agent': 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36',
-    'Accept-Language': 'ja,en-US;q=0.9',
-};
-const BOT = { 'User-Agent': 'Mozilla/5.0 (compatible; Googlebot/2.1; +http://www.google.com/bot.html)', 'Accept-Language': 'en' };
-const SUSPECT = { 'User-Agent': HUMAN['User-Agent'] };
+// Exercise the Worker over SQLite with the same schema as D1.
+const MIGRATIONS = await Promise.all(['0001_page_views.sql', '0002_daily_events.sql'].map(name =>
+    Bun.file(new URL(`./migrations/${name}`, import.meta.url)).text()));
 
 let db: Database;
 let queries: string[];
@@ -46,31 +40,21 @@ function d1(database: Database, fail?: 'prepare' | 'run' | 'first' | 'all') {
 
 beforeEach(() => {
     db = new Database(':memory:');
-    db.run(MIGRATION);
+    for (const migration of MIGRATIONS) db.run(migration);
     queries = [];
 });
 
-afterEach(() => db.close());
+afterEach(() => {
+    setSystemTime();
+    db.close();
+});
 
 const counts = () => Object.fromEntries(db.query('SELECT path, views FROM page_views ORDER BY path').all()
     .map(row => [(row as { path: string }).path, (row as { views: number }).views]));
 
-async function visit(path: string, { headers = HUMAN as Record<string, string>, status = 200, contentType = 'text/html', method = 'GET', env = {} as Record<string, unknown> } = {}) {
-    const pending: Promise<unknown>[] = [];
-    const points: unknown[] = [];
-    const response = await worker.fetch(new Request(new URL(path, 'https://e-sp9.dev'), { method, headers }), {
-        ASSETS: { fetch: async () => new Response('page', { status, headers: { 'Content-Type': contentType } }) },
-        EVENTS: { writeDataPoint: (point: unknown) => { points.push(point); } },
-        VIEWS_DB: d1(db),
-        ...env,
-    }, { waitUntil: promise => { pending.push(promise); } });
-    await Promise.all(pending);
-    return { response, points };
-}
-
-test('the migration can run again, and keeps the count an integer of 0 or more under a path', () => {
-    db.run(MIGRATION);
-    expect(db.query('SELECT name FROM sqlite_master WHERE type = \'table\' ORDER BY name').all()).toEqual([{ name: 'page_views' }, { name: 'view_backfills' }]);
+test('the page_views migration can run again, and keeps the count an integer of 0 or more under a path', () => {
+    db.run(MIGRATIONS[0]!);
+    expect(db.query('SELECT name FROM sqlite_master WHERE type = \'table\' ORDER BY name').all()).toEqual([{ name: 'daily_events' }, { name: 'page_views' }, { name: 'view_backfills' }]);
     // Only the path, the count and two times: nothing about the visitor
     expect(db.query('SELECT name FROM pragma_table_info(\'page_views\')').all().map(row => (row as { name: string }).name)).toEqual(['path', 'views', 'updated_at', 'first_counted_at']);
     expect(db.query('SELECT name FROM pragma_table_info(\'view_backfills\')').all().map(row => (row as { name: string }).name)).toEqual(['id', 'cutoff_utc', 'applied_at']);
@@ -90,125 +74,11 @@ test('the migration can run again, and keeps the count an integer of 0 or more u
     expect(() => db.run('UPDATE page_views SET views = views + 0.5 WHERE path = \'/one\'')).toThrow(/CHECK/);
 });
 
-test('a human HTML 200 of a pageview path adds 1 under its normalized path, beside the Analytics Engine point', async () => {
-    const { response, points } = await visit('/blog/abc?utm_source=x');
-    expect([response.status, await response.text()]).toEqual([200, 'page']);
-    expect(points).toEqual([{ blobs: ['pageview', '/blog/abc', 'other', 'human'], indexes: ['pageview'], doubles: [1] }]);
-    await visit('/blog/abc.html');
-    await visit('/blog/abc/');
-    await visit('/index.html');
-    await visit('/');
-    await visit('/blog/page/2');
-    expect(counts()).toEqual({ '/': 2, '/blog/abc': 3, '/blog/page/2': 1 });
-    const row = db.query('SELECT updated_at FROM page_views WHERE path = \'/\'').get() as { updated_at: string };
-    expect(new Date(row.updated_at).toISOString()).toBe(row.updated_at);
-});
-
-test('the first view of a path sets first_counted_at, and later views leave it as it is', async () => {
-    try {
-        setSystemTime(new Date('2026-12-06T01:02:03.004Z'));
-        await visit('/hire');
-        setSystemTime(new Date('2026-12-07T05:06:07.008Z'));
-        await visit('/hire');
-        await visit('/things');
-    } finally {
-        setSystemTime();
-    }
-    expect(db.query('SELECT path, views, updated_at, first_counted_at FROM page_views ORDER BY path').all()).toEqual([
-        { path: '/hire', views: 2, updated_at: '2026-12-07T05:06:07.008Z', first_counted_at: '2026-12-06T01:02:03.004Z' },
-        { path: '/things', views: 1, updated_at: '2026-12-07T05:06:07.008Z', first_counted_at: '2026-12-07T05:06:07.008Z' },
-    ]);
-    // The earliest view D1 has counted: the backfill counts the views before it
-    expect(db.query('SELECT MIN(first_counted_at) AS first FROM page_views').get()).toEqual({ first: '2026-12-06T01:02:03.004Z' });
-});
-
-test('the page is sent without waiting for D1: the write is left to ctx.waitUntil', async () => {
-    let finish!: () => void;
-    const slow = new Promise<void>(resolve => { finish = resolve; });
-    const written: string[] = [];
-    const waited: Promise<unknown>[] = [];
-    const VIEWS_DB = {
-        prepare: (query: string) => {
-            let values: unknown[] = [];
-            const statement = {
-                bind(...args: unknown[]) { values = args; return statement; },
-                run: async () => { await slow; written.push(`${query} ${values[0]}`); },
-                first: async <T>() => null as T | null,
-                all: async <T>() => ({ results: [] as T[] }),
-            };
-            return statement;
-        },
-    };
-    const response = await Promise.race([
-        worker.fetch(new Request('https://e-sp9.dev/hire', { headers: HUMAN }), {
-            ASSETS: { fetch: async () => new Response('page', { headers: { 'Content-Type': 'text/html' } }) },
-            VIEWS_DB,
-        }, { waitUntil: promise => { waited.push(promise); } }),
-        Bun.sleep(1000).then(() => { throw new Error('the page waited for D1'); }),
-    ]);
-    expect([response.status, await response.text(), waited.length]).toEqual([200, 'page', 1]);
-    const state = await Promise.race([waited[0]!.then(() => 'settled'), Bun.sleep(50).then(() => 'pending')]);
-    expect([state, written]).toEqual(['pending', []]);
-    finish();
-    await waited[0];
-    expect(written).toEqual([expect.stringMatching(/^INSERT INTO page_views .* \/hire$/)]);
-});
-
-test('D1 keeps counting every page, though only blog posts show theirs', async () => {
-    for (const path of ['/', '/index.html', '/blog', '/blog/page/2', '/blog/abc', '/work', '/work/staffing-db', '/things', '/hire', '/hire.html']) await visit(path);
-    expect(counts()).toEqual({
-        '/': 2, '/blog': 1, '/blog/abc': 1, '/blog/page/2': 1, '/hire': 2, '/things': 1, '/work': 1, '/work/staffing-db': 1,
-    });
-});
-
-test('views that come at the same time are all added', async () => {
-    await Promise.all(Array.from({ length: 25 }, () => visit('/hire')));
-    expect(counts()).toEqual({ '/hire': 25 });
-});
-
-test('bots, suspects, 404s, unknown paths, non-HTML, non-GET and the API are not counted', async () => {
-    await visit('/hire', { headers: BOT });
-    await visit('/hire', { headers: SUSPECT });
-    await visit('/hire', { headers: {} });
-    await visit('/missing', { status: 404 });
-    await visit('/blog/missing', { status: 404 });
-    await visit('/foo.php');
-    await visit('/blog/page/1');
-    await visit('/hire', { status: 500 });
-    await visit('/models/gbc.glb', { contentType: 'model/gltf-binary' });
-    await visit('/hire', { method: 'POST' });
-    await visit('/hire', { method: 'HEAD' });
-    await visit('/api/example');
-    await visit('/api/views?path=/hire');
-    expect(counts()).toEqual({});
-    expect(queries.filter(query => query.startsWith('INSERT'))).toEqual([]);
-});
-
-test('the old domain still redirects before anything is counted', async () => {
-    const pending: Promise<unknown>[] = [];
-    for (const url of ['https://esp-9.dev/hire', 'https://www.e-sp9.dev/hire', 'https://esp-9.dev/api/views?path=/hire']) {
-        const response = await worker.fetch(new Request(url, { headers: HUMAN }), {
-            ASSETS: { fetch: async () => { throw new Error('not served'); } },
-            VIEWS_DB: d1(db),
-        }, { waitUntil: promise => { pending.push(promise); } });
-        expect(response.status).toBe(301);
-    }
-    expect([pending.length, counts()]).toEqual([0, {}]);
-});
-
-test.each(['prepare', 'run'] as const)('the page is served when D1 fails at %s, or is not bound', async fail => {
-    for (const env of [{ VIEWS_DB: d1(db, fail) }, { VIEWS_DB: undefined }]) {
-        const { response, points } = await visit('/hire', { env });
-        expect([response.status, await response.text(), points.length]).toEqual([200, 'page', 1]);
-    }
-    expect(counts()).toEqual({});
-});
-
 // ─── GET /api/views ─────────────────────────────────────────────────────────
 
 async function views(query: string, { method = 'GET', env = {} as Record<string, unknown> } = {}) {
     const pending: Promise<unknown>[] = [];
-    const response = await worker.fetch(new Request(`https://e-sp9.dev/api/views${query}`, { method, headers: HUMAN }), {
+    const response = await worker.fetch(new Request(`https://e-sp9.dev/api/views${query}`, { method }), {
         ASSETS: { fetch: async () => { throw new Error('/api/views is answered by the Worker'); } },
         VIEWS_DB: d1(db),
         ...env,
@@ -250,7 +120,7 @@ test('/api/views answers the count of a blog post at its normalized path, 0 when
 });
 
 test('/api/views refuses with 400 every path but a blog post, recorded or not', async () => {
-    // D1 keeps the counts of these pages too (below), but the API does not tell them
+    // Some non-article rows can still exist from older writes.
     for (const path of ['/', '/blog', '/blog/page/2', '/work', '/work/staffing-db', '/things', '/hire']) seed(path, 5);
     for (const query of ['', '?path=', '?path=unknown', '?path=/foo.php', '?path=/blog/page/1', '?path=https://e-sp9.dev/blog',
         '?path=//evil.example/blog', '?path=blog', '?path=/blog%0A', '?path=/blog/abc%00', '?path=/blog/a%20b', '?path=/hire?x=1',
@@ -267,10 +137,10 @@ test('/api/views refuses with 400 every path but a blog post, recorded or not', 
     expect(queries).toEqual(['SELECT views FROM page_views WHERE path = ?1']);
 });
 
-test('/api/views answers only GET, with 405, Allow: GET and no-store', async () => {
-    for (const method of ['POST', 'PUT', 'PATCH', 'DELETE', 'HEAD', 'OPTIONS']) {
+test('/api/views allows GET and POST and returns 405 for other methods', async () => {
+    for (const method of ['PUT', 'PATCH', 'DELETE', 'HEAD', 'OPTIONS']) {
         const response = await views('?path=/blog/abc', { method });
-        expect([method, response.status, response.headers.get('Allow'), response.headers.get('Cache-Control')]).toEqual([method, 405, 'GET', 'no-store']);
+        expect([method, response.status, response.headers.get('Allow'), response.headers.get('Cache-Control')]).toEqual([method, 405, 'GET, POST', 'no-store']);
     }
     expect([queries, counts()]).toEqual([[], {}]);
 });
@@ -386,14 +256,6 @@ test('batch views reject invalid queries before reading D1 or the cache', async 
     expect(queries).toEqual([`SELECT path, views FROM page_views WHERE path IN (${Array(20).fill('?').join(', ')})`]);
 });
 
-test('batch views allow GET only', async () => {
-    for (const method of ['POST', 'PUT', 'PATCH', 'DELETE', 'HEAD', 'OPTIONS']) {
-        const response = await views('?paths=/blog/a,/blog/b', { method });
-        expect([response.status, response.headers.get('Allow'), headersOf(response).cache]).toEqual([405, 'GET', 'no-store']);
-    }
-    expect(queries).toEqual([]);
-});
-
 test('batch views keep good rows and replace unsafe counts with null without caching', async () => {
     const stored = fakeCaches();
     const rows = [1, 1.5, -1, NaN, 2 ** 53, null, '12'].map((views, i) => ({ path: `/blog/a${i}`, views }));
@@ -427,7 +289,7 @@ test.each(['match', 'put'] as const)('batch views still work when the cache fail
 
 // ─── wrangler.jsonc and the backfill in docs/ANALYTICS.md ───────────────────
 
-test('wrangler.jsonc binds the D1 database portfolio as VIEWS_DB, beside the Analytics Engine dataset', async () => {
+test('wrangler.jsonc binds the D1 database portfolio as VIEWS_DB, and keeps the Worker-first redirects', async () => {
     const config = Bun.JSONC.parse(await Bun.file(new URL('./wrangler.jsonc', import.meta.url)).text()) as Record<string, unknown>;
     expect(config.d1_databases).toEqual([{
         binding: 'VIEWS_DB',
@@ -435,56 +297,219 @@ test('wrangler.jsonc binds the D1 database portfolio as VIEWS_DB, beside the Ana
         database_id: '4ed10bc2-d02a-49af-a60b-9159d4d751e6',
         migrations_dir: 'migrations',
     }]);
-    expect(config.analytics_engine_datasets).toEqual([{ binding: 'EVENTS', dataset: 'portfolio_events' }]);
+    expect(config.analytics_engine_datasets).toBeUndefined();
     expect(config.assets).toEqual({ directory: './dist', binding: 'ASSETS', run_worker_first: true, not_found_handling: '404-page' });
 });
 
-function backfillStatements(docs: string, rows: string) {
-    const backfill = [...docs.matchAll(/```sql\n([\s\S]*?)```/g)].map(match => match[1]!).find(sql => sql.includes('INSERT INTO view_backfills'));
-    expect(backfill).toBeDefined();
-    // The values the doc says to fill in from the Analytics Engine query
-    return backfill!
-        .replaceAll('<CUTOFF>', '2026-12-05 01:00:00')
-        .replace('(\'<PATH>\', <VIEWS>)', rows)
-        .split(/;\s*\n/).map(statement => statement.trim()).filter(statement => statement.replace(/^--.*$/gm, '').trim());
+const articleBody = JSON.stringify({ path: '/blog/abc.html/' });
+const contactBody = JSON.stringify({ event: 'contact_click_x', page: '/hire.html' });
+
+async function beacon(path: string, body: BodyInit | null, options: {
+    headers?: HeadersInit;
+    origin?: string;
+    database?: D1Database | null;
+    method?: string;
+} = {}) {
+    const { origin = 'https://e-sp9.dev', headers = { Origin: origin }, database = d1(db), method = 'POST' } = options;
+    const pending: Promise<unknown>[] = [];
+    const response = await worker.fetch(new Request(origin + path, { method, headers, body }), {
+        ASSETS: { fetch: async () => { throw new Error('analytics endpoints are answered by the Worker'); } },
+        VIEWS_DB: database ?? undefined,
+    }, { waitUntil: promise => { pending.push(promise); } });
+    return { response, pending };
 }
 
-test('the backfill in docs/ANALYTICS.md records itself first, rolls back when its second statement fails, and adds the counts once', async () => {
-    const docs = await Bun.file(new URL('./docs/ANALYTICS.md', import.meta.url)).text();
-    const statements = backfillStatements(docs, '(\'/\', 120), (\'/blog/abc\', 5), (\'/hire\', 0)');
-    expect(statements).toHaveLength(2);
-    expect(statements[0]).toStartWith('-- backfill.sql');
-    expect(statements[0]).toContain('INSERT INTO view_backfills');
-    seed('/', 3);
-    // As D1 runs a batch or an imported file: in one transaction, in order, stopping at the first error
-    const asD1 = db.transaction(() => { for (const statement of statements) db.run(statement); });
-    // The second statement fails on the first run (here a trigger stands in for any failure)
-    db.run('CREATE TRIGGER fail_insert BEFORE INSERT ON page_views BEGIN SELECT RAISE(ABORT, \'interrupted\'); END');
-    db.run('CREATE TRIGGER fail_update BEFORE UPDATE ON page_views BEGIN SELECT RAISE(ABORT, \'interrupted\'); END');
-    expect(() => asD1()).toThrow(/interrupted/);
-    expect([counts(), db.query('SELECT COUNT(*) AS n FROM view_backfills').get()]).toEqual([{ '/': 3 }, { n: 0 }]);
-    db.run('DROP TRIGGER fail_insert');
-    db.run('DROP TRIGGER fail_update');
-    // Run again, it adds the counts; once more, it stops at its first statement
-    asD1();
-    expect(counts()).toEqual({ '/': 123, '/blog/abc': 5 });
-    expect(() => asD1()).toThrow(/UNIQUE/);
-    // Statement by statement, stopping at the first error, as a client that sends one request at a time would
-    expect(() => { for (const statement of statements) db.run(statement); }).toThrow(/UNIQUE/);
-    expect(counts()).toEqual({ '/': 123, '/blog/abc': 5 });
-    expect(db.query('SELECT id, cutoff_utc FROM view_backfills').all()).toEqual([{ id: 'portfolio_events-human-2026-11-30T09:36Z', cutoff_utc: '2026-12-05 01:00:00' }]);
-    // A row the backfill makes gets its own first_counted_at; the row the Worker made keeps its own
-    const first = db.query('SELECT path, first_counted_at FROM page_views ORDER BY path').all() as { path: string; first_counted_at: string }[];
-    expect(first.map(row => row.path)).toEqual(['/', '/blog/abc']);
-    expect(first.every(row => /^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.\d+)?Z$/.test(row.first_counted_at))).toBe(true);
+async function expectNoContent(response: Response) {
+    expect([response.status, response.headers.get('Cache-Control'), await response.text()]).toEqual([204, 'no-store', '']);
+}
+
+test.each([
+    ['/api/views', articleBody],
+    ['/api/event', contactBody],
+])('%s validates the full origin and any fetch metadata before queuing a write', async (path, body) => {
+    const origin = 'https://e-sp9.dev:8443';
+    const valid: HeadersInit[] = [{ Origin: origin }, { 'Sec-Fetch-Site': 'same-origin' }, { Origin: origin, 'Sec-Fetch-Site': 'same-origin' }];
+    for (const headers of valid) {
+        const { response, pending } = await beacon(path, body, { origin, headers });
+        await expectNoContent(response);
+        expect(pending).toHaveLength(1);
+        await Promise.all(pending);
+    }
+    const invalid: HeadersInit[] = [{}, { Origin: '', 'Sec-Fetch-Site': 'same-origin' }, { Origin: 'https://e-sp9.dev' },
+        { Origin: 'http://e-sp9.dev:8443' }, { Origin: 'https://www.e-sp9.dev:8443' },
+        { Origin: origin, 'Sec-Fetch-Site': '' }, { Origin: origin, 'Sec-Fetch-Site': 'same-site' },
+        { Origin: origin, 'Sec-Fetch-Site': 'cross-site' }, { Origin: origin, 'Sec-Fetch-Site': 'none' },
+        { 'Sec-Fetch-Site': 'same-site' }];
+    for (const headers of invalid) {
+        const { response, pending } = await beacon(path, body, { origin, headers });
+        await expectNoContent(response);
+        expect(pending).toHaveLength(0);
+    }
+    expect(queries).toHaveLength(3);
 });
 
-test('a backfill with a count that is not a whole number fails whole and adds nothing', async () => {
-    const docs = await Bun.file(new URL('./docs/ANALYTICS.md', import.meta.url)).text();
-    seed('/', 3);
-    for (const rows of ['(\'/\', 120.5)', '(\'/\', 7), (\'/new\', 0.5)']) {
-        const statements = backfillStatements(docs, rows);
-        expect(() => db.transaction(() => { for (const statement of statements) db.run(statement); })()).toThrow(/CHECK/);
-        expect([counts(), db.query('SELECT COUNT(*) AS n FROM view_backfills').get()]).toEqual([{ '/': 3 }, { n: 0 }]);
+test.each([
+    ['/api/views', articleBody],
+    ['/api/event', contactBody],
+])('%s enforces the byte limit on the stream even without an accurate Content-Length', async (path, body) => {
+    const encoder = new TextEncoder();
+    const prefix = body.slice(0, -1) + ',"padding":"';
+    const padding = 2048 - encoder.encode(prefix + '"}').byteLength;
+    const exact = encoder.encode(prefix + 'é'.repeat(Math.floor(padding / 2)) + 'a'.repeat(padding % 2) + '"}');
+    expect(exact.byteLength).toBe(2048);
+    for (const { size, length, writes } of [
+        { size: 2048, length: undefined, writes: 1 },
+        { size: 2049, length: undefined, writes: 0 },
+        { size: 2049, length: '100', writes: 0 },
+        { size: 2048, length: '2049', writes: 0 },
+    ]) {
+        let cancelled = false;
+        const stream = new ReadableStream({
+            start(controller) {
+                // Split the UTF-8 body in the middle of a character.
+                controller.enqueue(exact.subarray(0, encoder.encode(prefix).byteLength + 1));
+                controller.enqueue(exact.subarray(encoder.encode(prefix).byteLength + 1));
+                if (size === 2049) controller.enqueue(encoder.encode(' '));
+                else controller.close();
+            },
+            cancel() { cancelled = true; },
+        });
+        const headers = new Headers({ Origin: 'https://e-sp9.dev' });
+        if (length) headers.set('Content-Length', length);
+        const { response, pending } = await beacon(path, stream, { headers });
+        await expectNoContent(response);
+        expect(pending).toHaveLength(writes);
+        if (size > 2048) expect(cancelled).toBe(true);
+        await Promise.all(pending);
     }
+    expect(queries).toHaveLength(1);
+});
+
+test.each([
+    ['/api/views', [null, '{', '[]', 'null', '{"path":5}', '{"path":"/blog"}', '{"path":"/blog/page/2"}', '{"path":"/hire"}',
+        '{"path":"/blog/a?secret=1"}', '{"path":"https://e-sp9.dev/blog/a"}']],
+    ['/api/event', [null, '{', '[]', 'null', '{"event":"pageview","page":"/"}',
+        '{"event":"contact_click_x","page":"/blog/a"}', '{"event":"contact_click_x","page":"/?secret=1"}']],
+] as const)('%s ignores missing, malformed and disallowed bodies', async (path, bodies) => {
+    for (const body of bodies) {
+        const { response, pending } = await beacon(path, body);
+        await expectNoContent(response);
+        expect(pending).toHaveLength(0);
+    }
+    expect(queries).toEqual([]);
+});
+
+test.each([
+    ['/api/views', articleBody],
+    ['/api/event', contactBody],
+])('%s acknowledges even with no D1 binding or when D1 throws', async (path, body) => {
+    for (const [database, writes] of [[null, 0], [d1(db, 'prepare'), 1], [d1(db, 'run'), 1]] as const) {
+        const { response, pending } = await beacon(path, body, { database });
+        await expectNoContent(response);
+        expect(pending).toHaveLength(writes);
+        await Promise.all(pending);
+    }
+    expect(counts()).toEqual({});
+    expect(db.query('SELECT * FROM daily_events').all()).toEqual([]);
+});
+
+test.each([
+    ['/api/views', articleBody],
+    ['/api/event', contactBody],
+])('%s returns 204 while its D1 write is still pending', async (path, body) => {
+    const { promise, resolve } = Promise.withResolvers<{ success: boolean }>();
+    const statement = {
+        bind: () => statement,
+        run: () => promise,
+        first: async () => null,
+        all: async () => ({ results: [] }),
+    };
+    try {
+        const { response, pending } = await beacon(path, body, { database: { prepare: () => statement } });
+        await expectNoContent(response);
+        expect(pending).toHaveLength(1);
+    } finally {
+        resolve({ success: true });
+    }
+});
+
+test('HTML responses do not schedule a count', async () => {
+    for (const status of [200, 404]) {
+        const response = await worker.fetch(new Request('https://e-sp9.dev/blog/abc'), {
+            ASSETS: { fetch: async () => new Response('page', { status, headers: { 'Content-Type': 'text/html' } }) },
+            VIEWS_DB: d1(db),
+        }, { waitUntil() { throw new Error('HTML must not schedule a write'); } });
+        expect([response.status, await response.text()]).toEqual([status, 'page']);
+    }
+    expect(queries).toEqual([]);
+});
+
+test('view beacons add under the normalized path and preserve the first UTC timestamp', async () => {
+    const first = '2026-12-04T14:59:59.999Z';
+    const last = '2026-12-04T15:00:00.000Z';
+    setSystemTime(new Date(first));
+    await Promise.all((await beacon('/api/views', articleBody)).pending);
+    setSystemTime(new Date(last));
+    const requests = await Promise.all(Array.from({ length: 5 }, () => beacon('/api/views', '{"path":"/blog/abc"}')));
+    await Promise.all(requests.flatMap(({ pending }) => pending));
+    expect(db.query('SELECT * FROM page_views').all()).toEqual([
+        { path: '/blog/abc', views: 6, first_counted_at: first, updated_at: last },
+    ]);
+});
+
+test('contact clicks group by page and JST day, with ISO timestamps in UTC', async () => {
+    for (const [time, body] of [
+        ['2026-12-31T14:59:58.000Z', contactBody],
+        ['2026-12-31T14:59:59.999Z', contactBody],
+        ['2026-12-31T15:00:00.000Z', contactBody],
+        ['2026-12-31T15:00:00.000Z', '{"event":"contact_click_x","page":"/index.html"}'],
+    ] as const) {
+        setSystemTime(new Date(time));
+        const { pending } = await beacon('/api/event', body);
+        expect(pending).toHaveLength(1);
+        await Promise.all(pending);
+    }
+    expect(db.query('SELECT * FROM daily_events ORDER BY date_jst, page').all()).toEqual([
+        { event: 'contact_click_x', page: '/hire', date_jst: '2026-12-31', count: 2, updated_at: '2026-12-31T14:59:59.999Z' },
+        { event: 'contact_click_x', page: '/', date_jst: '2027-01-01', count: 1, updated_at: '2026-12-31T15:00:00.000Z' },
+        { event: 'contact_click_x', page: '/hire', date_jst: '2027-01-01', count: 1, updated_at: '2026-12-31T15:00:00.000Z' },
+    ]);
+});
+
+test('/api/event accepts only POST', async () => {
+    for (const method of ['GET', 'HEAD', 'PUT', 'OPTIONS']) {
+        const { response, pending } = await beacon('/api/event', null, { method });
+        expect([response.status, response.headers.get('Allow'), response.headers.get('Cache-Control')]).toEqual([405, 'POST', 'no-store']);
+        expect(pending).toHaveLength(0);
+    }
+});
+
+test('daily_events rejects invalid dates and counts', () => {
+    db.run(MIGRATIONS[1]!);
+    const insert = db.query('INSERT INTO daily_events VALUES (?, ?, ?, ?, ?)');
+    for (const date of ['2026-11-31', '2026-02-29', '2026-2-01', '2026-12-05T00:00:00Z', 'invalid']) {
+        expect(() => insert.run('contact_click_x', '/', date, 1, 'now')).toThrow(/CHECK/);
+    }
+    for (const count of [-1, 0.5, 'invalid']) {
+        expect(() => insert.run('contact_click_x', '/', '2028-02-29', count, 'now')).toThrow(/CHECK|cannot store/);
+    }
+    insert.run('contact_click_x', '/', '2028-02-29', 0, 'now');
+    expect(db.query('SELECT count FROM daily_events').all()).toEqual([{ count: 0 }]);
+});
+
+test('the documented backfill can be retried without double-counting or overwriting later clicks', async () => {
+    const docs = await Bun.file(new URL('./docs/ANALYTICS.md', import.meta.url)).text();
+    const sql = [...docs.matchAll(/```sql\n([\s\S]*?)```/g)].find(([, block]) => block?.includes('INSERT INTO daily_events'))?.[1];
+    expect(sql).toBeDefined();
+    db.run(sql!);
+    db.run(sql!);
+    db.run("UPDATE daily_events SET count = 2, updated_at = '2026-12-06T00:00:00.000Z' WHERE date_jst = '2026-12-05'");
+    db.run(sql!);
+    expect(db.query('SELECT event, page, date_jst, count FROM daily_events ORDER BY date_jst').all()).toEqual([
+        { event: 'contact_click_x', page: '/hire', date_jst: '2026-11-25', count: 1 },
+        { event: 'contact_click_x', page: '/', date_jst: '2026-12-04', count: 1 },
+        { event: 'contact_click_x', page: '/', date_jst: '2026-12-05', count: 2 },
+    ]);
+    expect(db.query("SELECT updated_at FROM daily_events WHERE date_jst = '2026-12-05'").get())
+        .toEqual({ updated_at: '2026-12-06T00:00:00.000Z' });
 });

@@ -1,8 +1,8 @@
 import { afterAll, beforeAll, expect, test } from 'bun:test';
-import { answerViewsWithoutD1 } from './page-views-api';
+import { answerEvent, answerViews } from './analytics-api';
 import worker from './worker';
 
-// /api/views on the dev server (index.ts), which has no D1: it refuses and answers as the Worker
+// The analytics endpoints on the dev server (index.ts), which has no D1: it answers as the Worker
 // does without its binding. Served here on a free port, so no other checkout's server answers.
 
 let server: ReturnType<typeof Bun.serve>;
@@ -12,7 +12,10 @@ beforeAll(() => {
         hostname: '127.0.0.1',
         port: 0,
         development: false,
-        routes: { '/api/views': answerViewsWithoutD1 },
+        routes: {
+            '/api/views': request => answerViews(request),
+            '/api/event': request => answerEvent(request),
+        },
         fetch: () => new Response(null, { status: 404 }),
     });
 });
@@ -30,16 +33,21 @@ async function answer(response: Response) {
     };
 }
 
-const dev = async (query: string, method = 'GET') => answer(await fetch(new URL(`/api/views${query}`, server.url), { method }));
+const dev = async (query: string, method = 'GET') => devAnswer(`/api/views${query}`, { method });
+const devAnswer = async (path: string, init: RequestInit) => answer(await fetch(new URL(path, server.url), init));
 // The Worker without VIEWS_DB, for the same request
-const live = async (query: string, method = 'GET') => answer(await worker.fetch(new Request(`https://e-sp9.dev/api/views${query}`, { method }), {
-    ASSETS: { fetch: async () => { throw new Error('/api/views is answered by the Worker'); } },
-}, { waitUntil() { } }));
+const live = async (query: string, method = 'GET') => workerAnswer(`/api/views${query}`, { method });
+const workerAnswer = async (path: string, init: RequestInit) => answer(await worker.fetch(
+    new Request(new URL(path, 'https://e-sp9.dev'), init),
+    { ASSETS: { fetch: async () => { throw new Error('analytics endpoints are answered by the Worker'); } } },
+    { waitUntil() { throw new Error('no D1 binding'); } },
+));
 
-test('index.ts serves /api/views with the handler tested here', async () => {
+test('index.ts uses both analytics handlers tested here', async () => {
     const source = await Bun.file(new URL('./index.ts', import.meta.url)).text();
-    expect(source).toContain('import { answerViewsWithoutD1 } from "./page-views-api";');
-    expect(source).toMatch(/"\/api\/views": answerViewsWithoutD1,/);
+    expect(source).toContain('import { answerEvent, answerViews } from "./analytics-api";');
+    expect(source).toContain('"/api/views": (request) => answerViews(request),');
+    expect(source).toContain('"/api/event": (request) => answerEvent(request),');
 });
 
 test('a blog post answers 200 with views: null, at its normalized path', async () => {
@@ -60,9 +68,9 @@ test('any other path answers 400 invalid_path', async () => {
     }
 });
 
-test('a method other than GET answers 405 with Allow: GET', async () => {
-    for (const method of ['POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS', 'HEAD']) {
-        const expected = { status: 405, allow: 'GET', cache: 'no-store', type: null, body: null };
+test('a view request other than GET or POST answers 405', async () => {
+    for (const method of ['PUT', 'PATCH', 'DELETE', 'OPTIONS', 'HEAD']) {
+        const expected = { status: 405, allow: 'GET, POST', cache: 'no-store', type: null, body: null };
         expect([method, await dev('?path=/blog/abc', method)]).toEqual([method, expected]);
         expect([method, await live('?path=/blog/abc', method)]).toEqual([method, expected]);
     }
@@ -74,9 +82,23 @@ test('the dev server and Worker give the same batch answers without D1', async (
         ['?paths=/blog/b.html,/blog/a/,/blog/a', 'GET', { ...base, status: 200, body: { views: { '/blog/a': null, '/blog/b': null } } }],
         ['?paths=/blog/a,', 'GET', { ...base, status: 400, body: { error: 'invalid_path' } }],
         ['?paths=/blog/a&path=/blog/b', 'GET', { ...base, status: 400, body: { error: 'invalid_path' } }],
-        ['?paths=/blog/a,/blog/b', 'POST', { ...base, status: 405, allow: 'GET', type: null, body: null }],
     ] as const) {
         expect(await dev(query, method)).toEqual(expected);
         expect(await live(query, method)).toEqual(expected);
     }
+});
+
+test('the dev server and Worker acknowledge both kinds of beacon without D1', async () => {
+    const expected = { status: 204, allow: null, cache: 'no-store', type: null, body: null };
+    for (const [path, body] of [
+        ['/api/views', { path: '/blog/a' }],
+        ['/api/event', { event: 'contact_click_x', page: '/' }],
+    ] as const) {
+        const init = { method: 'POST', headers: { 'Sec-Fetch-Site': 'same-origin' }, body: JSON.stringify(body) };
+        expect(await devAnswer(path, init)).toEqual(expected);
+        expect(await workerAnswer(path, init)).toEqual(expected);
+    }
+    const rejected = { ...expected, status: 405, allow: 'POST' };
+    expect(await devAnswer('/api/event', { method: 'GET' })).toEqual(rejected);
+    expect(await workerAnswer('/api/event', { method: 'GET' })).toEqual(rejected);
 });

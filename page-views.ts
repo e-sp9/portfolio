@@ -29,7 +29,7 @@ async function showCounts(paths: string[], marksByPath: Map<string, HTMLElement[
         if (!response.ok) return;
         const { views } = (await response.json()) as { views?: number | Record<string, unknown> };
         for (const path of paths) {
-            const count = single ? views : typeof views === 'object' && views?.[pageviewPath(path)];
+            const count = single ? views : typeof views === 'object' && views?.[pageviewPath(path) ?? ''];
             if (!isShownCount(count)) continue;
             for (const mark of marksByPath.get(path)!) {
                 mark.textContent = mark.classList.contains('post-views') ? formatListViews(count) : formatViews(count);
@@ -39,12 +39,44 @@ async function showCounts(paths: string[], marksByPath: Map<string, HTMLElement[
     } catch { }
 }
 
-export async function showPageViews(): Promise<void> {
+function sendView(path: string): void {
+    const key = `viewed:${path}`;
+    try {
+        if (sessionStorage.getItem(key) !== null) return;
+        sessionStorage.setItem(key, '1');
+    } catch { }
+
+    const payload = JSON.stringify({ path });
+    try {
+        if (navigator.sendBeacon?.('/api/views', new Blob([payload], { type: 'application/json' }))) return;
+    } catch { }
+    void fetch('/api/views', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' }, body: payload, keepalive: true,
+    }).catch(() => { });
+}
+
+function trackArticleView(path: string): void {
+    if (navigator.webdriver === true) return;
+    const navigation = performance.getEntriesByType?.('navigation')?.[0] as PerformanceNavigationTiming | undefined;
+    if (navigation?.type === 'reload' || navigation?.type === 'back_forward') return;
+
+    function sendWhenVisible() {
+        if (document.visibilityState !== 'visible') return;
+        document.removeEventListener('visibilitychange', sendWhenVisible);
+        sendView(path);
+    }
+
+    if (document.visibilityState === 'visible') sendView(path);
+    else document.addEventListener('visibilitychange', sendWhenVisible);
+}
+
+async function showPageViews(): Promise<void> {
     const marksByPath = new Map<string, HTMLElement[]>();
-    for (const mark of Array.from(document.querySelectorAll<HTMLElement>('[data-page-views]'))) {
+    const marks = Array.from(document.querySelectorAll<HTMLElement>('[data-page-views]'));
+    for (const mark of marks) {
         const path = mark.dataset.pageViews || location.pathname;
-        const marks = marksByPath.get(path);
-        if (marks) marks.push(mark);
+        const matches = marksByPath.get(path);
+        if (matches) matches.push(mark);
         else marksByPath.set(path, [mark]);
     }
     const paths = [...marksByPath.keys()];
@@ -52,6 +84,11 @@ export async function showPageViews(): Promise<void> {
     for (let i = 0; i < paths.length; i += VIEWS_BATCH_SIZE) {
         batches.push(showCounts(paths.slice(i, i + VIEWS_BATCH_SIZE), marksByPath, paths.length === 1));
     }
+
+    const article = marks.find(mark => !mark.classList.contains('post-views'));
+    const path = article && pageviewPath(article.dataset.pageViews || location.pathname);
+    if (path) trackArticleView(path);
+
     await Promise.all(batches);
 }
 
