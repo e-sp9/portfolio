@@ -412,8 +412,14 @@ for (const dark of [false, true]) {
                 expect(await mark.evaluate(el => {
                     const text = document.createRange();
                     text.selectNodeContents(el);
-                    return text.getBoundingClientRect().left >= el.getBoundingClientRect().left;
-                })).toBe(true);
+                    const textBounds = text.getBoundingClientRect();
+                    const markBounds = el.getBoundingClientRect();
+                    return {
+                        leftFits: textBounds.left >= markBounds.left - 0.01,
+                        rightFits: textBounds.right <= markBounds.right + 0.01,
+                        scrollFits: el.scrollWidth <= el.clientWidth,
+                    };
+                })).toEqual({ leftFits: true, rightFits: true, scrollFits: true });
             }
             if (width === 1280) {
                 const shortTags = after[2]!.tags.flat();
