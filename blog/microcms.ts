@@ -4,6 +4,10 @@
 // a post's images are whatever is set in microCMS, used as they are.
 // ─────────────────────────────────────────────────────────────────────────────
 
+import { BlogSourceError, microCmsAccess, microCmsListQuery, requestMicroCms } from '../microcms-client';
+
+export { BlogSourceError } from '../microcms-client';
+
 export interface Post {
     /** microCMS content ID; the article is served at /blog/<id> */
     id: string;
@@ -33,11 +37,6 @@ export interface MediaImage {
     height: number;
 }
 
-/** A problem with the content source, worded so it can be printed as is */
-export class BlogSourceError extends Error {
-    override name = 'BlogSourceError';
-}
-
 interface ApiPost {
     id: string;
     title: string;
@@ -65,91 +64,23 @@ interface ApiList {
 
 const ENDPOINT = 'blogs';
 const FIELDS = 'id,title,description,content,publishedAt,revisedAt,category.name,category.slug,tags.name,eyecatch,ogImage';
-const PAGE_SIZE = 100;
 
 /** What a content ID may be made of. It becomes a file name and a URL path. */
 const POST_ID = /^[\w-]+$/;
 
 type Env = Record<string, string | undefined>;
 
-interface Access {
-    domain: string;
-    apiKey: string;
-}
-
-/** Names of the credentials that are not set. They are kept in the local .env and in GitHub Secrets. */
-function missingCredentials(env: Env): string[] {
-    return ['MICROCMS_SERVICE_DOMAIN', 'MICROCMS_API_KEY'].filter((name) => !env[name]);
-}
-
-/** The service domain with the key, or the error that says what is wrong with them. */
-function access(env: Env): Access {
-    const domain = env.MICROCMS_SERVICE_DOMAIN;
-    const apiKey = env.MICROCMS_API_KEY;
-    if (!domain || !apiKey) {
-        throw new BlogSourceError(
-            `Missing ${missingCredentials(env).join(' and ')}. The blog is built from microCMS: ` +
-            'set both variables in .env, or as GitHub Secrets for the deploy workflow.',
-        );
-    }
-    // The key is only ever sent to <domain>.microcms.io
-    if (!/^[a-z0-9-]+$/i.test(domain)) {
-        throw new BlogSourceError('MICROCMS_SERVICE_DOMAIN must be the subdomain only: the "xxx" of xxx.microcms.io.');
-    }
-    return { domain, apiKey };
-}
-
 /** Fetches every published post, newest first. */
 export async function fetchPosts(env: Env = process.env): Promise<Post[]> {
-    const reader = access(env);
+    const reader = microCmsAccess(env, 'The blog is built from microCMS');
     const posts: Post[] = [];
     for (;;) {
-        const query = new URLSearchParams({
-            fields: FIELDS,
-            orders: '-publishedAt',
-            limit: String(PAGE_SIZE),
-            offset: String(posts.length),
-        });
-        const response = await request(reader, `/${ENDPOINT}`, `https://${reader.domain}.microcms.io/api/v1/${ENDPOINT}?${query}`);
+        const query = microCmsListQuery(FIELDS, '-publishedAt', posts.length);
+        const response = await requestMicroCms(reader, ENDPOINT, query, 'Check MICROCMS_SERVICE_DOMAIN and MICROCMS_API_KEY.');
         const page = (await response.json()) as ApiList;
         posts.push(...page.contents.map(toPost));
         if (page.contents.length === 0 || posts.length >= page.totalCount) return posts;
     }
-}
-
-/**
- * One read from microCMS. Returns its answer once microCMS has accepted the request; anything else is an error.
- * Errors name the request (`what`) and never the URL, so the service domain and the key stay out of logs.
- */
-async function request(access: Access, what: string, url: string): Promise<Response> {
-    let response: Response;
-    try {
-        response = await fetch(url, {
-            headers: { 'X-MICROCMS-API-KEY': access.apiKey },
-            // A redirect would take the key to another host
-            redirect: 'error',
-            signal: AbortSignal.timeout(15_000),
-        });
-    } catch (error) {
-        const code = (error as { code?: unknown }).code;
-        const reason = typeof code === 'string' ? code : (error as Error).name;
-        throw new BlogSourceError(`No answer from microCMS for ${what} (${reason}).`);
-    }
-    if (!response.ok) throw await refusal(response, access, what);
-    return response;
-}
-
-/** The error for an answer that is not a success. */
-async function refusal(response: Response, { domain, apiKey }: Access, what: string): Promise<BlogSourceError> {
-    // microCMS explains itself in `message`. It is quoted as one short line, without the domain or the key should it repeat them.
-    const body = (await response.json().catch(() => null)) as { message?: unknown } | null;
-    const message = typeof body?.message === 'string'
-        ? body.message.replaceAll(domain, '***').replaceAll(apiKey, '***').replace(/\s+/g, ' ').trim().slice(0, 200)
-        : '';
-    const said = message && ` It said: ${message.replace(/\.?$/, '.')}`;
-    // These mean a wrong key, a key without the permission, or a wrong service
-    const check = [401, 403, 404].includes(response.status) ? ' Check MICROCMS_SERVICE_DOMAIN and MICROCMS_API_KEY.' : '';
-    return new BlogSourceError(`microCMS answered ${response.status} for ${what}.${said}${check}`);
 }
 
 function toPost(post: ApiPost): Post {
