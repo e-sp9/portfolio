@@ -81,7 +81,7 @@ gh secret set MICROCMS_API_KEY
 - ほかのホストからの転送では、`http://` やポート付きの URL も `https://` の既定のポートへ1回で転送します。スキームとポートをそろえるのはこの転送のときだけで、`e-sp9.dev` へのリクエストは、Worker はホスト名だけを見て、`http://` でもポート付きでもそのまま返します。
 - 旧ドメインの転送に、Cloudflare の Redirect Rules や Page Rules は使いません。Worker が転送するので要らず、使うと転送の決まりが2か所に分かれるためです。
 - `esp-9.dev` と `www.esp-9.dev` を `routes` から外さないでください。wrangler（4.65）は `routes` のカスタムドメインを、この Worker のカスタムドメインの全体として Cloudflare に送ります。外すと、次のデプロイで旧ドメインが Worker から外れ、旧 URL が転送されなくなるおそれがあります。
-- GitHub Actions のデプロイでは、wrangler は確認を出さずに、`routes` のホスト名にある DNS レコードや、ほかの Worker に付いたカスタムドメインを置き換えます。`e-sp9.dev` と `www.e-sp9.dev` には Worker のほかに使うレコードを作らないでください。
+- GitHub Actions のデプロイでは、wrangler は確認を出さずに、`routes` のホスト名でぶつかる DNS レコード（A、AAAA、CNAME）や、ほかの Worker に付いたカスタムドメインを置き換えます。`e-sp9.dev` と `www.e-sp9.dev` には A、AAAA、CNAME のレコードを作らないでください。MX と TXT のレコードはぶつかりません。
 - 旧ドメインの転送と `routes` の2つは残し続けます。Google のサイト移転のガイドは、転送を原則として少なくとも1年残すように勧めています。Search Console のアドレス変更ツールの案内では少なくとも 180 日で、Google 検索から旧 URL への流入が続くならそれより長く残します。そのあいだ `esp-9.dev` のドメインの登録を更新し続けてください。アドレス変更ツールの案内は旧ドメインの登録を少なくとも1年続けることも勧めています。
 
 ### esp-9.dev から e-sp9.dev への切り替え（#131）
@@ -92,7 +92,7 @@ gh secret set MICROCMS_API_KEY
 
 | | PR | 中身 |
 | --- | --- | --- |
-| ステップ 1 | 準備の PR（`Refs #131`） | `routes` に4つのカスタムドメインを入れる。`e-sp9.dev` と `esp-9.dev` のどちらでもサイトを返し、`www.e-sp9.dev` は `https://e-sp9.dev` へ、`www.esp-9.dev` は `https://esp-9.dev` へ 301 で転送する |
+| ステップ 1 | 準備の PR（#133） | `routes` に4つのカスタムドメインを入れる。`e-sp9.dev` と `esp-9.dev` のどちらでもサイトを返し、`www.e-sp9.dev` は `https://e-sp9.dev` へ、`www.esp-9.dev` は `https://esp-9.dev` へ 301 で転送する |
 | ステップ 2 | URL を `e-sp9.dev` にそろえる PR（#132、`Closes #131`） | 上の「ドメイン」のとおり |
 
 1つの PR で切り替えない理由は次の2つです。
@@ -112,7 +112,7 @@ gh secret set MICROCMS_API_KEY
 
 ステップ 1
 
-4. ステップ 1 の PR をマージする。
+4. ステップ 1 の PR（#133）をマージする。
 5. 次のすべてを確かめる。
    - **Actions → Deploy** が成功し、`bun run deploy` のログに4つのカスタムドメイン（`e-sp9.dev (custom domain)` など）が出ている。
    - **Actions → Deploy** に実行中と待機中の実行がなく、最後に成功した実行がステップ 1 のマージ以降のコミットをデプロイしている。ステップ 1 より前のコミットのデプロイは `routes` に旧ドメインの2つしかないので、あとから走ると `e-sp9.dev` と `www.e-sp9.dev` を Worker から外すおそれがあります。
