@@ -76,7 +76,7 @@ ${page.main}
     </div>
 
 ${page.beforeTheme ?? ''}${THEME_TOGGLE_SCRIPT}
-    <!-- The switch in 3D, once the page has loaded (theme-switch.ts) -->
+    <!-- Loads the 3D switch on the first press (theme-switch.ts) -->
     <script type="module" src="/theme-switch.js"></script>
 </body>
 

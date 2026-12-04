@@ -1,7 +1,7 @@
 // ═══════════════════════════════════════════════════════════════════════════════
-// THEME SWITCH: loads the 3D switch (theme-switch-3d.ts, with three.js) once the
-// page has loaded and gone idle, so it never holds up the page. The button
-// draws the same switch in CSS until then, and keeps it without WebGL.
+// THEME SWITCH: loads the 3D switch (theme-switch-3d.ts, with three.js) after
+// the first press, or when the home page with its 3D scene goes idle. The
+// button draws the switch in CSS until then, and keeps it without WebGL.
 // Every page loads this: the top, /things and /hire through their bundles,
 // /blog, /work and 404 as /theme-switch.js.
 // ═══════════════════════════════════════════════════════════════════════════════
@@ -33,12 +33,26 @@ function whenIdle(run: () => void): void {
 }
 
 if (button) {
-    const load = () => whenIdle(() => {
+    const isHome = Boolean(document.getElementById('three-canvas'));
+    const load = () => {
         import('./theme-switch-3d')
-            .then(({ mountSwitch3d }) => mountSwitch3d(button))
+            .then(async ({ mountSwitch3d }) => {
+                if (!isHome) {
+                    // Let the CSS theme change paint before initializing WebGL.
+                    const transition = document.body.getAnimations().find(animation =>
+                        animation instanceof CSSTransition && animation.transitionProperty === 'background-color');
+                    await transition?.finished.catch(() => { });
+                }
+                mountSwitch3d(button);
+            })
             // Not loaded (offline, blocked): the CSS switch stays
             .catch(() => { });
-    });
-    if (document.readyState === 'complete') load();
-    else window.addEventListener('load', load, { once: true });
+    };
+    if (isHome) {
+        const loadWhenIdle = () => whenIdle(load);
+        if (document.readyState === 'complete') loadWhenIdle();
+        else window.addEventListener('load', loadWhenIdle, { once: true });
+    } else {
+        button.addEventListener('click', load, { once: true });
+    }
 }

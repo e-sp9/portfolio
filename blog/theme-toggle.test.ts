@@ -19,10 +19,10 @@ for (const [name, render] of pages) {
     test(`${name} includes one shared controller immediately before the 3D switch`, async () => {
         const html = await render();
 
-        expect(html.split(THEME_TOGGLE_SCRIPT)).toHaveLength(2);
-        expect(html).toContain(THEME_TOGGLE_SCRIPT + `
-    <!-- The switch in 3D, once the page has loaded (theme-switch.ts) -->
-    <script type="module" src="/theme-switch.js"></script>`);
+        const parts = html.split(THEME_TOGGLE_SCRIPT);
+        expect(parts).toHaveLength(2);
+        const afterComments = parts[1]!.replace(/^\s*(?:<!--[\s\S]*?-->\s*)*/, '');
+        expect(afterComments.startsWith('<script type="module" src="/theme-switch.js"></script>')).toBe(true);
         expect(html.split("localStorage.setItem('portfolio-theme'")).toHaveLength(2);
     });
 }
