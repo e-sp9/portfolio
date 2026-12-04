@@ -8,6 +8,9 @@
 
 import './console-hire';
 
+// The view count (page-views.ts), loaded only by a page with a mark for it: a blog post
+if (document.querySelectorAll('[data-page-views]').length > 0) import('./page-views').catch(() => { });
+
 const button = document.getElementById('theme-toggle');
 
 function countContactClick(): void {

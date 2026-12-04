@@ -404,6 +404,8 @@ body.blog-page:not(.dark-mode) .blog-link:hover {
 }
 
 .article {
+    /* Holds the view count in its corner (.article-views) */
+    position: relative;
     padding: calc(36 * var(--text-u)) calc(40 * var(--text-u)) calc(48 * var(--text-u));
     background: var(--sheet);
     border: 1px solid var(--border);
@@ -446,6 +448,20 @@ body.blog-page:not(.dark-mode) .blog-link:hover {
 
 .article-revised {
     margin-left: auto;
+}
+
+/* The view count of the post (page-views.ts), in the bottom right corner of the sheet, inside its
+   padding: out of the flow, so it shows without moving anything, at any width */
+.article-views {
+    position: absolute;
+    right: calc(40 * var(--text-u));
+    bottom: calc(18 * var(--text-u));
+    font-size: calc(11 * var(--text-u));
+    line-height: 1;
+    letter-spacing: calc(1 * var(--text-u));
+    color: var(--txt);
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
 }
 
 /* Body: the rich-editor HTML from microCMS, after blog/article.ts.
@@ -946,6 +962,11 @@ body.blog-page #exp-footer {
 
     .article-eyecatch {
         margin: -22px -16px 22px;
+    }
+
+    .article-views {
+        right: 16px;
+        bottom: 11px;
     }
 
     .article-head {

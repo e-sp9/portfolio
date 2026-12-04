@@ -42,7 +42,7 @@
 
    - Zone 側の権限は、`wrangler.jsonc` の `routes` でカスタムドメイン（`e-sp9.dev` / `www.e-sp9.dev` と、旧ドメインの `esp-9.dev` / `www.esp-9.dev`）を設定しているために付けています。ゾーンが2つあるので、**Zone Resources** には両方を入れます。
    - **Account Resources** と **Zone Resources** は「All」ではなく、該当のアカウントとゾーンに絞ってください。
-   - KV・R2・D1 などは使っていないので、それらの権限は不要です。
+   - KV・R2 などは使っていないので、それらの権限は不要です。D1 は閲覧数に使っています（下の「[閲覧数（D1）](#閲覧数d1)」）。
 3. トークンを作成し、表示された値をコピーする（一度しか表示されません）。
 
 初回の実行が権限不足（`Authentication error` など）で失敗した場合は、ログに出た API のパスを確認し、足りない権限だけを追加してください。
@@ -150,6 +150,14 @@ gh secret set MICROCMS_API_KEY
 - ステップ 2 のあとで切り戻すときは、**Workers & Pages → portfolio → Deployments** で、ステップ 1 のバージョン（どちらのドメインでもサイトを返すもの）に戻してください。ステップ 1 より前のバージョンには戻さないでください。そのバージョンは `e-sp9.dev` を `esp-9.dev` へ 301 で転送するので、`esp-9.dev` から `e-sp9.dev` への 301 をキャッシュしたブラウザで転送がループします。
 - ダッシュボードで戻しても `main` はステップ 2 のままなので、次のデプロイ（microCMS の Webhook から起動したものを含む）でステップ 2 がまた公開されます。切り戻したままにするなら、ステップ 2 を戻す PR を `main` にマージしてください。
 - ステップ 1 のデプロイがドメインを付けられずに失敗しても、ステップ 1 の Worker は旧ドメインでサイトを返します。トークンの **Zone Resources** と手順 2 を確かめて直してから、**Actions → Deploy → Run workflow** で実行し直してください。
+
+## 閲覧数（D1）
+
+ブログの記事に出す閲覧数は、D1 のデータベース `portfolio` にあります（`wrangler.jsonc` の `VIEWS_DB`、#137）。Worker はすべてのページの閲覧を D1 に数えますが、ページに出し、`/api/views` で答えるのはブログの記事の数だけです。デプロイは Worker からこのデータベースを使えるようにするだけで、テーブルは作りません。
+
+- テーブルは `VIEWS_DB` を足したデプロイの前に、D1 を編集できる Cloudflare のアカウントで手元から作ってください（`bunx wrangler d1 migrations apply portfolio --remote`）。テーブルがない間は閲覧数を数えず、記事にも出しません。テーブルがなくても、ページの配信とほかの記録は変わりません。
+- D1 で数え始める前の閲覧数を Analytics Engine の記録から足す手順は、[ANALYTICS.md の View counts (D1)](ANALYTICS.md#view-counts-d1) にあります。
+- GitHub Actions のトークン（`CLOUDFLARE_API_TOKEN`）で、D1 を使う Worker をデプロイできるかは確かめていません。権限不足で失敗した場合は、「[1. Cloudflare の API トークンを作成する](#1-cloudflare-の-api-トークンを作成する)」のとおりログに出た API のパスを確認し、D1 の権限だけを足してください。テーブルの作成と閲覧数の追加はこのトークンでは行わないので、そのための権限は要りません。
 
 ## microCMS の Webhook
 

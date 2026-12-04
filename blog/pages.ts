@@ -243,6 +243,7 @@ export async function renderPost(posts: Post[], index: number, previews: Readonl
             <div class="article-body">
 ${body}
             </div>
+            <span class="article-views" data-page-views hidden></span>
         </article>
 
         <nav class="article-nav" aria-label="Other posts">

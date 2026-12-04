@@ -5,6 +5,7 @@ import { serveBlog, serveDiscovery } from "./blog/dev";
 import { serveBlogStyles } from "./blog/site";
 import { serveWork } from "./work/site";
 import { serveNotFound, serveNotFoundStyles } from "./not-found/page";
+import { answerViewsWithoutD1 } from "./page-views-api";
 
 /** A missing post or case gets the 404 page, as in production */
 const orNotFound = (serve: (req: Request) => Promise<Response>) => async (req: Request) => {
@@ -38,6 +39,9 @@ Bun.serve({
       const { outputs } = await Bun.build({ entrypoints: ["./theme-switch.ts"] });
       return new Response(outputs[0]);
     },
+    // The view count lives in D1, which only the Worker reaches: here /api/views answers as the
+    // Worker does without its binding, so a post shows no count and the console no error
+    "/api/views": answerViewsWithoutD1,
   },
   // Serve everything under ./public (3D models etc.) so adding a model
   // requires no server changes.
