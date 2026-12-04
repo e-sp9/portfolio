@@ -1,5 +1,6 @@
 import { Database } from 'bun:sqlite';
 import { afterAll, beforeAll, expect, test } from 'bun:test';
+import { basename } from 'node:path';
 import { chromium, type Browser, type BrowserContextOptions, type Page, type Route } from '@playwright/test';
 import post from './blog/fixtures/theme-toggle/post.json';
 import { renderIndex as renderBlogIndex, renderPost } from './blog/pages';
@@ -9,21 +10,27 @@ import { SEED } from './cms/seed';
 import hire from './hire.html';
 import index from './index.html';
 import { serveNotFound, serveNotFoundStyles } from './not-found/page';
-import { formatViews, isShownCount } from './page-views';
+import { formatListViews, formatViews, isShownCount } from './page-views';
 import things from './things.html';
 import { renderCase, renderIndex as renderWorkIndex } from './work/pages';
 import { workFiles } from './work/site';
 import worker from './worker';
 
-// The view count on blog posts (Issue #137): where it shows, when it stays hidden, that showing it
-// moves nothing, and that no other page shows or asks for one. /api/views is answered in the
+// Counts on blog lists and articles: requests, layout, and visibility. /api/views is mocked in the
 // browser (page.route), except in the last test, which goes through worker.ts and a D1 of SQLite.
 
-const posts = Array.from({ length: POSTS_PER_PAGE + 1 }, (_, i) => ({
+const tagSets = [
+    ['TypeScript', 'JavaScript', 'Cloudflare Workers', '長いタグを含む検証', 'アクセシビリティ'],
+    [],
+    ['ガジェット', 'キーボード', 'デスク'],
+    ['Playwright'],
+];
+const posts = Array.from({ length: POSTS_PER_PAGE + 4 }, (_, i) => ({
     ...post,
     id: `post-${i}`,
     title: `閲覧数を控えめに表示する記事 ${i + 1}`,
     category: i === 0 ? 'productivity' : post.category,
+    tags: tagSets[i % POSTS_PER_PAGE % tagSets.length]!,
     content: '<p>本文の段落です。閲覧数はシートの右下に出ます。</p>'.repeat(3),
 }));
 const works = SEED.works;
@@ -32,7 +39,8 @@ const article = `/blog/${posts[0]!.id}`;
 /** Where a post shows its count: the corner of its sheet */
 const MARK = '.article > .article-views';
 /** Every other page: none shows a count */
-const OTHERS = ['/', '/blog', '/blog/page/2', '/work', `/work/${slug}`, '/things', '/hire', '/404'];
+const OTHERS = ['/', '/work', `/work/${slug}`, '/things', '/hire', '/404'];
+const LIST_MARK = '.post-foot > .post-views';
 
 const html = (body: string, status = 200) => () => new Response(body, { status, headers: { 'Content-Type': 'text/html; charset=utf-8' } });
 const css = (body: string) => () => new Response(body, { headers: { 'Content-Type': 'text/css; charset=utf-8' } });
@@ -40,22 +48,28 @@ const css = (body: string) => () => new Response(body, { headers: { 'Content-Typ
 let browser: Browser;
 let server: ReturnType<typeof Bun.serve>;
 const pages = new Map<string, () => Response>();
+const batchPaths = Array.from({ length: 21 }, (_, i) => `/blog/batch-${i}`);
 
 beforeAll(async () => {
     const [blogCss, workCss, articleHtml, themeSwitch] = await Promise.all([
         blogFiles(posts).get('blog.css')!() as Promise<string>,
         workFiles(works).get('work.css')!() as Promise<string>,
         renderPost(posts, 0),
-        Bun.build({ entrypoints: [`${import.meta.dir}/theme-switch.ts`], minify: true }).then(({ outputs }) => outputs[0]!.text()),
+        Bun.build({ entrypoints: [`${import.meta.dir}/theme-switch.ts`], minify: true, splitting: true, naming: { chunk: '[name]-[hash].[ext]' } }),
     ]);
     pages.set('/blog', html(renderBlogIndex(posts)));
     pages.set('/blog/page/2', html(renderBlogIndex(posts, 2)));
+    pages.set('/fixture/batches', html(`<!doctype html><script type="module" src="/theme-switch.js"></script>${
+        [...batchPaths, batchPaths[0]].map(path => `<span data-page-views="${path}" hidden></span>`).join('')
+    }`));
     pages.set(article, html(articleHtml));
     pages.set('/work', html(renderWorkIndex(works)));
     pages.set(`/work/${slug}`, html(renderCase(works, 0)));
     pages.set('/blog.css', css(blogCss));
     pages.set('/work.css', css(workCss));
-    pages.set('/theme-switch.js', () => new Response(themeSwitch, { headers: { 'Content-Type': 'text/javascript' } }));
+    for (const output of themeSwitch.outputs) {
+        pages.set(`/${basename(output.path)}`, () => new Response(output, { headers: { 'Content-Type': 'text/javascript' } }));
+    }
     server = Bun.serve({
         hostname: '127.0.0.1',
         port: 0,
@@ -87,15 +101,28 @@ async function open(path: string, answer: (route: Route) => Promise<void>, optio
     await page.route('https://**/*', route => route.abort());
     await page.route('**/models/**', route => route.fulfill({ status: 404 }));
     const asked: string[] = [];
+    const scripts: string[] = [];
+    page.on('request', request => {
+        const { pathname } = new URL(request.url());
+        if (/\/page-views-[^/]+\.js$/.test(pathname)) scripts.push(pathname);
+    });
     await page.route(url => url.pathname === '/api/views', route => {
-        asked.push(new URL(route.request().url()).searchParams.get('path') ?? '');
+        const params = new URL(route.request().url()).searchParams;
+        asked.push(params.get('path') ?? `paths=${params.get('paths')}`);
         return answer(route);
     });
     await page.goto(new URL(path, server.url).href);
-    return { page, asked, close: () => context.close() };
+    return { page, asked, scripts, close: () => context.close() };
 }
 
 const json = (views: unknown) => (route: Route) => route.fulfill({ json: { path: '/', views }, headers: { 'Cache-Control': 'no-store' } });
+const listJson = (views: Record<string, unknown>) => (route: Route) => route.fulfill({ json: { views } });
+const listCounts = (start: number) => ({
+    [`/blog/post-${start}`]: 1926,
+    [`/blog/post-${start + 1}`]: 1,
+    [`/blog/post-${start + 2}`]: 0,
+    [`/blog/post-${start + 3}`]: null,
+});
 
 test('a count reads 1 view, 1,712 views; only a whole number of 1 or more is shown', () => {
     expect([1, 2, 1712, 1234567].map(formatViews)).toEqual(['1 view', '2 views', '1,712 views', '1,234,567 views']);
@@ -122,11 +149,28 @@ test('a blog post shows its count once, in the corner of its sheet', async () =>
 }, 60_000);
 
 test.each(OTHERS)('%s has no count and never asks for one', async path => {
-    const { page, asked, close } = await open(path, json(1712));
+    const { page, asked, scripts, close } = await open(path, json(1712));
     try {
         await page.waitForLoadState('networkidle');
         if (path === '/') await page.locator('#model-retry:not([hidden])').waitFor();
-        expect([await page.locator('[data-page-views], .ef-views, .article-views').count(), asked]).toEqual([0, []]);
+        expect([await page.locator('[data-page-views], .ef-views, .article-views').count(), asked, scripts]).toEqual([0, [], []]);
+    } finally {
+        await close();
+    }
+}, 30_000);
+
+test('the list uses compact notation for counts of a million or more', () => {
+    expect([1, 1926, 999_999, 1_000_000, 1_200_000, Number.MAX_SAFE_INTEGER].map(formatListViews)).toEqual([
+        '1 view', '1,926 views', '999,999 views', '1M views', '1.2M views', '9007.2T views',
+    ]);
+});
+
+test('an article shows a count of a million or more in full', async () => {
+    const { page, asked, close } = await open(article, json(1_200_000));
+    try {
+        await page.locator(MARK).waitFor();
+        expect(await page.locator(MARK).textContent()).toBe('1,200,000 views');
+        expect(asked).toEqual([article]);
     } finally {
         await close();
     }
@@ -254,6 +298,171 @@ function contrast(page: Page, selector: string) {
         return (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05);
     });
 }
+
+test.each([['/blog', 0, POSTS_PER_PAGE], ['/blog/page/2', POSTS_PER_PAGE, 4]] as const)(
+    '%s asks for one batch and shows positive counts only', async (path, start, size) => {
+        const { page, asked, scripts, close } = await open(path, listJson(listCounts(start)));
+        try {
+            await page.locator(LIST_MARK).first().waitFor();
+            await page.waitForLoadState('networkidle');
+            const marks = page.locator(LIST_MARK);
+            expect(await marks.allTextContents()).toEqual(['1,926 views', '1 view', ...Array(size - 2).fill('')]);
+            expect(await page.locator(`${LIST_MARK}:visible`).count()).toBe(2);
+            expect(asked).toEqual([`paths=${Array.from({ length: size }, (_, i) => `/blog/post-${start + i}`).join(',')}`]);
+            expect(scripts).toHaveLength(1);
+        } finally {
+            await close();
+        }
+    }, 30_000,
+);
+
+test.each([
+    ['a failed request', (route: Route) => route.abort(), true],
+    ['an invalid count', listJson({ '/blog/post-0': 1.5, '/blog/post-1': '13' }), true],
+    ['scripts off', listJson(listCounts(0)), false],
+] as const)('the list keeps its counts hidden with %s', async (_, answer, javaScriptEnabled) => {
+    const { page, asked, close } = await open('/blog', answer, { javaScriptEnabled });
+    try {
+        await page.waitForLoadState('networkidle');
+        expect(await page.locator(`${LIST_MARK}:visible`).count()).toBe(0);
+        expect(await page.locator(LIST_MARK).allTextContents()).toEqual(Array(POSTS_PER_PAGE).fill(''));
+        expect(asked).toHaveLength(javaScriptEnabled ? 1 : 0);
+    } finally {
+        await close();
+    }
+}, 30_000);
+
+test('repeated marks share a count and 21 unique paths use two requests', async () => {
+    const { page, asked, close } = await open('/fixture/batches', route => {
+        const paths = new URL(route.request().url()).searchParams.get('paths')!.split(',');
+        return listJson(Object.fromEntries(paths.map(path => [path, Number(path.split('-').at(-1)) + 1])))(route);
+    });
+    try {
+        await page.waitForLoadState('networkidle');
+        expect(asked.sort()).toEqual([`paths=${batchPaths.slice(0, 20).join(',')}`, `paths=${batchPaths[20]}`]);
+        const marks = page.locator('[data-page-views]');
+        expect(await marks.allTextContents()).toEqual([...batchPaths.map((_, i) => formatViews(i + 1)), '1 view']);
+        expect(await page.locator('[data-page-views][hidden]').count()).toBe(0);
+    } finally {
+        await close();
+    }
+}, 30_000);
+
+function listLayout(page: Page) {
+    return page.locator('.post').evaluateAll(cards => cards.map(card => {
+        const box = (el: Element | Range) => el.getBoundingClientRect().toJSON();
+        const mark = card.querySelector('.post-views')!;
+        const tags = Array.from(card.querySelectorAll('.post-tags li'), tag => {
+            const range = document.createRange();
+            range.selectNodeContents(tag);
+            return Array.from(range.getClientRects(), rect => rect.toJSON());
+        });
+        return { card: box(card), mark: box(mark), tags };
+    }));
+}
+
+for (const dark of [false, true]) {
+    test.each([375, 768, 1280])(`the ${dark ? 'dark' : 'light'} list at %dpx shows counts without shifts, overlap or overflow`, async width => {
+        let release!: () => void;
+        const held = new Promise<void>(resolve => { release = resolve; });
+        const counts = { ...listCounts(0), '/blog/post-4': 999_999, '/blog/post-5': Number.MAX_SAFE_INTEGER };
+        const { page, close } = await open('/blog', async route => {
+            await held;
+            await listJson(counts)(route);
+        }, { dark, viewport: { width, height: 800 } });
+        try {
+            const readShifts = await page.evaluateHandle(() => {
+                const shifts: { startTime: number; value: number }[] = [];
+                new PerformanceObserver(list => {
+                    shifts.push(...list.getEntries() as unknown as typeof shifts);
+                }).observe({ type: 'layout-shift', buffered: true });
+                return shifts;
+            });
+            await page.locator('.posts-grid').evaluate(async grid => {
+                await document.fonts.ready;
+                await Promise.all(grid.getAnimations({ subtree: true }).map(animation => animation.finished));
+            });
+            const before = await listLayout(page);
+            expect(before.slice(0, 3).map(item => item.tags.length)).toEqual([5, 0, 3]);
+            expect(await page.locator(`${LIST_MARK}:visible`).count()).toBe(0);
+            const releasedAt = await page.evaluate(() => performance.now());
+            release();
+            const marks = page.locator(LIST_MARK);
+            await marks.nth(5).waitFor();
+            await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+            const after = await listLayout(page);
+            expect(after).toEqual(before);
+            expect(await readShifts.evaluate((shifts, since) => shifts.filter(shift => shift.startTime >= since)
+                .reduce((sum, shift) => sum + shift.value, 0), releasedAt)).toBe(0);
+            expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(width);
+            for (const { card, mark, tags } of after) {
+                expect(mark.right).toBeLessThan(card.right);
+                expect(mark.left).toBeGreaterThan(card.left);
+                expect(mark.bottom).toBeLessThan(card.bottom);
+                for (const tag of tags.flat()) expect(tag.right).toBeLessThanOrEqual(mark.left);
+            }
+            for (const a of after) {
+                for (const b of after.filter(other => other.card.top === a.card.top)) {
+                    expect(a.mark.bottom).toBeCloseTo(b.mark.bottom, 1);
+                }
+            }
+            for (const [i, label] of [[4, '999,999 views'], [5, '9007.2T views']] as const) {
+                const mark = marks.nth(i);
+                expect(await mark.textContent()).toBe(label);
+                expect(await mark.evaluate(el => {
+                    const text = document.createRange();
+                    text.selectNodeContents(el);
+                    const textBounds = text.getBoundingClientRect();
+                    const markBounds = el.getBoundingClientRect();
+                    return {
+                        leftFits: textBounds.left >= markBounds.left - 0.01,
+                        rightFits: textBounds.right <= markBounds.right + 0.01,
+                        scrollFits: el.scrollWidth <= el.clientWidth,
+                    };
+                })).toEqual({ leftFits: true, rightFits: true, scrollFits: true });
+            }
+            if (width === 1280) {
+                const shortTags = after[2]!.tags.flat();
+                expect(shortTags).toHaveLength(3);
+                expect(new Set(shortTags.map(tag => tag.top)).size).toBe(1);
+            }
+            expect(await page.evaluate(() => document.body.classList.contains('dark-mode'))).toBe(dark);
+            expect(await contrast(page, `${LIST_MARK}:not([hidden]) >> nth=0`)).toBeGreaterThanOrEqual(4.5);
+        } finally {
+            release();
+            await close();
+        }
+    }, 60_000);
+}
+
+test('a list card can be opened from its count and does not print it', async () => {
+    const { page, close } = await open('/blog', listJson(listCounts(0)));
+    try {
+        const mark = page.locator(LIST_MARK).first();
+        await mark.waitFor();
+        await page.emulateMedia({ media: 'print' });
+        expect(await mark.evaluate(el => getComputedStyle(el).display)).toBe('none');
+        const pdftotext = Bun.which('pdftotext');
+        if (pdftotext) {
+            const pdf = await page.pdf({ format: 'A4' });
+            const command = Bun.spawn([pdftotext, '-', '-'], { stdin: pdf, stdout: 'pipe' });
+            const text = await new Response(command.stdout).text();
+            expect(await command.exited).toBe(0);
+            expect(text).toContain(posts[0]!.title);
+            expect(text).not.toContain('1,926 views');
+        }
+        await page.emulateMedia({ media: 'screen' });
+        const link = page.locator('.post-link').first();
+        await link.focus();
+        expect(await link.evaluate(el => el.matches(':focus-visible'))).toBe(true);
+        const box = (await mark.boundingBox())!;
+        await page.mouse.move(box.x + box.width - 8, box.y + box.height / 2);
+        expect(await link.evaluate(el => el.matches(':hover'))).toBe(true);
+        await Promise.all([page.waitForURL(url => url.pathname === article), page.mouse.click(box.x + box.width - 8, box.y + box.height / 2)]);
+    } finally {
+        await close();
+    }
+}, 30_000);
 
 for (const dark of [false, true]) {
     test.each([375, 1280])(`in the ${dark ? 'dark' : 'light'} theme at %dpx, a post shows its count at 4.5:1 or more`, async width => {

@@ -224,22 +224,29 @@ normalized path of the form `/blog/<id>` is answered; the counts D1 keeps for `/
 
 | Request | Status | Body | Cache-Control |
 | --- | --- | --- | --- |
-| `path` missing, empty, longer than 256 characters, or not a blog post once normalized (any other page, and anything `pageviewPath` gives `unknown` for: a scheme, control characters, a query, `/blog/page/1`, …) | 400 | `{"error":"invalid_path"}` | `no-store` |
+| Missing, repeated or combined `path` / `paths`, or an invalid path or list | 400 | `{"error":"invalid_path"}` | `no-store` |
 | No binding, or D1 fails | 200 | `{"path":"/blog/abc","views":null}` | `no-store` |
 | Otherwise | 200 | `{"path":"/blog/abc","views":1712}`, `0` for a path never counted | `public, max-age=60, s-maxage=60` |
 | A method other than GET | 405 with `Allow: GET` | none | `no-store` |
 
+`GET /api/views?paths=/blog/a,/blog/b` reads multiple counts in one D1 query. Give 1 to 20
+comma-separated paths before deduplication, with at most 256 characters per path and 5,139
+characters total after URL decoding. Empty entries, control characters and paths that do
+not normalize to a blog post are invalid in either form. The Worker deduplicates and sorts
+the normalized paths. The response has the form `{"views":{"/blog/a":1926,"/blog/b":0}}`,
+with `0` for unrecorded paths. An unsafe count becomes `null`. If D1 is unavailable or the query
+fails, every requested count is `null`. Any response containing a `null` count uses `no-store`.
+
 JSON answers carry `X-Content-Type-Options: nosniff` and no `Access-Control-Allow-Origin`: only
 the site's own pages read them. The Worker and the dev server (`index.ts`) answer with the same code
-(`page-views-api.ts`); the dev server has no D1, so it answers as the Worker without the binding. A count is kept for 60 seconds in the Workers cache
-(`caches.default`) under its normalized path, so D1 is read at most about once a minute per path and
-data center; refusals and `null` are not kept.
+(`page-views-api.ts`). The dev server has no D1 binding. The Workers cache (`caches.default`)
+keeps successful counts for 60 seconds per normalized path or sorted set of paths, depending on
+the query parameter.
 
-`page-views.ts` writes the count into the elements marked `data-page-views`. Only a blog post
-(`/blog/<id>`) has one, in the bottom right corner of its sheet, and `theme-switch.ts` loads
-`page-views.ts` only on a page with a mark, so no other page asks `/api/views`. The count never
-prints. The mark comes hidden and shows only a count of 1 or more (`1 view`, `1,712 views`): with
-`0`, `null`, an error, scripts off, or the dev server (no D1), nothing shows.
+`page-views.ts` fills the `data-page-views` marks at the bottom right of each blog list card
+and article sheet. It uses `path` for one unique path and `paths` in batches of up to 20 for multiple
+paths. `theme-switch.ts` loads it only on pages with a mark. The mark stays hidden until a
+positive safe integer arrives (`1 view`, `1,926 views`) and stays hidden in print.
 
 ### Creating the tables and adding the earlier views
 

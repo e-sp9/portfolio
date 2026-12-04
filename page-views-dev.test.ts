@@ -67,3 +67,16 @@ test('a method other than GET answers 405 with Allow: GET', async () => {
         expect([method, await live('?path=/blog/abc', method)]).toEqual([method, expected]);
     }
 });
+
+test('the dev server and Worker give the same batch answers without D1', async () => {
+    const base = { allow: null, cache: 'no-store', type: 'application/json; charset=utf-8' };
+    for (const [query, method, expected] of [
+        ['?paths=/blog/b.html,/blog/a/,/blog/a', 'GET', { ...base, status: 200, body: { views: { '/blog/a': null, '/blog/b': null } } }],
+        ['?paths=/blog/a,', 'GET', { ...base, status: 400, body: { error: 'invalid_path' } }],
+        ['?paths=/blog/a&path=/blog/b', 'GET', { ...base, status: 400, body: { error: 'invalid_path' } }],
+        ['?paths=/blog/a,/blog/b', 'POST', { ...base, status: 405, allow: 'GET', type: null, body: null }],
+    ] as const) {
+        expect(await dev(query, method)).toEqual(expected);
+        expect(await live(query, method)).toEqual(expected);
+    }
+});

@@ -1,15 +1,20 @@
 // ═══════════════════════════════════════════════════════════════════════════════
-// PAGE VIEWS: the view count of the page (GET /api/views, worker.ts), written into
-// every element marked data-page-views: on a blog post, the corner of its sheet
-// (blog/pages.ts). The mark comes hidden and stays hidden unless the count is 1 or
-// more, so nothing shows with scripts off, offline, at 0, or on the dev server,
-// which has no D1. theme-switch.ts loads this only on a page with a mark. To show
-// the count on more pages, mark them, and let /api/views answer for their paths.
+// PAGE VIEWS: blog post counts in the list cards and the article sheet.
+// theme-switch.ts loads this only on pages with a data-page-views mark.
 // ═══════════════════════════════════════════════════════════════════════════════
+
+import { pageviewPath } from './analytics';
+
+const VIEWS_BATCH_SIZE = 20;
+const COMPACT_VIEWS = new Intl.NumberFormat('en-US', { notation: 'compact', maximumFractionDigits: 1, useGrouping: false });
 
 /** "1 view", "1,234 views" */
 export function formatViews(views: number): string {
     return `${views.toLocaleString('en-US')} ${views === 1 ? 'view' : 'views'}`;
+}
+
+export function formatListViews(views: number): string {
+    return views < 1_000_000 ? formatViews(views) : `${COMPACT_VIEWS.format(views)} views`;
 }
 
 /** A count worth showing: a whole number of 1 or more */
@@ -17,20 +22,38 @@ export function isShownCount(views: unknown): views is number {
     return Number.isSafeInteger(views) && (views as number) >= 1;
 }
 
-/** Fills the marks of the page, if any; never throws, wherever it runs */
-export async function showPageViews(): Promise<void> {
+async function showCounts(paths: string[], marksByPath: Map<string, HTMLElement[]>, single: boolean): Promise<void> {
     try {
-        const marks = document.querySelectorAll<HTMLElement>('[data-page-views]');
-        if (marks.length === 0) return;
-        const response = await fetch(`/api/views?path=${encodeURIComponent(location.pathname)}`);
+        const query = single ? 'path' : 'paths';
+        const response = await fetch(`/api/views?${query}=${encodeURIComponent(paths.join(','))}`);
         if (!response.ok) return;
-        const { views } = (await response.json()) as { views?: unknown };
-        if (!isShownCount(views)) return;
-        for (const mark of Array.from(marks)) {
-            mark.textContent = formatViews(views);
-            mark.hidden = false;
+        const { views } = (await response.json()) as { views?: number | Record<string, unknown> };
+        for (const path of paths) {
+            const count = single ? views : typeof views === 'object' && views?.[pageviewPath(path)];
+            if (!isShownCount(count)) continue;
+            for (const mark of marksByPath.get(path)!) {
+                mark.textContent = mark.classList.contains('post-views') ? formatListViews(count) : formatViews(count);
+                mark.hidden = false;
+            }
         }
     } catch { }
 }
 
-void showPageViews();
+export async function showPageViews(): Promise<void> {
+    const marksByPath = new Map<string, HTMLElement[]>();
+    for (const mark of Array.from(document.querySelectorAll<HTMLElement>('[data-page-views]'))) {
+        const path = mark.dataset.pageViews || location.pathname;
+        const marks = marksByPath.get(path);
+        if (marks) marks.push(mark);
+        else marksByPath.set(path, [mark]);
+    }
+    const paths = [...marksByPath.keys()];
+    const batches: Promise<void>[] = [];
+    for (let i = 0; i < paths.length; i += VIEWS_BATCH_SIZE) {
+        batches.push(showCounts(paths.slice(i, i + VIEWS_BATCH_SIZE), marksByPath, paths.length === 1));
+    }
+    await Promise.all(batches);
+}
+
+// The formatter is also imported by Bun tests.
+if (typeof document !== 'undefined') void showPageViews();

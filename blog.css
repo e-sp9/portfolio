@@ -390,9 +390,39 @@ body.blog-page:not(.dark-mode) .blog-link:hover {
     color: var(--txt);
 }
 
-.post .post-tags {
+.post-foot {
+    display: flex;
+    align-items: flex-end;
+    justify-content: space-between;
+    gap: calc(8 * var(--text-u));
     margin-top: auto;
     padding-top: calc(2 * var(--text-u));
+}
+
+.post-foot .post-tags {
+    min-width: 0;
+    overflow-wrap: anywhere;
+}
+
+.post-views {
+    display: block;
+    /* Both "999,999 views" and the longest compact count occupy 13 characters.
+       Allow a fraction of a pixel for glyph rounding. */
+    flex: 0 0 calc(13ch + 13 * var(--text-u) + 0.1px);
+    min-width: 0;
+    min-height: 1.6em;
+    margin-left: auto;
+    text-align: right;
+    font-size: calc(11 * var(--text-u));
+    line-height: 1.6;
+    letter-spacing: calc(1 * var(--text-u));
+    font-variant-numeric: tabular-nums;
+    color: var(--txt);
+    white-space: nowrap;
+}
+
+.post-views[hidden] {
+    visibility: hidden;
 }
 
 /* ─── Article ────────────────────────────────────────────────────────────── */
