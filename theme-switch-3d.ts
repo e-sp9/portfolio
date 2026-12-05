@@ -5,7 +5,7 @@ import * as THREE from 'three';
 // A Japanese wall light switch: a tall plate with one small rocker in the
 // middle (after the Panasonic WNP5101MWP). In light mode the upper half of the
 // rocker is pressed in, in dark mode the lower half. theme-switch.ts loads this
-// after the page; until then, and without WebGL, the button draws the same
+// when needed; until then, and without WebGL, the button draws the same
 // switch in CSS (style.css). Sizes are in millimetres.
 // ═══════════════════════════════════════════════════════════════════════════════
 
