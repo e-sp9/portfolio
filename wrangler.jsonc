@@ -6,8 +6,7 @@
 		"nodejs_compat"
 	],
 	"main": "worker.ts",
-	"analytics_engine_datasets": [{ "binding": "EVENTS", "dataset": "portfolio_events" }],
-	// The view count each page shows (worker.ts, migrations/, docs/ANALYTICS.md)
+	// Blog view counts and daily contact clicks (migrations/, docs/ANALYTICS.md)
 	"d1_databases": [
 		{
 			"binding": "VIEWS_DB",
@@ -19,7 +18,8 @@
 	"assets": {
 		"directory": "./dist",
 		"binding": "ASSETS",
-		// Run the Worker first for host redirects, event beacons, and pageview tracking.
+		// Keep the Worker first for the legacy host redirects. Once they move to Cloudflare
+		// Redirect Rules, only /api/* needs to run the Worker first.
 		"run_worker_first": true,
 		// A path with no file gets dist/404.html, with status 404 (not-found/page.ts)
 		"not_found_handling": "404-page"

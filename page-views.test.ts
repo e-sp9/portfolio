@@ -17,7 +17,7 @@ import { workFiles } from './work/site';
 import worker from './worker';
 
 // Counts on blog lists and articles: requests, layout, and visibility. /api/views is mocked in the
-// browser (page.route), except in the last test, which goes through worker.ts and a D1 of SQLite.
+// browser except for the test that goes through the Worker and SQLite.
 
 const tagSets = [
     ['TypeScript', 'JavaScript', 'Cloudflare Workers', '長いタグを含む検証', 'アクセシビリティ'],
@@ -60,9 +60,10 @@ beforeAll(async () => {
     pages.set('/blog', html(renderBlogIndex(posts)));
     pages.set('/blog/page/2', html(renderBlogIndex(posts, 2)));
     pages.set('/fixture/batches', html(`<!doctype html><script type="module" src="/theme-switch.js"></script>${
-        [...batchPaths, batchPaths[0]].map(path => `<span data-page-views="${path}" hidden></span>`).join('')
+        [...batchPaths, batchPaths[0]].map(path => `<span class="post-views" data-page-views="${path}" hidden></span>`).join('')
     }`));
     pages.set(article, html(articleHtml));
+    pages.set(`${article}.html`, html(articleHtml));
     pages.set('/work', html(renderWorkIndex(works)));
     pages.set(`/work/${slug}`, html(renderCase(works, 0)));
     pages.set('/blog.css', css(blogCss));
@@ -84,7 +85,7 @@ beforeAll(async () => {
         },
         fetch: () => new Response(null, { status: 404 }),
     });
-    browser = await chromium.launch();
+    browser = await chromium.launch({ headless: true });
 }, 60_000);
 
 afterAll(async () => {
@@ -92,27 +93,36 @@ afterAll(async () => {
     server?.stop(true);
 });
 
-async function open(path: string, answer: (route: Route) => Promise<void>, options: BrowserContextOptions & { dark?: boolean } = {}) {
-    const { dark, ...contextOptions } = options;
+async function open(path: string, answer: (route: Route) => Promise<void>, options: BrowserContextOptions & {
+    dark?: boolean;
+    init?: (page: Page) => Promise<unknown>;
+} = {}) {
+    const { dark, init, ...contextOptions } = options;
     const context = await browser.newContext({ viewport: { width: 1280, height: 800 }, reducedMotion: 'reduce', ...contextOptions });
     if (dark) await context.addInitScript(() => localStorage.setItem('portfolio-theme', 'dark'));
     const page = await context.newPage();
+    await init?.(page);
     // Web fonts and the 3D models stay out: the fallback fonts are the wider ones
     await page.route('https://**/*', route => route.abort());
     await page.route('**/models/**', route => route.fulfill({ status: 404 }));
     const asked: string[] = [];
+    const beacons: { body: unknown; type: string | undefined }[] = [];
     const scripts: string[] = [];
     page.on('request', request => {
         const { pathname } = new URL(request.url());
         if (/\/page-views-[^/]+\.js$/.test(pathname)) scripts.push(pathname);
     });
     await page.route(url => url.pathname === '/api/views', route => {
+        if (route.request().method() === 'POST') {
+            beacons.push({ body: route.request().postDataJSON(), type: route.request().headers()['content-type'] });
+            return route.fulfill({ status: 204 });
+        }
         const params = new URL(route.request().url()).searchParams;
         asked.push(params.get('path') ?? `paths=${params.get('paths')}`);
         return answer(route);
     });
     await page.goto(new URL(path, server.url).href);
-    return { page, asked, scripts, close: () => context.close() };
+    return { page, asked, beacons, scripts, close: () => context.close() };
 }
 
 const json = (views: unknown) => (route: Route) => route.fulfill({ json: { path: '/', views }, headers: { 'Cache-Control': 'no-store' } });
@@ -479,7 +489,7 @@ for (const dark of [false, true]) {
     }, 30_000);
 }
 
-test('through worker.ts and D1, a person\'s view is counted and shown; the headless browser\'s is not', async () => {
+test('through the Worker and D1, a browser view is counted and displayed on a later visit', async () => {
     const db = new Database(':memory:');
     db.run(await Bun.file(`${import.meta.dir}/migrations/0001_page_views.sql`).text());
     const VIEWS_DB = {
@@ -488,7 +498,8 @@ test('through worker.ts and D1, a person\'s view is counted and shown; the headl
             const statement = {
                 bind(...args: unknown[]) { values = args; return statement; },
                 run: async () => db.query(query).run(...(values as never[])),
-                first: async () => db.query(query).get(...(values as never[])) ?? null,
+                first: async <T>() => db.query(query).get(...(values as never[])) as T | null,
+                all: async <T>() => ({ results: db.query(query).all(...(values as never[])) as T[] }),
             };
             return statement;
         },
@@ -501,14 +512,23 @@ test('through worker.ts and D1, a person\'s view is counted and shown; the headl
         development: false,
         fetch: request => {
             const url = new URL(request.url);
-            return worker.fetch(new Request(`https://e-sp9.dev${url.pathname}${url.search}`, request), {
-                ASSETS: { fetch: async (asset: Request) => fetch(new URL(new URL(asset.url).pathname, server.url)) },
+            const canonical = new URL(url.pathname + url.search, 'https://e-sp9.dev');
+            const forwarded = new Request(canonical, request);
+            if (request.headers.get('Origin') === url.origin) forwarded.headers.set('Origin', canonical.origin);
+            return worker.fetch(forwarded, {
+                ASSETS: {
+                    fetch: async (asset: Request) => fetch(new URL(new URL(asset.url).pathname, server.url), {
+                        method: asset.method,
+                        redirect: asset.redirect,
+                    }),
+                },
                 VIEWS_DB,
-            } as never, { waitUntil: promise => { pending.push(promise); } });
+            }, { waitUntil: promise => { pending.push(promise); } });
         },
     });
-    const visit = async (userAgent?: string) => {
-        const context = await browser.newContext({ userAgent, locale: 'ja-JP', reducedMotion: 'reduce' });
+    const visit = async (webdriver: boolean) => {
+        const context = await browser.newContext({ reducedMotion: 'reduce' });
+        await context.addInitScript(value => Object.defineProperty(navigator, 'webdriver', { value }), webdriver);
         const page = await context.newPage();
         await page.route('https://**/*', route => route.abort());
         await page.goto(new URL(article, site.url).href);
@@ -519,15 +539,118 @@ test('through worker.ts and D1, a person\'s view is counted and shown; the headl
         return shown;
     };
     try {
-        // HeadlessChrome in the User-Agent: a bot
-        expect(await visit()).toBeNull();
+        expect(await visit(true)).toBeNull();
         expect(db.query('SELECT views FROM page_views').all()).toEqual([]);
-        await visit('Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36');
+        await visit(false);
         expect(db.query('SELECT path, views FROM page_views').all()).toEqual([{ path: article, views: 1 }]);
-        expect(await visit()).toBe('1 view');
+        expect(await visit(true)).toBe('1 view');
         expect(db.query('SELECT path, views FROM page_views').all()).toEqual([{ path: article, views: 1 }]);
     } finally {
         site.stop(true);
         db.close();
     }
 }, 60_000);
+
+const viewBeacon = { body: { path: article }, type: 'application/json' };
+
+test('a visible article sends a normalized beacon once per tab, including across path aliases', async () => {
+    const { page, beacons, close } = await open(`${article}.html`, json(1), {
+        init: page => page.addInitScript(() => {
+            Object.defineProperty(navigator, 'webdriver', { value: false });
+        }),
+    });
+    try {
+        await page.waitForLoadState('networkidle');
+        expect(beacons).toEqual([viewBeacon]);
+        expect(await page.evaluate(path => sessionStorage.getItem(`viewed:${path}`), article)).toBe('1');
+        await page.goto(new URL('/blog', server.url).href);
+        await page.goto(new URL(article, server.url).href);
+        await page.waitForLoadState('networkidle');
+        expect(beacons).toEqual([viewBeacon]);
+    } finally {
+        await close();
+    }
+}, 30_000);
+
+test.each(['reload', 'back_forward'] as const)('an article viewed via %s does not send a beacon', async type => {
+    const { page, beacons, close } = await open(article, json(1), {
+        init: page => page.addInitScript(navigationType => {
+            Object.defineProperty(navigator, 'webdriver', { value: false });
+            performance.getEntriesByType = () => [{ type: navigationType }] as unknown as PerformanceEntry[];
+        }, type),
+    });
+    try {
+        await page.locator(MARK).waitFor();
+        await page.waitForLoadState('networkidle');
+        expect(beacons).toEqual([]);
+        expect(await page.evaluate(path => sessionStorage.getItem(`viewed:${path}`), article)).toBeNull();
+    } finally {
+        await close();
+    }
+}, 30_000);
+
+test.each(['/blog', '/blog/page/2'])('%s sends no view beacon even when webdriver is false', async path => {
+    const counts = listCounts(path === '/blog' ? 0 : POSTS_PER_PAGE);
+    const { page, beacons, close } = await open(path, listJson(counts), {
+        init: page => page.addInitScript(() => Object.defineProperty(navigator, 'webdriver', { value: false })),
+    });
+    try {
+        await page.locator(LIST_MARK).first().waitFor();
+        await page.waitForLoadState('networkidle');
+        expect(beacons).toEqual([]);
+    } finally {
+        await close();
+    }
+}, 30_000);
+
+test('a hidden article sends once after becoming visible even when sessionStorage throws', async () => {
+    const { page, beacons, close } = await open(article, json(1), {
+        init: page => page.addInitScript(() => {
+            Object.defineProperty(navigator, 'webdriver', { value: false });
+            Object.defineProperty(document, 'visibilityState', { value: 'hidden', configurable: true });
+            Object.defineProperty(window, 'sessionStorage', { get() { throw new Error('storage unavailable'); } });
+        }),
+    });
+    try {
+        await page.locator(MARK).waitFor();
+        await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
+        await page.waitForLoadState('networkidle');
+        expect(beacons).toEqual([]);
+        await Promise.all([
+            page.waitForResponse(response => response.request().method() === 'POST' && response.url().endsWith('/api/views')),
+            page.evaluate(() => {
+                Object.defineProperty(document, 'visibilityState', { value: 'visible' });
+                document.dispatchEvent(new Event('visibilitychange'));
+                document.dispatchEvent(new Event('visibilitychange'));
+            }),
+        ]);
+        expect(beacons).toEqual([viewBeacon]);
+    } finally {
+        await close();
+    }
+}, 30_000);
+
+test.each(['missing', 'false'] as const)('uses a keepalive POST when sendBeacon is %s and navigation timing is unavailable', async support => {
+    const { page, beacons, close } = await open(article, json(1), {
+        init: page => page.addInitScript(beaconSupport => {
+            Object.defineProperty(navigator, 'webdriver', { value: false });
+            Object.defineProperty(navigator, 'sendBeacon', { value: beaconSupport === 'missing' ? undefined : () => false });
+            Object.defineProperty(performance, 'getEntriesByType', { value: undefined });
+            const fetchFromPage = window.fetch;
+            Object.defineProperty(window, 'fetch', {
+                value(input: RequestInfo | URL, init?: RequestInit) {
+                    if (init?.method === 'POST') document.documentElement.dataset.keepalive = String(init.keepalive);
+                    return fetchFromPage(input, init);
+                },
+            });
+        }, support),
+    });
+    try {
+        await page.locator(MARK).waitFor();
+        await page.waitForLoadState('networkidle');
+        expect(beacons).toEqual([viewBeacon]);
+        expect(await page.locator('html').getAttribute('data-keepalive')).toBe('true');
+    } finally {
+        await close();
+    }
+}, 30_000);

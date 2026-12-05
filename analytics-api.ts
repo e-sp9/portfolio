@@ -1,10 +1,6 @@
-// GET /api/views: the counts of blog posts, read only. The Worker answers it from D1 (worker.ts),
-// and the dev server, which has no D1, with the same code (index.ts), so the two refuse and answer
-// alike. The counts are written by worker.ts.
+import { dateInJst, pageviewPath, readBeacon, validateBeaconBody } from './analytics';
 
-import { pageviewPath } from './analytics';
-
-// The part of Cloudflare D1 the view count uses
+// The part of Cloudflare D1 the analytics endpoints use
 export interface D1Statement {
     bind(...values: unknown[]): D1Statement;
     run(): Promise<unknown>;
@@ -21,13 +17,14 @@ export interface Context {
 }
 
 const READ_VIEWS = 'SELECT views FROM page_views WHERE path = ?1';
+const ADD_VIEW = 'INSERT INTO page_views (path, views, updated_at, first_counted_at) VALUES (?1, 1, ?2, ?2) ' +
+    'ON CONFLICT(path) DO UPDATE SET views = views + 1, updated_at = excluded.updated_at';
+const ADD_EVENT = 'INSERT INTO daily_events (event, page, date_jst, count, updated_at) VALUES (?1, ?2, ?3, 1, ?4) ' +
+    'ON CONFLICT(event, page, date_jst) DO UPDATE SET count = count + 1, updated_at = excluded.updated_at';
 // Longer than any path of the site; a longer one is refused before it is read
 const MAX_VIEWS_PATH = 256;
 const MAX_VIEWS_PATHS = 20;
 const MAX_VIEWS_LIST = MAX_VIEWS_PATHS * (MAX_VIEWS_PATH + 1) - 1;
-// The counts D1 keeps for every pageview path, but /api/views answers for blog posts only: the
-// only pages that show one. Normalized paths, so not /blog/page/<n>.
-const SHOWN_VIEWS_PATH = /^\/blog\/[A-Za-z0-9_-]+$/;
 const VIEWS_CACHE_CONTROL = 'public, max-age=60, s-maxage=60';
 // Cache by normalized paths, independent of the request origin and extra parameters
 const VIEWS_CACHE_ORIGIN = 'https://e-sp9.dev';
@@ -46,8 +43,7 @@ function edgeCache(): Cache | undefined {
 
 function normalizeViewsPath(path: string): string | null {
     if (path.length > MAX_VIEWS_PATH || /[\x00-\x1f\x7f-\x9f]/.test(path)) return null;
-    const normalized = pageviewPath(path);
-    return SHOWN_VIEWS_PATH.test(normalized) ? normalized : null;
+    return pageviewPath(path);
 }
 
 function readPaths(params: URLSearchParams): { mode: 'path' | 'paths'; paths: string[] } | null {
@@ -87,9 +83,46 @@ async function readCounts(db: D1Database, mode: 'path' | 'paths', paths: string[
     return Object.fromEntries(counts);
 }
 
-/** Reads normalized blog post counts with the single-path or batch response shape. */
-export async function answerViews(request: Request, db: D1Database | undefined, ctx: Context): Promise<Response> {
-    if (request.method !== 'GET') return new Response(null, { status: 405, headers: { Allow: 'GET', 'Cache-Control': 'no-store' } });
+function noContent(): Response {
+    return new Response(null, { status: 204, headers: { 'Cache-Control': 'no-store' } });
+}
+
+function methodNotAllowed(allow: string): Response {
+    return new Response(null, { status: 405, headers: { Allow: allow, 'Cache-Control': 'no-store' } });
+}
+
+function deferWrite(ctx: Context, write: () => Promise<unknown>): void {
+    ctx.waitUntil(Promise.resolve().then(write).catch(() => { }));
+}
+
+export async function answerEvent(request: Request, db?: D1Database, ctx?: Context): Promise<Response> {
+    if (request.method !== 'POST') return methodNotAllowed('POST');
+    const body = validateBeaconBody(await readBeacon(request));
+    if (body && db && ctx) {
+        const now = new Date();
+        deferWrite(ctx, () => db.prepare(ADD_EVENT).bind(body.event, body.page, dateInJst(now), now.toISOString()).run());
+    }
+    return noContent();
+}
+
+export async function answerViews(
+    request: Request,
+    db?: D1Database,
+    ctx?: Context,
+    articleExists?: (path: string) => Promise<boolean>,
+): Promise<Response> {
+    if (request.method === 'POST') {
+        const body = await readBeacon(request) as { path?: unknown } | null;
+        const path = typeof body?.path === 'string' ? normalizeViewsPath(body.path) : null;
+        if (path && db && ctx && articleExists) {
+            const now = new Date().toISOString();
+            deferWrite(ctx, async () => {
+                if (await articleExists(path)) await db.prepare(ADD_VIEW).bind(path, now).run();
+            });
+        }
+        return noContent();
+    }
+    if (request.method !== 'GET') return methodNotAllowed('GET, POST');
     const asked = readPaths(new URL(request.url).searchParams);
     if (!asked) return viewsJson({ error: 'invalid_path' }, 400, 'no-store');
     const { mode, paths } = asked;
@@ -113,12 +146,7 @@ export async function answerViews(request: Request, db: D1Database | undefined, 
     const cacheControl = Object.values(counts).includes(null) ? 'no-store' : VIEWS_CACHE_CONTROL;
     const response = viewsJson(body(counts), 200, cacheControl);
     if (cache && cacheControl === VIEWS_CACHE_CONTROL) {
-        try { ctx.waitUntil(cache.put(key, response.clone()).catch(() => { })); } catch { }
+        try { ctx?.waitUntil(cache.put(key, response.clone()).catch(() => { })); } catch { }
     }
     return response;
-}
-
-/** /api/views on the dev server: the Worker's answers without its D1 binding */
-export function answerViewsWithoutD1(request: Request): Promise<Response> {
-    return answerViews(request, undefined, { waitUntil() { } });
 }
