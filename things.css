@@ -6,6 +6,8 @@
    spreads the height the top page's sidebars leave free, and this page scrolls.
    ═══════════════════════════════════════════════════════════════════════════════ */
 
+@import "./scrolling-shell.css";
+
 html:has(body.things-page) {
     --things-header-height: var(--vs-top);
     scroll-padding-top: calc(var(--things-header-height) + 4px);
@@ -31,7 +33,6 @@ body.things-page {
 body.things-page #exp-header {
     height: var(--things-header-height);
     pointer-events: auto;
-    background: linear-gradient(var(--bg) 70%, transparent);
 }
 
 body.things-page .exp-label {
@@ -297,7 +298,6 @@ body.things-page .exp-label:hover {
 
 body.things-page #exp-footer {
     position: static;
-    height: var(--vs-bottom);
     margin: 0 var(--vs-right) 0 var(--vs-left);
     pointer-events: auto;
 }
@@ -319,18 +319,6 @@ body.things-page #exp-footer {
         --things-header-height: 48px;
     }
 
-    body.things-page #exp-header {
-        top: 0;
-        background: var(--bg);
-        z-index: 100;
-    }
-
-    body.things-page #scanlines,
-    body.things-page #dither {
-        position: fixed;
-        height: auto;
-    }
-
     #things-screen {
         margin: 56px 8px 0;
         padding: 14px 10px 18px;
@@ -345,14 +333,6 @@ body.things-page #exp-footer {
 
     .things-sub {
         font-size: 11px;
-    }
-
-    body.things-page #exp-footer {
-        height: auto;
-        padding: 16px;
-        flex-direction: column;
-        justify-content: center;
-        gap: 4px;
     }
 }
 

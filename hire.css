@@ -7,6 +7,8 @@
    spreads the height the top page's sidebars leave free, and this page scrolls.
    ═══════════════════════════════════════════════════════════════════════════════ */
 
+@import "./scrolling-shell.css";
+
 html:has(body.hire-page),
 body.hire-page {
     height: auto;
@@ -30,7 +32,6 @@ body.hire-page {
 /* Header stays fixed, like the top page; the screen scrolls underneath. */
 body.hire-page #exp-header {
     pointer-events: auto;
-    background: linear-gradient(var(--bg) 70%, transparent);
 }
 
 body.hire-page .exp-label:hover {
@@ -223,7 +224,6 @@ body.hire-page:not(.dark-mode) .hire-handle {
 
 body.hire-page #exp-footer {
     position: static;
-    height: var(--vs-bottom);
     margin: 0 var(--vs-right) 0 var(--vs-left);
     pointer-events: auto;
 }
@@ -242,16 +242,7 @@ body.hire-page #exp-footer {
 
 @media (max-width: 768px) {
     body.hire-page #exp-header {
-        top: 0;
         height: 48px;
-        background: var(--bg);
-        z-index: 100;
-    }
-
-    body.hire-page #scanlines,
-    body.hire-page #dither {
-        position: fixed;
-        height: auto;
     }
 
     #hire-screen {
@@ -269,14 +260,6 @@ body.hire-page #exp-footer {
 
     .hire-panel .ph {
         font-size: 16px;
-    }
-
-    body.hire-page #exp-footer {
-        height: auto;
-        padding: 16px;
-        flex-direction: column;
-        justify-content: center;
-        gap: 4px;
     }
 }
 

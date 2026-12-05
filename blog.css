@@ -7,6 +7,7 @@
    ═══════════════════════════════════════════════════════════════════════════════ */
 
 @import "./style.css";
+@import "./scrolling-shell.css";
 
 body.blog-page .blog-pagination {
     display: flex;
@@ -117,7 +118,6 @@ body.blog-page.dark-mode {
 /* Header stays fixed, like the top page; the screen scrolls underneath. */
 body.blog-page #exp-header {
     pointer-events: auto;
-    background: linear-gradient(var(--bg) 70%, transparent);
 }
 
 body.blog-page .exp-type {
@@ -930,7 +930,6 @@ body.blog-page:not(.dark-mode) .article-body .link-card a:hover .link-card-title
 
 body.blog-page #exp-footer {
     position: static;
-    height: var(--vs-bottom);
     margin: 0 var(--vs-right) 0 var(--vs-left);
     pointer-events: auto;
 }
@@ -953,16 +952,7 @@ body.blog-page #exp-footer {
     }
 
     body.blog-page #exp-header {
-        top: 0;
         height: var(--blog-header-height);
-        background: var(--bg);
-        z-index: 100;
-    }
-
-    body.blog-page #scanlines,
-    body.blog-page #dither {
-        position: fixed;
-        height: auto;
     }
 
     #blog-screen {
@@ -1031,14 +1021,6 @@ body.blog-page #exp-footer {
     /* The oldest and newest posts have one neighbour: no empty row */
     .article-nav > span:empty {
         display: none;
-    }
-
-    body.blog-page #exp-footer {
-        height: auto;
-        padding: 16px;
-        flex-direction: column;
-        justify-content: center;
-        gap: 4px;
     }
 }
 
