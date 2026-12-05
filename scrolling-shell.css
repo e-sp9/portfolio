@@ -1,0 +1,54 @@
+/* Scrolling pages share the desktop defaults and their mobile overrides. */
+body.blog-page #exp-header,
+body.hire-page #exp-header,
+body.work-page #exp-header,
+body.things-page #exp-header,
+body.not-found-page #exp-header {
+    background: linear-gradient(var(--bg) 70%, transparent);
+}
+
+body.blog-page #exp-footer,
+body.hire-page #exp-footer,
+body.work-page #exp-footer,
+body.things-page #exp-footer,
+body.not-found-page #exp-footer {
+    height: var(--vs-bottom);
+}
+
+@media (max-width: 768px) {
+    body.blog-page #exp-header,
+    body.hire-page #exp-header,
+    body.work-page #exp-header,
+    body.things-page #exp-header,
+    body.not-found-page #exp-header {
+        top: 0;
+        background: var(--bg);
+        z-index: 100;
+    }
+
+    body.blog-page #scanlines,
+    body.blog-page #dither,
+    body.hire-page #scanlines,
+    body.hire-page #dither,
+    body.work-page #scanlines,
+    body.work-page #dither,
+    body.things-page #scanlines,
+    body.things-page #dither,
+    body.not-found-page #scanlines,
+    body.not-found-page #dither {
+        position: fixed;
+        height: auto;
+    }
+
+    body.blog-page #exp-footer,
+    body.hire-page #exp-footer,
+    body.work-page #exp-footer,
+    body.things-page #exp-footer,
+    body.not-found-page #exp-footer {
+        height: auto;
+        padding: 16px;
+        flex-direction: column;
+        justify-content: center;
+        gap: 4px;
+    }
+}

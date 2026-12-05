@@ -7,6 +7,7 @@
    ═══════════════════════════════════════════════════════════════════════════════ */
 
 @import "./style.css";
+@import "./scrolling-shell.css";
 
 html:has(body.work-page),
 body.work-page {
@@ -46,7 +47,6 @@ body.work-page {
 body.work-page #exp-header {
     height: var(--work-header-height);
     pointer-events: auto;
-    background: linear-gradient(var(--bg) 70%, transparent);
 }
 
 body.work-page .exp-type {
@@ -379,7 +379,6 @@ body.work-page:not(.dark-mode) .work-link:hover {
 
 body.work-page #exp-footer {
     position: static;
-    height: var(--vs-bottom);
     margin: 0 var(--vs-right) 0 var(--vs-left);
     pointer-events: auto;
 }
@@ -399,18 +398,6 @@ body.work-page #exp-footer {
 @media (max-width: 768px) {
     html:has(body.work-page) {
         --work-header-height: 48px;
-    }
-
-    body.work-page #exp-header {
-        top: 0;
-        background: var(--bg);
-        z-index: 100;
-    }
-
-    body.work-page #scanlines,
-    body.work-page #dither {
-        position: fixed;
-        height: auto;
     }
 
     #work-screen {
@@ -465,14 +452,6 @@ body.work-page #exp-footer {
     /* The first and last case have one neighbour: no empty row */
     .case-nav > span:empty {
         display: none;
-    }
-
-    body.work-page #exp-footer {
-        height: auto;
-        padding: 16px;
-        flex-direction: column;
-        justify-content: center;
-        gap: 4px;
     }
 }
 
