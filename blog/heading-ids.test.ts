@@ -57,13 +57,13 @@ test('authored heading IDs and other anchors reserve their original targets befo
 
 test('duplicate authored IDs are escaped and headings inside code are untouched', async () => {
     const html = await render([
-        '<h2 id=\'a&quot;&amp&lt;&#39;\'>First</h2>',
+        '<h2 id=\'a&quot;&amp;&lt;&#39;\'>First</h2>',
         '<h3 id="a&#34;&amp;&lt;&apos;">Duplicate</h3>',
         '<pre><code>&lt;h2&gt;example&lt;/h2&gt;</code></pre>',
         '<code>&lt;h2&gt;example&lt;/h2&gt;<h3>Literal markup</h3></code>',
         '<h2>Real heading</h2>',
     ].join(''));
-    expect(html).toContain('<h2 id=\'a&quot;&amp&lt;&#39;\'>First</h2>');
+    expect(html).toContain('<h2 id=\'a&quot;&amp;&lt;&#39;\'>First</h2>');
     expect(html).toContain('<h3 id="a&quot;&amp;&lt;&#39;-2">Duplicate</h3>');
     expect(html).toContain('<code>&lt;h2&gt;example&lt;/h2&gt;<h3>Literal markup</h3></code>');
     expect(html).toContain('example&#x3C;/h2>');
@@ -77,10 +77,10 @@ describe('rendered article fragments', () => {
     beforeAll(async () => {
         const prose = '<p>見出しへのリンクを確かめるための本文です。</p>'.repeat(32);
         const html = await render([
-            '<a href="#existing">既存の目次</a> <a href="#fn:1">脚注へ</a>',
+            '<a href="#existing">既存の目次</a> <a href="#fn:1">脚注へ</a> <a href="#まとめ-2">二つ目のまとめへ</a>',
             '<h2 id="existing">既存の見出し</h2>',
             prose,
-            '<h2 tabindex="-1">まとめ</h2><h2>まとめ</h2><h3>Related notes</h3>',
+            '<h2>まとめ</h2><h2>まとめ</h2><h3>Related notes</h3>',
             '<aside id="fn:1">脚注</aside>', prose,
         ].join(''));
         server = Bun.serve({
@@ -101,7 +101,7 @@ describe('rendered article fragments', () => {
         server?.stop(true);
     });
 
-    test.each([390, 768, 769, 1440])('generated fragment clears the fixed header at %dpx', async (width) => {
+    test.each([390, 768, 769, 1440])('generated fragments scroll ordinary headings below the fixed header at %dpx', async (width) => {
         const page = await browser.newPage({ viewport: { width, height: 844 }, reducedMotion: 'reduce' });
         try {
             await page.route('https://**/*', route => route.abort());
@@ -116,21 +116,25 @@ describe('rendered article fragments', () => {
                 await page.locator(`a[href="#${target}"]`).click();
                 expect(await page.locator(':target').getAttribute('id')).toBe(target);
             }
-            await page.goto(`${url}#${encodeURIComponent('まとめ')}`);
-            const position = await page.locator(':target').evaluate(el => {
-                const top = el.getBoundingClientRect().top;
-                const headerBottom = document.querySelector('#exp-header')!.getBoundingClientRect().bottom;
-                const style = getComputedStyle(el);
-                return {
-                    top,
-                    headerBottom,
-                    focused: el === document.activeElement,
-                    outlineTop: top - parseFloat(style.outlineWidth) - parseFloat(style.outlineOffset),
-                };
-            });
-            expect(position.top).toBeGreaterThanOrEqual(position.headerBottom);
-            expect(position.focused).toBe(true);
-            expect(position.outlineTop).toBeGreaterThanOrEqual(position.headerBottom);
+
+            const expectHeadingBelowHeader = async (id: string) => {
+                const target = page.locator('h2:target');
+                expect(await target.getAttribute('id')).toBe(id);
+                expect(await target.getAttribute('tabindex')).toBeNull();
+                const { top, headerBottom } = await target.evaluate(el => ({
+                    top: el.getBoundingClientRect().top,
+                    headerBottom: document.querySelector('#exp-header')!.getBoundingClientRect().bottom,
+                }));
+                expect(top).toBeGreaterThan(headerBottom);
+            };
+            for (const id of ['まとめ', 'まとめ-2']) {
+                await page.goto(`${url}#${encodeURIComponent(id)}`);
+                await expectHeadingBelowHeader(id);
+            }
+
+            await page.goto(url);
+            await page.locator('a[href="#まとめ-2"]').click();
+            await expectHeadingBelowHeader('まとめ-2');
         } finally {
             await page.close();
         }

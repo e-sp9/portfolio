@@ -1,5 +1,4 @@
-import { decodeHTML, decodeHTMLAttribute } from 'entities/decode';
-import { esc } from './html';
+import { esc, unesc, unescUrl } from './html';
 
 const HEADINGS = [2, 3, 4, 5, 6].map(level => `.article-body h${level}`).join(', ');
 
@@ -21,13 +20,13 @@ export function addHeadingIds(html: string): string {
     new HTMLRewriter()
         .on('[id]', {
             element(el) {
-                const id = decodeHTMLAttribute(el.getAttribute('id')!);
+                const id = unescUrl(el.getAttribute('id')!);
                 idCounts.set(id, (idCounts.get(id) ?? 0) + 1);
             },
         })
         .on('a[name]', {
             element(el) {
-                anchorNames.add(decodeHTMLAttribute(el.getAttribute('name')!));
+                anchorNames.add(unescUrl(el.getAttribute('name')!));
             },
         })
         .on('pre, code, template', {
@@ -38,7 +37,7 @@ export function addHeadingIds(html: string): string {
         })
         .on(HEADINGS, {
             element(el) {
-                const id = decodeHTMLAttribute(el.getAttribute('id') ?? '');
+                const id = unescUrl(el.getAttribute('id') ?? '');
                 heading = excluded ? null : { id: /[\t\n\f\r ]/.test(id) ? '' : id, text: '' };
                 headings.push(heading);
                 el.onEndTag(() => { heading = null; });
@@ -47,7 +46,7 @@ export function addHeadingIds(html: string): string {
                 if (!heading || heading.id) return;
                 text += chunk.text;
                 if (chunk.lastInTextNode) {
-                    heading.text += decodeHTML(text);
+                    heading.text += unesc(text);
                     text = '';
                 }
             },
