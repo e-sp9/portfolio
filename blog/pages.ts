@@ -5,6 +5,7 @@
 // ─────────────────────────────────────────────────────────────────────────────
 
 import { formatDate, type Frame, renderArticle, resized, WIDE_SCALE } from './article';
+import { addHeadingIds } from './heading-ids';
 import { esc } from './html';
 import type { LinkPreview } from './link-preview';
 import { PAGE_ICONS, renderFonts, renderPageShell } from '../page-shell';
@@ -210,7 +211,7 @@ export async function renderPost(posts: Post[], index: number, previews: Readonl
     // A post with neither has no picture: the site has no image of its own for shared links.
     const shared = post.ogImage ?? post.eyecatch;
 
-    return layout({
+    return addHeadingIds(layout({
         title: `${post.title} | RYOTA KATADA`,
         ogTitle: post.title,
         ogType: 'article',
@@ -253,5 +254,5 @@ ${body}
             ${neighbour(posts[index + 1], 'prev')}
             ${neighbour(posts[index - 1], 'next')}
         </nav>`,
-    });
+    }));
 }
