@@ -86,6 +86,8 @@ beforeAll(async () => {
         routes: {
             '/blog/middle': new Response(html, { headers: { 'Content-Type': 'text/html; charset=utf-8' } }),
             '/blog/long': new Response(longHtml, { headers: { 'Content-Type': 'text/html; charset=utf-8' } }),
+            '/work': new Response('<!DOCTYPE html><title>WORK</title>', { headers: { 'Content-Type': 'text/html; charset=utf-8' } }),
+            '/hire': new Response('<!DOCTYPE html><title>HIRE</title>', { headers: { 'Content-Type': 'text/html; charset=utf-8' } }),
             '/blog.css': new Response(css, { headers: { 'Content-Type': 'text/css; charset=utf-8' } }),
         },
         fetch: () => new Response(null, { status: 404 }),
@@ -316,34 +318,25 @@ describe.each(themes)('%s theme', (theme) => {
         }
     }, 30_000);
 
-    test('prints like the older and newer posts, in the print colours, kept on one page', async () => {
+    test('leaves the links off paper, and keeps the older and newer posts', async () => {
         // A4 less the 0.4in margins of Chrome's print dialog is about 718px wide
         const page = await open(718, theme);
         try {
             await page.emulateMedia({ media: 'print' });
-            await settle(page);
             const printed = await page.evaluate(() => {
-                const style = (selector: string) => getComputedStyle(document.querySelector(selector)!);
-                const links = Array.from(document.querySelectorAll('.article-more-link'), link => link.getBoundingClientRect());
-                return {
-                    nav: style('.article-nav').display,
-                    more: style('.article-more').display,
-                    breakInside: style('.article-more').breakInside,
-                    label: style('.article-more-label').color,
-                    desc: style('.article-more-desc').color,
-                    scrollWidth: document.documentElement.scrollWidth,
-                    clientWidth: document.documentElement.clientWidth,
-                    stacked: links[1]!.top > links[0]!.bottom && links[1]!.left === links[0]!.left,
+                const shown = (selector: string) => {
+                    const el = document.querySelector(selector)!;
+                    return { display: getComputedStyle(el).display, height: el.getBoundingClientRect().height };
                 };
+                return { nav: shown('.article-nav'), more: shown('.article-more') };
             });
-            expect(printed.nav).not.toBe('none');
-            expect(printed.more).toBe('grid');
-            expect(printed.breakInside).toBe('avoid');
-            // --accent-active and the printed --txt, whichever the theme on screen
-            expect(printed.label).toBe('rgb(29, 78, 216)');
-            expect(printed.desc).toBe('rgb(64, 64, 64)');
-            expect(printed.scrollWidth).toBe(printed.clientWidth);
-            expect(printed.stacked).toBe(true);
+            expect(printed.nav.display).not.toBe('none');
+            expect(printed.nav.height).toBeGreaterThan(0);
+            expect(printed.more).toEqual({ display: 'none', height: 0 });
+
+            // Back on the screen they show again
+            await page.emulateMedia({ media: 'screen' });
+            expect(await page.locator('.article-more').evaluate(el => getComputedStyle(el).display)).toBe('grid');
         } finally {
             await page.close();
         }
@@ -378,6 +371,51 @@ describe('with a coarse pointer, or at most 768px wide', () => {
                 expect(target.height).toBeGreaterThanOrEqual(44);
                 expect(target.corners).toEqual([true, true, true, true]);
             }
+        } finally {
+            await page.close();
+        }
+    }, 30_000);
+});
+
+describe('on hover and with longer words', () => {
+    test.each(widths)('a click on the bottom edge of a hovered link follows it at %dpx', async (width) => {
+        const page = await open(width, 'light');
+        try {
+            for (const href of ['/work', '/hire']) {
+                await page.goto(new URL('/blog/middle', server.url).href);
+                await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
+                const link = page.locator(`.article-more-link[href="${href}"]`);
+                const box = (await link.boundingBox())!;
+                // 1px inside the bottom edge, where the link was before .panel:hover lifted it 2px
+                const x = box.x + box.width / 2;
+                const y = box.y + box.height - 1;
+                await page.mouse.move(x, y);
+                await settle(page);
+                expect(await link.evaluate(el => el.matches(':hover'))).toBe(true);
+                expect(await page.evaluate(([x, y]) => document.elementFromPoint(x!, y!)?.closest('a')?.getAttribute('href'), [x, y])).toBe(href);
+                await Promise.all([page.waitForURL(new URL(href, server.url).href), page.mouse.click(x, y)]);
+            }
+        } finally {
+            await page.close();
+        }
+    }, 30_000);
+
+    test.each(widths)('wraps a description longer than its panel inside it at %dpx', async (width) => {
+        const page = await open(width, 'light');
+        try {
+            const fits = await page.locator('.article-more-link').evaluateAll(links => links.map(link => {
+                link.querySelector('.article-more-desc')!.textContent = 'A'.repeat(120);
+                const style = getComputedStyle(link);
+                const outer = link.getBoundingClientRect().right;
+                const inner = outer - parseFloat(style.borderRightWidth) - parseFloat(style.paddingRight);
+                // The panel keeps its column (a 1fr column would otherwise widen to the word), and its text stays inside it
+                return [
+                    outer <= document.querySelector('.article-more')!.getBoundingClientRect().right + 0.5,
+                    ...Array.from(link.children, child => child.getBoundingClientRect().right <= inner + 0.5),
+                ];
+            }));
+            expect(fits).toEqual([[true, true, true], [true, true, true]]);
+            expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBe(0);
         } finally {
             await page.close();
         }

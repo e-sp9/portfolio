@@ -945,6 +945,19 @@ body.blog-page:not(.dark-mode) .article-body .link-card a:hover .link-card-title
     gap: calc(2 * var(--text-u)) calc(12 * var(--text-u));
     padding: calc(12 * var(--text-u)) calc(16 * var(--text-u));
     text-decoration: none;
+    /* .panel clips at the inside of its border, which would cut off the strip below (::after) */
+    overflow: visible;
+}
+
+/* The panel lifts 2px on hover (.panel:hover): the link reaches down over the place it left,
+   so a pointer at the bottom edge stays on it, and a click there still follows it, as on the cards of /work */
+.article-more-link:hover::after {
+    content: '';
+    position: absolute;
+    left: -1px;
+    right: -1px;
+    bottom: -3px;
+    height: 3px;
 }
 
 .article-more-link:focus-visible {
@@ -973,6 +986,8 @@ body.blog-page:not(.dark-mode) .article-more-label {
     line-height: 1.6;
     color: var(--txt);
     text-autospace: normal;
+    /* A word longer than the panel wraps inside it */
+    overflow-wrap: anywhere;
     transition: color 200ms ease-out;
 }
 
@@ -1102,9 +1117,10 @@ body.blog-page #exp-footer {
         overflow: visible;
     }
 
-    /* Printed like the posts on either side, but kept whole on one page */
+    /* Work and hire are for the screen, as the view count: paper shows no destination,
+       and the two lines could push the last line of the footer onto a page of its own */
     .article-more {
-        break-inside: avoid;
+        display: none;
     }
 
     /* Paper does not scroll, so the wrapper does not clip the table. */
