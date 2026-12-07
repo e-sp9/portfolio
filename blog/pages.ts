@@ -183,6 +183,21 @@ function neighbour(post: Post | undefined, rel: 'prev' | 'next'): string {
             </a>`;
 }
 
+/**
+ * Below the other posts, the author's work and how to ask for it, in the words of those pages.
+ * Plain links in the same tab, without rel="noreferrer", so the move is counted as one within the site.
+ */
+const WORK_AND_HIRE = `<nav class="article-more" aria-label="Work and hire">
+            <a class="article-more-link panel" href="/work">
+                <span class="article-more-label">WORK &rarr;</span>
+                <span class="article-more-desc">仕事の事例</span>
+            </a>
+            <a class="article-more-link panel" href="/hire">
+                <span class="article-more-label">HIRE &rarr;</span>
+                <span class="article-more-desc">仕事の依頼窓口</span>
+            </a>
+        </nav>`;
+
 /** The ID of every post with its title, which links between posts are resolved by */
 export function postTitles(posts: Post[]): Map<string, string> {
     return new Map(posts.map((p) => [p.id, p.title]));
@@ -253,6 +268,8 @@ ${body}
         <nav class="article-nav" aria-label="Other posts">
             ${neighbour(posts[index + 1], 'prev')}
             ${neighbour(posts[index - 1], 'next')}
-        </nav>`,
+        </nav>
+
+        ${WORK_AND_HIRE}`,
     }));
 }
