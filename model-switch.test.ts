@@ -1,6 +1,6 @@
 import { expect, test } from 'bun:test';
 import { chromium } from '@playwright/test';
-import { startDevServer } from './dev-server';
+import { startHomeTestServer } from './home-test-server';
 import { MODELS } from './models';
 
 // Where a button takes taps: scans the lines through its center with elementFromPoint.
@@ -37,20 +37,20 @@ test('model switch buttons take taps over 44px on touch and narrow viewports, an
     // So the page gets the stylesheet the build makes.
     const built = await Bun.build({ entrypoints: ['./index.html'], minify: true });
     const css = await built.outputs.find(output => output.path.endsWith('.css'))!.text();
-    const server = await startDevServer(['bun', './index.ts'], 3198);
-    const browser = await chromium.launch({
-        args: ['--no-sandbox', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'],
-    });
+    const server = startHomeTestServer();
     try {
+        await using browser = await chromium.launch({
+            args: ['--no-sandbox', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'],
+        });
         for (const viewport of VIEWPORTS) {
             for (const touch of [true, false]) {
                 const measure = async (javaScriptEnabled: boolean, ids: string[]) => {
                     const page = await browser.newPage({ viewport, hasTouch: touch, isMobile: touch, javaScriptEnabled });
-                    await page.route(url => url.origin !== server.url, route => route.abort());
+                    await page.route(url => url.origin !== server.url.origin, route => route.abort());
                     await page.route('**/*.css', route => route.fulfill({ contentType: 'text/css', body: css }));
                     // With scripts on, the first model fails to load, which shows the retry button
                     await page.route('**' + MODELS[0]!.path, route => route.abort());
-                    await page.goto(server.url);
+                    await page.goto(server.url.href);
                     if (javaScriptEnabled) await page.locator('#model-label').filter({ hasText: 'MODEL LOAD FAILED' }).waitFor();
                     expect(await page.evaluate(() => matchMedia('(pointer: coarse)').matches)).toBe(touch);
                     const areas = [];
@@ -86,19 +86,18 @@ test('model switch buttons take taps over 44px on touch and narrow viewports, an
             }
         }
     } finally {
-        await browser.close();
-        await server.stop();
+        await server.stop(true);
     }
 }, 120_000);
 
 test('failed switches preserve the displayed selection and allow switching and wraparound', async () => {
-    const server = await startDevServer(['bun', 'run', 'dev'], 3199);
-    const browser = await chromium.launch({
-        args: ['--no-sandbox', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'],
-    });
+    const server = startHomeTestServer();
     try {
+        await using browser = await chromium.launch({
+            args: ['--no-sandbox', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'],
+        });
         const page = await browser.newPage();
-        await page.goto(server.url, { waitUntil: 'networkidle' });
+        await page.goto(server.url.href, { waitUntil: 'networkidle' });
         const label = page.locator('#model-label');
         const count = page.locator('#model-count');
         const expectSelection = async (index: number) => {
@@ -123,7 +122,6 @@ test('failed switches preserve the displayed selection and allow switching and w
         await page.locator('#model-next').click();
         await expectSelection(0);
     } finally {
-        await browser.close();
-        await server.stop();
+        await server.stop(true);
     }
 }, 60_000);
