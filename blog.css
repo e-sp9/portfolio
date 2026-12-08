@@ -388,6 +388,9 @@ body.blog-page:not(.dark-mode) .blog-link:hover {
     line-height: 1.6;
     letter-spacing: calc(1 * var(--text-u));
     color: var(--txt);
+    /* A tag of one long word breaks inside it, on a card and above an article alike */
+    min-width: 0;
+    overflow-wrap: anywhere;
 }
 
 .post-foot {
@@ -397,11 +400,6 @@ body.blog-page:not(.dark-mode) .blog-link:hover {
     gap: calc(8 * var(--text-u));
     margin-top: auto;
     padding-top: calc(2 * var(--text-u));
-}
-
-.post-foot .post-tags {
-    min-width: 0;
-    overflow-wrap: anywhere;
 }
 
 .post-views {
