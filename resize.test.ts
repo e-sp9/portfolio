@@ -1,22 +1,24 @@
 import { expect, test } from 'bun:test';
 import { chromium } from '@playwright/test';
-import { startDevServer } from './dev-server';
+import { startHomeTestServer } from './home-test-server';
 
 test('height-only resizes preserve the dragged orbit on mobile and desktop', async () => {
-    const server = await startDevServer(['bun', './index.ts'], 3198);
-    const browser = await chromium.launch({
-        args: ['--no-sandbox', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'],
-    });
+    // Bun.serve minifies the HTML bundle with development disabled. Keep the
+    // function name available in the test's instrumented copy of the script.
+    const built = await Bun.build({ entrypoints: ['./main.ts'], minify: false });
+    const source = await built.outputs[0]!.text();
+    const script = source.replace('function handleResize() {',
+        'function handleResize() { window.readAzimuth = (settle = false) => { if (settle) for (let i = 0; i < 400; i++) controls.update(); return controls.getAzimuthalAngle(); };');
+    const server = startHomeTestServer();
     try {
+        await using browser = await chromium.launch({
+            args: ['--no-sandbox', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'],
+        });
         for (const [width, height, resizedHeight] of [[390, 844, 780], [1440, 900, 800]] as const) {
             const page = await browser.newPage({ viewport: { width, height }, reducedMotion: 'reduce' });
-            await page.route('**/*.js', async route => {
-                const response = await route.fetch();
-                const source = await response.text();
-                await route.fulfill({ response, body: source.replace('function handleResize() {',
-                    'function handleResize() { window.readAzimuth = (settle = false) => { if (settle) for (let i = 0; i < 400; i++) controls.update(); return controls.getAzimuthalAngle(); };') });
-            });
-            await page.goto(server.url, { waitUntil: 'networkidle' });
+            await page.route(`${server.url.origin}/*.js`, route =>
+                route.fulfill({ contentType: 'text/javascript', body: script }));
+            await page.goto(server.url.href, { waitUntil: 'networkidle' });
             await page.locator('#loader.hidden').waitFor({ state: 'attached' });
             const angle = (settle = false) => page.evaluate(settle =>
                 (window as unknown as { readAzimuth(settle: boolean): number }).readAzimuth(settle), settle);
@@ -37,7 +39,6 @@ test('height-only resizes preserve the dragged orbit on mobile and desktop', asy
             await page.close();
         }
     } finally {
-        await browser.close();
-        await server.stop();
+        await server.stop(true);
     }
 }, 60_000);
