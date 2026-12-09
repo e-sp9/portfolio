@@ -9,10 +9,11 @@ import { LineMaterial } from 'three/examples/jsm/lines/LineMaterial.js';
 import { MODELS, type ModelDef } from './models';
 import { initThemeController } from './theme-controller';
 import { applyMaterialTheme, assignMaterials, type ModelMaterials } from './model-materials';
-import { CAMERA, LOW_HEIGHT, MOBILE_BP, POLAR, fitToRoom, floatHeight, frameZoom, placeModel, turnProfile, turnReach, type ModelReach, type Room } from './view';
+import { CAMERA, LOW_HEIGHT, MOBILE_BP, POLAR, SPEC_GAP, fitToRoom, floatHeight, frameView, placeModel, turnProfile, turnReach, type ModelReach, type Room } from './view';
 import { configureOrbitMotion, idleMotion } from './idle-motion';
 import { MODEL_ENTER_SCALE, MODEL_SLIDE_DISTANCE, modelTransitionProgress, type ModelDirection } from './model-transition';
 import { createRenderLoop } from './render-loop';
+import { attachMarquee } from './marquee';
 import './theme-switch';
 import { hideInitialLoader } from './loader';
 
@@ -180,8 +181,11 @@ function initThree() {
 
     handleResize();
     window.addEventListener('resize', handleResize);
-    // The canvas also changes size without the window, as when a scrollbar comes or goes
-    new ResizeObserver(handleResize).observe(canvas);
+    // The canvas also changes size without the window, as when a scrollbar comes or goes.
+    // The spec window too, with reduced motion, and where it stands in the frame the models keep clear of it.
+    const resized = new ResizeObserver(handleResize);
+    resized.observe(canvas);
+    resized.observe(modelSpec);
 
     // Apply theme to Three.js objects (lighting)
     applyTheme();
@@ -270,6 +274,7 @@ function showModel(next: CachedModel, direction: ModelDirection) {
 async function selectModel(index: number, direction: ModelDirection, initial = false) {
     const id = ++requestId;
     selectedIndex = index;
+    updateSpec();
     const def = MODELS[index]!;
     const cached = modelCache.get(def);
     if (!cached) {
@@ -328,6 +333,53 @@ function updateModelHud() {
     modelRetry.hidden = modelLoadError !== 'load';
     modelRetry.setAttribute('aria-disabled', String(isLoadingModel));
     if (restoreFocus) modelNext.focus({ preventScroll: true });
+    updateSpec();
+}
+
+// ═══════════════════════════════════════════════════════════════════════════════
+// SPEC WINDOW
+// ═══════════════════════════════════════════════════════════════════════════════
+
+// The selected model's year and hardware on one line (models.ts), moved as a marquee
+// where it does not fit (marquee.ts). Not a live region: the selector's label already
+// says which model is shown, and the line is there to read, not to be announced.
+const modelSpec = document.getElementById('model-spec')!;
+const specText = modelSpec.querySelector<HTMLElement>('.spec-text')!;
+const specMarquee = attachMarquee(modelSpec, modelSpec.querySelector<HTMLElement>('.spec-window')!, specText, reducedMotionQuery);
+let specIndex = -1;
+// Laid out from here on: without scripts it is not shown at all. Kept in the layout while
+// out of use (.off), so the framing (room, measureFraming) does not move when it shows.
+modelSpec.hidden = false;
+
+/**
+ * Shows the selected model's spec, at once when the selection changes, even
+ * while that model loads; none on the first load, and none without a model to
+ * show (the load failed, or no 3D). A failed switch goes back to the shown one.
+ */
+function updateSpec() {
+    const on = shown !== null && !modelLoadError;
+    modelSpec.classList.toggle('off', !on);
+    if (!on) {
+        specMarquee.hold('off');
+        return;
+    }
+    if (selectedIndex !== specIndex) {
+        specIndex = selectedIndex;
+        // Items kept whole, the dots between them left out of the reading; where the line
+        // wraps (reduced motion on mobile), a dot stays at the end of the line before it
+        specText.replaceChildren(...MODELS[specIndex]!.spec.flatMap((text, i) => {
+            const item = document.createElement('span');
+            item.className = 'spec-item';
+            item.textContent = text;
+            if (!i) return [item];
+            const dot = document.createElement('span');
+            dot.setAttribute('aria-hidden', 'true');
+            dot.textContent = '\u00b7';
+            return ['\u00a0', dot, ' ', item];
+        }));
+        specMarquee.restart();
+    }
+    specMarquee.release('off');
 }
 
 function switchModel(dir: 1 | -1) {
@@ -393,8 +445,10 @@ function measureFraming(): ViewFraming | undefined {
         const { zoom, shift } = fitToRoom(reach, box.height, view.fov, room(box));
         return { zoom, offset: { y: -shift, width: box.width, height: box.height } };
     }
-    const zoom = w <= MOBILE_BP ? 1 : frameZoom(box.height, box.height - frameBands());
-    return { zoom, offset: null };
+    if (w <= MOBILE_BP) return { zoom: 1, offset: null };
+    const { top, bottom } = frameBands();
+    const { zoom, shift } = frameView(box.height, top, Math.min(box.height - bottom, specTop(box) - SPEC_GAP));
+    return { zoom, offset: shift ? { y: -shift, width: box.width, height: box.height } : null };
 }
 
 function applyFraming(zoom: number, offset: ViewOffset | null) {
@@ -421,15 +475,28 @@ function room(box: DOMRect): Room {
     return {
         // Fixed at the top of the page, over the canvas at its top
         top: document.getElementById('exp-header')!.offsetHeight,
-        bottom: Math.min(box.height, selector.top - box.top),
+        bottom: Math.min(box.height, selector.top - box.top, specTop(box)),
         side,
     };
+}
+
+/**
+ * Where the spec window starts, in px from the canvas `box`'s top. From 769 to
+ * 1000px wide it stands in the frame above the selector's band; from 1001px it
+ * is in the band, and on mobile below the canvas, under the selector.
+ */
+function specTop(box: DOMRect) {
+    const spec = modelSpec.getBoundingClientRect();
+    return spec.height ? spec.top - box.top : Infinity;
 }
 
 /** Height of the bands above and below the virtual screen (style.css) */
 function frameBands() {
     const style = getComputedStyle(document.documentElement);
-    return (parseFloat(style.getPropertyValue('--vs-top')) || 0) + (parseFloat(style.getPropertyValue('--vs-bottom')) || 0);
+    return {
+        top: parseFloat(style.getPropertyValue('--vs-top')) || 0,
+        bottom: parseFloat(style.getPropertyValue('--vs-bottom')) || 0,
+    };
 }
 
 const orbit = new THREE.Spherical();

@@ -4,30 +4,39 @@ import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
 import { ConvexHull } from 'three/examples/jsm/math/ConvexHull.js';
 import { MODELS } from './models';
-import { CAMERA, FLOAT, LOW_HEIGHT, MOBILE_BP, POLAR, ROOM, fitToRoom, frameZoom, placeModel, turnProfile, turnReach, type Room } from './view';
+import { CAMERA, FLOAT, FRAME_SHARE, LOW_HEIGHT, MOBILE_BP, POLAR, ROOM, SPEC_GAP, fitToRoom, frameView, frameZoom, placeModel, turnProfile, turnReach, type Room } from './view';
 
 type View = (typeof CAMERA)[keyof typeof CAMERA];
 
 /**
  * A screen, its canvas (as tall as the screen on desktop, mobileCanvas on mobile) and
  * where the model must stay on it, in px from the canvas's top: on desktop,
- * inside the virtual screen's band (style.css --vs-top / --vs-bottom); on
- * mobile and low screens, in the room main.ts measures from the page.
+ * inside the virtual screen's band (style.css --vs-top / --vs-bottom), from 769
+ * to 1000px above the spec window (bottomBand); on mobile and low screens, in
+ * the room main.ts measures from the page.
  */
 interface Screen { w: number; h: number; canvasH: number; view: View; band?: [number, number]; room?: Room }
 
 /** The canvas's height on mobile (style.css): 70svh held upright, 60vh sideways */
 const mobileCanvas = (w: number, h: number) => h * (h >= w ? 0.7 : 0.6);
 
+/**
+ * How far above the bottom of the screen the models end: from 1001px at the
+ * band's top line (the spec window is in the 72px band, under the selector's row);
+ * from 769 to 1000px at the spec window's top, which stands above the 40px band
+ * (style.css --spec-bottom 10px, --spec-h 18px), less SPEC_GAP where framed by frameView.
+ */
+const bottomBand = (w: number, band: number, gap = SPEC_GAP) => w > 1000 ? band : band + 10 + 18 + gap;
+
 const SCREENS: Screen[] = [
-    // Desktop, framed by frameZoom: the bands are 72px, 40px at 1000px and below
-    ...[[1440, 900, 72], [1366, 768, 72], [1280, 720, 72], [1000, 700, 40]].map(([w, h, band]): Screen => ({
-        w: w!, h: h!, canvasH: h!, view: CAMERA.desktop, band: [band!, h! - band!],
+    // Desktop, framed by frameView: the bands are 72px, 40px at 1000px and below
+    ...[[1440, 900, 72], [1366, 768, 72], [1280, 720, 72], [1000, 700, 40], [1000, 600, 40], [769, 800, 40]].map(([w, h, band]): Screen => ({
+        w: w!, h: h!, canvasH: h!, view: CAMERA.desktop, band: [band!, h! - bottomBand(w!, band!)],
     })),
     // Desktop layout at LOW_HEIGHT and below: between the bands, and between the
     // sidebars, whose inner edges are 300px in from the sides (142px at 1000px and below)
     ...[[1280, 480, 72, 300], [1000, 480, 40, 142], [932, 430, 40, 142], [844, 390, 40, 142]].map(([w, h, band, sidebar]): Screen => ({
-        w: w!, h: h!, canvasH: h!, view: CAMERA.desktop, room: { top: band!, bottom: h! - band!, side: w! / 2 - sidebar! },
+        w: w!, h: h!, canvasH: h!, view: CAMERA.desktop, room: { top: band!, bottom: h! - bottomBand(w!, band!, 0), side: w! / 2 - sidebar! },
     })),
     // Mobile: below the fixed 48px header, down to the bottom of the canvas
     ...[[768, 1024], [430, 932], [414, 896], [390, 844], [375, 812], [375, 667], [320, 568], [667, 375]].map(([w, h]): Screen => ({
@@ -38,6 +47,17 @@ const ROOMED = SCREENS.filter((s) => s.room);
 
 /** Phones, where a model takes about 80% of the width unless its height stops it first (Issue #90) */
 const PHONES = ROOMED.filter(({ w }) => w >= 375 && w <= 430);
+
+test('frameView centers the view on the frame: unshifted between bands as tall as each other, raised by half of what the spec window takes', () => {
+    expect(frameView(900, 72, 828)).toEqual({ zoom: frameZoom(900, 756), shift: 0 });
+    expect(frameView(720, 72, 648)).toEqual({ zoom: frameZoom(720, 576), shift: 0 });
+    // 1000×700: the window's top 68px above the bottom, the frame SPEC_GAP above it
+    const { zoom, shift } = frameView(700, 40, 700 - 68 - SPEC_GAP);
+    expect(zoom).toBeCloseTo(582 / 700 / FRAME_SHARE, 12);
+    expect(shift).toBe(-19);
+    // A tall screen keeps zoom 1, and only rises
+    expect(frameView(1024, 40, 1024 - 68 - SPEC_GAP)).toEqual({ zoom: 1, shift: -19 });
+});
 
 test('the screens are the ones main.ts fits to a room', () => {
     for (const { w, h, room } of SCREENS) expect(!!room).toBe(w <= MOBILE_BP || h <= LOW_HEIGHT);
@@ -123,7 +143,7 @@ type Placed = (typeof placed)[number];
 /** The camera main.ts frames for `model` on `screen` */
 function frame(model: Placed, screen: Screen) {
     const { w, canvasH, view, band, room } = screen;
-    const { zoom, shift } = room ? fitToRoom(model.seen.get(view)!.reach, canvasH, view.fov, room) : { zoom: frameZoom(canvasH, band![1] - band![0]), shift: 0 };
+    const { zoom, shift } = room ? fitToRoom(model.seen.get(view)!.reach, canvasH, view.fov, room) : frameView(canvasH, band![0], band![1]);
     const focal = canvasH / 2 / Math.tan(THREE.MathUtils.degToRad(view.fov / 2)) * zoom;
     return { w, canvasH, view, zoom, shift, focal };
 }

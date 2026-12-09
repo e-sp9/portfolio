@@ -39,6 +39,24 @@ export function frameZoom(height: number, frame: number) {
     return Math.min(1, frame / height / FRAME_SHARE);
 }
 
+/**
+ * Space (px) kept between the models and the spec window, where the window
+ * stands inside the virtual screen (style.css: from 769 to 1000px wide, just
+ * above the band, as far above it as this)
+ */
+export const SPEC_GAP = 10;
+
+/**
+ * Camera zoom and downward shift (px) for a desktop canvas `height` px tall
+ * whose frame runs from `top` to `bottom` px: frameZoom for the frame's
+ * height, the view centered on it. The bands are as tall as each other, so
+ * the shift is 0 unless the spec window stands in the frame above the bottom
+ * band (from 769 to 1000px wide), where the frame ends SPEC_GAP above it.
+ */
+export function frameView(height: number, top: number, bottom: number) {
+    return { zoom: frameZoom(height, bottom - top), shift: (top + bottom - height) / 2 };
+}
+
 /** The model floats this high (less its sink) and bobs this far up and down */
 export const FLOAT = { height: 0.05, bob: 0.025, speed: 0.7 };
 
@@ -146,8 +164,9 @@ function reachFrom(distance: number, low: number, high: number) {
 
 /**
  * The part of the canvas a model has to itself, in px from the canvas's top:
- * below `top` (the header), above `bottom` (the model selector, where it lies
- * over the canvas) and within `side` either way of the middle (the sidebars).
+ * below `top` (the header), above `bottom` (the model selector, or the spec
+ * window where it stands above the selector, where they lie over the canvas)
+ * and within `side` either way of the middle (the sidebars).
  */
 export interface Room { top: number; bottom: number; side: number }
 
