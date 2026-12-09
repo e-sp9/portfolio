@@ -469,9 +469,9 @@ function room(box: DOMRect): Room {
 }
 
 /**
- * Where the spec window starts, in px from the canvas `box`'s top. From 769 to
- * 1000px wide it stands in the frame above the selector's band; from 1001px it
- * is in the band, and on mobile below the canvas, under the selector.
+ * Where the spec window starts, in px from the canvas `box`'s top. On the
+ * desktop layout it stands in the frame above the selector's band; on mobile it
+ * is below the canvas, under the selector.
  */
 function specTop(box: DOMRect) {
     const spec = modelSpec.getBoundingClientRect();

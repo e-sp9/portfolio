@@ -1,7 +1,7 @@
 import { expect, setDefaultTimeout, test } from 'bun:test';
 import { chromium, type Browser, type BrowserContextOptions, type Page } from '@playwright/test';
 import { instrumentHomeScript, startHomeTestServer } from './home-test-server';
-import { MARQUEE, marqueeCycle, marqueeOffset } from './marquee';
+import { MARQUEE, STALL_GAP, marqueeCycle } from './marquee';
 import { MODELS } from './models';
 import { SPEC_GAP } from './view';
 
@@ -57,15 +57,30 @@ async function withBrowser(run: (browser: Browser, origin: string) => Promise<vo
 async function open(browser: Browser, origin: string, options: BrowserContextOptions = {}, { still = true } = {}) {
     const page = await browser.newPage({ viewport: { width: 1280, height: 720 }, ...options });
     await page.route(url => url.origin !== origin, route => route.abort());
-    // Counts the marquee's frames (window.__frames), and shows the scene's own reduced motion
-    if (still) await instrumentHomeScript(page, origin, script => script
-        .replace('createRenderLoop(animate)', 'createRenderLoop(() => {})')
-        .replace('function animate(t, delta) {', 'window.__sceneReduced = () => reducedMotion; function animate(t, delta) {')
-        .replace('const setRunning = createRenderLoop((_, delta) => {', '$& window.__frames = (window.__frames || 0) + 1;'));
+    // Counts the marquee's frames (window.__frames), shows the scene's own reduced motion, and
+    // records each marquee frame (window.__ticks, when set): the frame's time from
+    // requestAnimationFrame, its delta, and the marquee's clock and offset after it
+    if (still) await instrumentHomeScript(page, origin, script => instrument(script, [
+        ['createRenderLoop(animate)', 'createRenderLoop(() => {})'],
+        ['function animate(t, delta) {', 'window.__sceneReduced = () => reducedMotion; function animate(t, delta) {'],
+        ['render(elapsed, delta);', 'window.__frameNow = now; render(elapsed, delta);'],
+        ['const setRunning = createRenderLoop((_, delta) => {', '$& window.__frames = (window.__frames || 0) + 1;'],
+        ['    paint();\n  }, requestFrame, cancelFrame);',
+            '    paint(); if (window.__ticks) window.__ticks.push([window.__frameNow, delta, elapsed, marqueeOffset(elapsed, overflow, timing)]);\n  }, requestFrame, cancelFrame);'],
+    ]));
     await page.addInitScript(HELPERS);
     await page.goto(origin);
     await page.locator('#model-label').filter({ hasText: MODELS[0]!.label }).waitFor({ timeout: 30_000 });
     return page;
+}
+
+/** Applies each replacement to the bundle once, and fails if one no longer matches */
+function instrument(script: string, replacements: [string, string][]) {
+    for (const [from, to] of replacements) {
+        if (!script.includes(from)) throw new Error(`instrumentation no longer matches: ${from}`);
+        script = script.replace(from, to);
+    }
+    return script;
 }
 
 /** Waits until the line has moved past `px` */
@@ -82,9 +97,38 @@ function slope(samples: [number, number][]) {
     return num / den;
 }
 
-test('a cut line waits about 1.1s, moves at 40px/s, rests about 1.3s at its end and starts over; a longer one moves no faster', async () => {
+/** A marquee frame: its time (ms, requestAnimationFrame's), delta (s), the marquee's clock (s) and offset (px) after it */
+type Tick = [now: number, delta: number, clock: number, offset: number];
+
+/** Starts recording the marquee's frames; returns the time of the last frame drawn before now */
+const record = (page: Page) => page.evaluate(() => {
+    (window as unknown as { __ticks: Tick[] }).__ticks = [];
+    return (window as unknown as { __frameNow: number }).__frameNow;
+});
+const ticks = (page: Page) => page.evaluate(() => (window as unknown as { __ticks: Tick[] }).__ticks);
+
+/**
+ * The marquee's frames after a new line: its clock starts again (the first frame is at most a
+ * frame's gap in), the line stands at its start through the wait and only then moves, the wait
+ * taking its time in the page's frames too (less any stall)
+ */
+function expectWaitFirst(run: Tick[]) {
+    expect(run.length).toBeGreaterThan(2);
+    expect(run[0]![2]).toBeLessThanOrEqual(STALL_GAP);
+    const moved = run.findIndex(([, , , o]) => o > 0);
+    expect(moved).toBeGreaterThan(0);
+    expect(run.slice(0, moved).every(([, , , o]) => o === 0)).toBe(true);
+    expect(run[moved - 1]![2]).toBeLessThanOrEqual(MARQUEE.startDelay);
+    expect(run[moved]![2]).toBeGreaterThan(MARQUEE.startDelay);
+    const stalled = run.slice(1, moved + 1).reduce((sum, [, delta]) => sum + (delta > STALL_GAP ? delta : 0), 0);
+    expect((run[moved]![0] - run[0]![0]) / 1000 - stalled).toBeGreaterThan(MARQUEE.startDelay - STALL_GAP);
+}
+
+// As it is, and with the CPU slowed 30 times (frames up to more than 0.1s apart, as on a loaded machine)
+for (const throttle of [1, 30]) test(`a cut line waits about 1.1s, moves at 40px/s, rests about 1.3s at its end and starts over; a longer one moves no faster (CPU ${throttle}x)`, async () => {
     await withBrowser(async (browser, origin) => {
         const page = await open(browser, origin);
+        if (throttle > 1) await (await page.context().newCDPSession(page)).send('Emulation.setCPUThrottlingRate', { rate: throttle });
         const first = await spec(page);
         expect(first.text).toBe(line(0));
         expect(first.overflow).toBeGreaterThan(40);
@@ -93,54 +137,82 @@ test('a cut line waits about 1.1s, moves at 40px/s, rests about 1.3s at its end 
         await page.locator('#model-label').filter({ hasText: MODELS[1]!.label }).waitFor({ timeout: 30_000 });
         await page.locator('#model-prev').click();
         await page.locator('#model-label').filter({ hasText: MODELS[0]!.label }).waitFor();
-        // From a new line, with the time it came in
-        const start = await page.evaluate(() => {
-            (window as unknown as { __samples: [number, number][] }).__samples = (window as unknown as { __record(): [number, number][] }).__record();
+        // A new line, from the frame before it came in: the marquee counts from that frame's time
+        const base = await page.evaluate(() => {
+            (window as unknown as { __ticks: unknown[] }).__ticks = [];
             document.getElementById('model-next')!.click();
-            return performance.now();
+            return (window as unknown as { __frameNow: number }).__frameNow;
         });
         const { overflow } = await spec(page);
         const cycle = marqueeCycle(overflow);
-        await page.waitForTimeout((cycle + MARQUEE.startDelay + 0.8) * 1000);
-        const samples = (await page.evaluate(() => (window as unknown as { __samples: [number, number][] }).__samples))
-            .map(([t, o]) => [(t - start) / 1000, o] as [number, number]);
-        const moved = samples.find(([, o]) => o > 0)!;
-        const end = samples.find(([, o]) => o >= overflow - 0.01)!;
-        const back = samples.find(([t, o]) => t > end[0] && o === 0)!;
-        const again = samples.find(([t, o]) => t > back[0] && o > 0)!;
-        console.log(`overflow ${overflow.toFixed(1)}px, ${samples.length} frames: moved at ${moved[0].toFixed(3)}s, end at ${end[0].toFixed(3)}s, back at ${back[0].toFixed(3)}s, moved again at ${again[0].toFixed(3)}s`);
-        // Every frame where the clock puts it: still for the wait, 40px each second, still at the
-        // end for its rest, back at the start, and again. A frame's time is when it was drawn, so
-        // give or take a frame, and none counted at the turns
-        const off = samples.filter(([t]) => [MARQUEE.startDelay, MARQUEE.startDelay + overflow / MARQUEE.speed, cycle, cycle + MARQUEE.startDelay]
-            .every((turn) => Math.abs(t - turn) > 0.05));
-        expect(off.length).toBeGreaterThan(samples.length * 0.8);
-        for (const [t, o] of off) expect([t.toFixed(3), Math.abs(o - marqueeOffset(t, overflow)) < 2]).toEqual([t.toFixed(3), true]);
-        expect(moved[0]).toBeGreaterThan(MARQUEE.startDelay - 0.02);
-        expect(back[0]).toBeGreaterThan(cycle - 0.02);
-        expect(again[0]).toBeGreaterThan(cycle + MARQUEE.startDelay - 0.02);
-        // A straight line at 40px/s
-        const moving = samples.filter(([t, o]) => t < end[0] && o > 2 && o < overflow - 2);
+        // Until it has moved again after going back: however slow the frames, not a fixed time
+        await page.waitForFunction((overflow) => {
+            const run = (window as unknown as { __ticks: Tick[] }).__ticks;
+            const end = run.findIndex(([, , , o]) => o >= overflow - 1e-9);
+            const back = run.findIndex(([, , , o], i) => end >= 0 && i > end && o === 0);
+            return back >= 0 && run.some(([, , , o], i) => i > back && o > 0);
+        }, overflow, { timeout: 60_000, polling: 200 });
+        const run = await ticks(page);
+        // The marquee's clock is the time since the line came in, less any stall (a gap of more
+        // than STALL_GAP between frames, which adds nothing), whatever the frame rate
+        let stalled = 0;
+        const gaps = run.map(([, delta]) => delta);
+        for (const [now, delta, clock] of run) {
+            if (delta > STALL_GAP) stalled += delta;
+            const wall = (now - base) / 1000 - stalled;
+            expect([now, Math.abs(clock - wall % cycle) < 1e-6 || Math.abs(clock - wall % cycle) > cycle - 1e-6]).toEqual([now, true]);
+        }
+        const wallOf = (i: number) => (run[i]![0] - base) / 1000;
+        const moved = run.findIndex(([, , , o]) => o > 0);
+        const end = run.findIndex(([, , , o]) => o >= overflow - 1e-9);
+        const back = run.findIndex(([, , , o], i) => i > end && o === 0);
+        const again = run.findIndex(([, , , o], i) => i > back && o > 0);
+        console.log(`overflow ${overflow.toFixed(1)}px, ${run.length} frames (${(1000 / (gaps.reduce((a, b) => a + b, 0) / gaps.length) / 1000).toFixed(0)}/s, longest gap ${(Math.max(...gaps) * 1000).toFixed(0)}ms, stalled ${stalled.toFixed(3)}s): moved at ${wallOf(moved).toFixed(3)}s, end at ${wallOf(end).toFixed(3)}s, back at ${wallOf(back).toFixed(3)}s, moved again at ${wallOf(again).toFixed(3)}s`);
+        // On the clock: still through the wait, 40px each second, still at the end for its rest, then again
+        expect(run[moved]![2]).toBeGreaterThan(MARQUEE.startDelay);
+        expect(run[moved - 1]![2]).toBeLessThanOrEqual(MARQUEE.startDelay);
+        expect(run[end - 1]![3]).toBeLessThan(overflow);
+        expect(back).toBeGreaterThan(end);
+        expect(again).toBeGreaterThan(back);
+        // Between frames that move, the offset grows by 40px for each second of their gap
+        const steps = run.slice(1).map((t, i) => [run[i]!, t] as const)
+            .filter(([a, b]) => a[3] > 0 && b[3] < overflow && b[3] > a[3]);
+        expect(steps.length).toBeGreaterThan(20);
+        for (const [a, b] of steps) expect(Math.abs((b[3] - a[3]) - MARQUEE.speed * b[1])).toBeLessThan(1e-6);
+        // And in wall-clock time, a straight line at 40px/s through the first move
+        const moving = run.slice(moved, end).map(([now, , , o]) => [now / 1000, o] as [number, number]);
         const speed = slope(moving);
-        console.log(`speed ${speed.toFixed(2)}px/s over ${moving.length} frames`);
-        expect(Math.abs(speed - MARQUEE.speed)).toBeLessThan(1);
+        console.log(`speed ${speed.toFixed(3)}px/s over ${moving.length} frames`);
+        if (!stalled) expect(Math.abs(speed - MARQUEE.speed)).toBeLessThan(0.05);
+        // The page drew the offset the clock gave (read in one task: no frame between)
+        const [drawn, last] = await page.evaluate(() => [
+            (window as unknown as { __spec(): Spec }).__spec().offset,
+            (window as unknown as { __ticks: Tick[] }).__ticks.at(-1)![3],
+        ]);
+        expect(drawn).toBeCloseTo(last!, 3);
 
         // Three times longer: measured again, it carries on at the same speed
-        const longer = await page.evaluate(() => {
-            (window as unknown as { __samples: [number, number][] }).__samples = (window as unknown as { __record(): [number, number][] }).__record();
+        await record(page);
+        await page.evaluate(() => {
             const text = document.querySelector('.spec-text')!;
             text.append(text.textContent!, text.textContent!);
-            return performance.now();
         });
-        await page.waitForTimeout(MARQUEE.startDelay * 1000 + 4000);
+        // Until it has moved 4s at its speed
+        await page.waitForFunction(() => (window as unknown as { __ticks: Tick[] }).__ticks.filter(([, , , o], i, run) => i && o > run[i - 1]![3]).length > 0
+            && Math.max(...(window as unknown as { __ticks: Tick[] }).__ticks.map(([, , , o]) => o)) > 160, null, { timeout: 60_000, polling: 200 });
         const after = await spec(page);
         expect(after.overflow).toBeGreaterThan(overflow * 3);
-        const run = (await page.evaluate(() => (window as unknown as { __samples: [number, number][] }).__samples))
-            .filter(([t, o]) => t > longer + 300 && o > 2 && o < after.overflow - 2)
-            .map(([t, o]) => [t / 1000, o] as [number, number]);
-        console.log(`longer line: speed ${slope(run).toFixed(2)}px/s over ${run.length} frames`);
-        expect(run.length).toBeGreaterThan(60);
-        expect(Math.abs(slope(run) - MARQUEE.speed)).toBeLessThan(1);
+        const longer = await ticks(page);
+        const longSteps = longer.slice(1).map((t, i) => [longer[i]!, t] as const)
+            .filter(([a, b]) => a[3] > 0 && b[3] < after.overflow && b[3] > a[3]);
+        expect(longSteps.length).toBeGreaterThan(20);
+        for (const [a, b] of longSteps) expect(Math.abs((b[3] - a[3]) - MARQUEE.speed * b[1])).toBeLessThan(1e-6);
+        // The first stretch of the move after it was measured again, up to its end or the record's
+        const from = longer.findIndex(([, , , o]) => o > 0);
+        const to = longer.findIndex(([, , , o], i) => i > from && (o >= after.overflow - 1e-9 || o < longer[i - 1]![3]));
+        const longMoving = longer.slice(from, to < 0 ? undefined : to).map(([now, , , o]) => [now / 1000, o] as [number, number]);
+        console.log(`longer line: speed ${slope(longMoving).toFixed(3)}px/s over ${longMoving.length} frames`);
+        if (longer.every(([, delta]) => delta <= STALL_GAP)) expect(Math.abs(slope(longMoving) - MARQUEE.speed)).toBeLessThan(0.05);
     });
 });
 
@@ -161,12 +233,9 @@ test('hover, keyboard focus and a press stop the line at once; let go, it carrie
             expect((await spec(page)).offset).toBe(at);
             await release();
             const resumed = await page.evaluate(() => (window as unknown as { __spec(): Spec }).__spec().offset);
-            await page.waitForTimeout(400);
-            const later = (await spec(page)).offset;
-            // From where it stood (no jump for the time held), at its speed
+            // From where it stood (no jump for the time held), moving again
             expect(resumed - at).toBeLessThan(MARQUEE.speed * 0.1);
-            expect(later - at).toBeGreaterThan(MARQUEE.speed * 0.2);
-            expect(later - at).toBeLessThan(MARQUEE.speed * 0.6);
+            await page.waitForFunction((at) => (window as unknown as { __spec(): Spec }).__spec().offset > at, at, { timeout: 5_000 });
         };
         // The mouse over it
         await held(() => page.hover('#model-spec'), () => page.mouse.move(640, 200));
@@ -271,6 +340,7 @@ test('a switch shows the new model\'s line at once, from its start and its wait;
         for (const [button, index] of [['next', 1], ['next', 2], ['prev', 1]] as const) {
             // In the same task as the click: the line and its place change with it
             const now = await page.evaluate((button) => {
+                (window as unknown as { __ticks: Tick[] }).__ticks = [];
                 document.getElementById(`model-${button}`)!.click();
                 return (window as unknown as { __spec(): Spec }).__spec();
             }, button);
@@ -278,9 +348,8 @@ test('a switch shows the new model\'s line at once, from its start and its wait;
             expect(now.offset).toBe(0);
             expect(now.visible).toBe(true);
             expect(now.fades).toEqual([false, true]);
-            await page.waitForTimeout(MARQUEE.startDelay * 1000 - 250);
-            expect((await spec(page)).offset).toBe(0);
             await movedPast(page, 10);
+            expectWaitFirst(await ticks(page));
         }
         // The marquee's frames, while the page is hidden and while the window is off screen
         const frames = () => page.evaluate(() => (window as unknown as { __frames: number }).__frames);
@@ -309,6 +378,14 @@ test('a switch shows the new model\'s line at once, from its start and its wait;
             window.scrollTo(0, document.documentElement.scrollHeight);
         });
         await page.waitForFunction(() => document.getElementById('model-spec')!.getBoundingClientRect().bottom < 0);
+        // The IntersectionObserver tells the marquee with a later frame (later still on a loaded
+        // machine): from when its frames have stopped
+        for (let count = await frames(); ;) {
+            await page.waitForTimeout(400);
+            const next = await frames();
+            if (next === count) break;
+            count = next;
+        }
         await still();
         await page.evaluate(() => window.scrollTo(0, 0));
         await page.waitForFunction((count) => (window as unknown as { __frames: number }).__frames > count, await frames());
@@ -379,7 +456,12 @@ test('no spec while the first model loads, when it fails, when a switch fails (t
 
 test('with reduced motion the line stands still and reads whole, also when the setting changes while it moves', async () => {
     await withBrowser(async (browser, origin) => {
-        // Desktop: the window widens to the whole line
+        // The line wraps in the window, as wide as with motion: two lines, all of it inside
+        const whole = (page: Page) => page.locator('#model-spec .spec-window').evaluate((view) => ({
+            width: view.scrollWidth <= view.clientWidth,
+            height: view.scrollHeight <= view.clientHeight,
+            lines: Math.round(view.clientHeight / parseFloat(getComputedStyle(view).lineHeight)),
+        }));
         const page = await open(browser, origin, { reducedMotion: 'reduce' });
         for (const index of [0, 1, 2, 3, 4, 5]) {
             if (index) await page.locator('#model-next').click();
@@ -387,6 +469,7 @@ test('with reduced motion the line stands still and reads whole, also when the s
             const s = await spec(page);
             expect(s).toMatchObject({ text: line(index), offset: 0, tabIndex: null, fades: [false, false] });
             expect(s.overflow).toBeLessThanOrEqual(0.5);
+            expect(await whole(page)).toEqual({ width: true, height: true, lines: 2 });
         }
         // Switched on while it moves: back to its start at once, standing still
         await page.emulateMedia({ reducedMotion: 'no-preference' });
@@ -405,31 +488,27 @@ test('with reduced motion the line stands still and reads whole, also when the s
         await page.waitForTimeout(MARQUEE.startDelay * 1000 + 600);
         expect((await spec(page)).offset).toBe(0);
         // And off again: from its start, after its wait
+        await record(page);
         await page.emulateMedia({ reducedMotion: 'no-preference' });
         await settled(false);
         await page.waitForFunction(() => !(window as unknown as { __sceneReduced(): boolean }).__sceneReduced(), null, { timeout: 5_000 });
-        await page.waitForTimeout(MARQUEE.startDelay * 1000 - 300);
-        expect((await spec(page)).offset).toBe(0);
         await movedPast(page, 4);
+        expectWaitFirst(await ticks(page));
         await page.close();
 
-        // On a phone it wraps, every line whole
+        // On a phone the same
         const phone = await open(browser, origin, { viewport: { width: 375, height: 667 }, reducedMotion: 'reduce' });
         for (const index of [0, 1, 2, 3, 4, 5]) {
             if (index) await phone.locator('#model-next').click();
-            const whole = await phone.locator('#model-spec .spec-window').evaluate((view) => ({
-                width: view.scrollWidth <= view.clientWidth, height: view.scrollHeight <= view.clientHeight, lines: Math.round(view.clientHeight / parseFloat(getComputedStyle(view).lineHeight)),
-            }));
-            expect(whole).toMatchObject({ width: true, height: true });
-            expect(whole.lines).toBeGreaterThanOrEqual(1);
-            expect(whole.lines).toBeLessThanOrEqual(2);
+            await phone.locator('#model-label').filter({ hasText: MODELS[index]!.label }).waitFor({ timeout: 30_000 });
+            expect(await whole(phone)).toEqual({ width: true, height: true, lines: 2 });
             expect((await spec(phone)).offset).toBe(0);
         }
         await phone.close();
     });
 });
 
-test('on touch screens a tap anywhere on the window never reaches the selector\'s buttons, at every width and with every line', async () => {
+test('on touch screens a tap anywhere on the window never reaches the selector\'s buttons, at every width, with every line, with and without motion', async () => {
     // The stylesheet the build makes, as below
     const built = await Bun.build({ entrypoints: ['./index.html'], minify: true });
     const css = await built.outputs.find(output => output.path.endsWith('.css'))!.text();
@@ -444,53 +523,61 @@ test('on touch screens a tap anywhere on the window never reaches the selector\'
                 await instrumentHomeScript(page, origin, script => script.replace('createRenderLoop(animate)', 'createRenderLoop(() => {})'));
                 await page.goto(origin);
                 expect(await page.evaluate(() => matchMedia('(pointer: coarse)').matches)).toBe(true);
-                // With reduced motion the window is as wide as each line: every model
-                for (let index = 0; index < (reducedMotion === 'reduce' ? MODELS.length : 1); index++) {
+                const cdp = await page.context().newCDPSession(page);
+                for (let index = 0; index < MODELS.length; index++) {
                     if (index) await page.locator('#model-next').dispatchEvent('click');
                     await page.locator('#model-label').filter({ hasText: MODELS[index]!.label }).waitFor({ timeout: 30_000 });
                     await page.locator('#model-spec:not(.off)').waitFor();
                     const where = `${width}x${height} ${reducedMotion} ${MODELS[index]!.label}`;
-                    // Every point of the window, its top edge in quarter px, is the window's
-                    const stolen = await page.evaluate(() => {
+                    const m = await page.evaluate(() => {
                         const spec = document.getElementById('model-spec')!;
                         const r = spec.getBoundingClientRect();
-                        const out: string[] = [];
-                        for (let y = r.top + 0.125; y < r.bottom; y += y < r.top + 3 ? 0.25 : 1) {
+                        // Every point of the window, its edges in quarter px, is the window's
+                        const stolen: string[] = [];
+                        for (let y = r.top + 0.125; y < r.bottom; y += y < r.top + 3 || y > r.bottom - 3 ? 0.25 : 1) {
                             for (let x = r.left + 0.5; x < r.right; x += 2) {
                                 const hit = document.elementFromPoint(x, y);
-                                if (!hit || !spec.contains(hit)) out.push(`${x.toFixed(2)},${y.toFixed(3)} ${hit?.id || hit?.className}`);
+                                if (!hit || !spec.contains(hit)) stolen.push(`${x.toFixed(2)},${y.toFixed(3)} ${hit?.id || hit?.className}`);
                             }
                         }
-                        return out.slice(0, 5);
+                        // Where the buttons take taps: their box, and the 44px area of ::after on touch screens
+                        const areas = Array.from(document.querySelectorAll<HTMLElement>('#model-selector .model-btn'))
+                            .filter((b) => b.getBoundingClientRect().width).map((b) => {
+                                const box = b.getBoundingClientRect(), after = getComputedStyle(b, '::after');
+                                const [w, h] = [parseFloat(after.width) || 0, parseFloat(after.height) || 0];
+                                const [cx, cy] = [box.left + box.width / 2, box.top + box.height / 2 + (parseFloat(after.marginTop) || 0)];
+                                return { left: Math.min(box.left, cx - w / 2), right: Math.max(box.right, cx + w / 2), top: Math.min(box.top, cy - h / 2), bottom: Math.max(box.bottom, cy + h / 2) };
+                            });
+                        const gap = Math.min(...areas.map((a) => Math.max(a.top - r.bottom, r.top - a.bottom, a.left - r.right, r.left - a.right)));
+                        return { stolen: stolen.slice(0, 5), gap, rect: { x: r.left, y: r.top, width: r.width, height: r.height } };
                     });
-                    expect([where, stolen]).toEqual([where, []]);
-                    // And real taps from a fingertip (12px across each way) down from its top edge, under
-                    // each button and where the review found one: Chromium's touch adjustment would hand
-                    // them to a button nearby that takes taps, where the window took none of its own
-                    const r = (await page.locator('#model-spec').boundingBox())!;
-                    const xs = [];
+                    expect([where, m.stolen]).toEqual([where, []]);
+                    // More than a fingertip (12px) from where the buttons take taps
+                    expect([where, m.gap > 13]).toEqual([where, true]);
+                    // And real taps from a fingertip (12px across each way) at its corners and on its
+                    // edges by each button: Chromium's touch adjustment hands a tap to a button within
+                    // the fingertip's reach, which would switch the model
+                    const r = m.rect;
+                    const points = [[r.x + 1, r.y + 0.8], [r.x + r.width - 1, r.y + 0.8], [r.x + 1, r.y + r.height - 0.8], [r.x + r.width - 1, r.y + r.height - 0.8]];
                     for (const id of ['model-prev', 'model-next']) {
                         const b = (await page.locator(`#${id}`).boundingBox())!;
-                        xs.push(Math.min(r.x + r.width - 1, Math.max(r.x + 1, b.x + b.width / 2)));
+                        const x = Math.min(r.x + r.width - 1, Math.max(r.x + 1, b.x + b.width / 2));
+                        points.push([x, r.y + 0.8], [x, r.y + r.height - 0.8]);
                     }
-                    if (width === 1920) xs.push(1101.375);
-                    const cdp = await page.context().newCDPSession(page);
-                    for (const x of xs.filter((x) => x > r.x && x < r.x + r.width)) {
-                        for (const dy of [0.8, 3, 6, r.height / 2]) {
-                            await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x, y: r.y + dy, radiusX: 12, radiusY: 12 }] });
-                            await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
-                            await page.waitForTimeout(120);
-                            const label = await page.locator('#model-label').textContent();
-                            expect([where, x, dy, label]).toEqual([where, x, dy, MODELS[index]!.label]);
-                        }
+                    for (const [x, y] of points) {
+                        await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: x!, y: y!, radiusX: 12, radiusY: 12 }] });
+                        await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+                        await page.waitForTimeout(100);
+                        const label = await page.locator('#model-label').textContent();
+                        expect([where, x, y, label]).toEqual([where, x, y, MODELS[index]!.label]);
                     }
-                    await cdp.detach();
                 }
+                await cdp.detach();
                 await page.close();
             }
         }
     });
-}, 900_000);
+}, 1_200_000);
 
 /** Relative luminance of an rgb() color */
 function luminance(css: string) {
@@ -562,7 +649,7 @@ test('at every width, in both themes and both motion settings, the window keeps 
                             clientWidth: document.documentElement.clientWidth,
                             scrollWidth: document.documentElement.scrollWidth,
                             visible: getComputedStyle(document.getElementById('model-spec')!).visibility,
-                            whole: view.scrollWidth <= view.clientWidth + 0.5,
+                            whole: view.scrollWidth <= view.clientWidth + 0.5 && view.scrollHeight <= view.clientHeight + 0.5,
                             colors: [
                                 [getComputedStyle(document.querySelector('.spec-text')!).color, getComputedStyle(document.getElementById('model-spec')!).backgroundColor],
                                 [getComputedStyle(document.querySelector('.spec-tag')!).color, getComputedStyle(document.querySelector('.spec-tag')!).backgroundColor],
@@ -580,22 +667,18 @@ test('at every width, in both themes and both motion settings, the window keeps 
                     if (width <= 768) {
                         // In the page under the canvas and the selector, above the panels
                         expect([where, m.spec.top >= m.canvas.bottom]).toEqual([where, true]);
-                    } else if (width <= 1000) {
-                        // Inside the frame, as far above the band as it stands below the models
-                        // (the frame's line is the last px of its box)
-                        expect([where, m.spec.bottom <= m.frame!.bottom - 1]).toEqual([where, true]);
-                        expect([where, Math.round(m.frame!.bottom - m.spec.bottom)]).toEqual([where, SPEC_GAP]);
-                        if (m.drawn) expect([where, m.drawn.bottom <= m.spec.top - SPEC_GAP + 0.5]).toEqual([where, true]);
                     } else {
-                        // In the band below the frame
-                        expect([where, m.spec.top >= m.frame!.bottom]).toEqual([where, true]);
+                        // Inside the frame, 12px above its bottom line (20px from 769 to 1000px; the line
+                        // is the last px of the frame's box), the models SPEC_GAP above it
+                        expect([where, Math.round(m.frame!.bottom - m.spec.bottom)]).toEqual([where, width > 1000 ? 12 : 20]);
+                        if (m.drawn) expect([where, m.drawn.bottom <= m.spec.top - SPEC_GAP + 0.5]).toEqual([where, true]);
                     }
                     if (m.drawn) expect([where, 'model', overlaps(m.spec, m.drawn)]).toEqual([where, 'model', false]);
                     if (state.includes('reduce')) expect([where, 'whole line', m.whole]).toEqual([where, 'whole line', true]);
                     for (const [fg, bg] of m.colors) expect([where, fg, bg, contrast(fg!, bg!).toFixed(2), contrast(fg!, bg!) >= 4.5]).toEqual([where, fg, bg, contrast(fg!, bg!).toFixed(2), true]);
                 }
             };
-            // Light, reduced motion, every model (the window as wide as each line); then with motion;
+            // Light, reduced motion, every model (each line wrapped); then with motion;
             // then the same in the dark
             await check('light reduce', true);
             await page.emulateMedia({ reducedMotion: 'no-preference' });

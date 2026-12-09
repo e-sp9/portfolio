@@ -40,18 +40,17 @@ export function frameZoom(height: number, frame: number) {
 }
 
 /**
- * Space (px) kept between the models and the spec window, where the window
- * stands inside the virtual screen (style.css: from 769 to 1000px wide, just
- * above the band, as far above it as this)
+ * Space (px) kept between the models and the spec window, which stands inside
+ * the virtual screen on the desktop layout, just above the bottom band (style.css)
  */
 export const SPEC_GAP = 10;
 
 /**
  * Camera zoom and downward shift (px) for a desktop canvas `height` px tall
  * whose frame runs from `top` to `bottom` px: frameZoom for the frame's
- * height, the view centered on it. The bands are as tall as each other, so
- * the shift is 0 unless the spec window stands in the frame above the bottom
- * band (from 769 to 1000px wide), where the frame ends SPEC_GAP above it.
+ * height, the view centered on it. The frame ends SPEC_GAP above the spec
+ * window, which stands in it above the bottom band, so the view rises by half
+ * of what the window takes.
  */
 export function frameView(height: number, top: number, bottom: number) {
     return { zoom: frameZoom(height, bottom - top), shift: (top + bottom - height) / 2 };
@@ -164,8 +163,8 @@ function reachFrom(distance: number, low: number, high: number) {
 
 /**
  * The part of the canvas a model has to itself, in px from the canvas's top:
- * below `top` (the header), above `bottom` (the model selector, or the spec
- * window where it stands above the selector, where they lie over the canvas)
+ * below `top` (the header), above `bottom` (the spec window or the model
+ * selector, whichever is higher, where they lie over the canvas)
  * and within `side` either way of the middle (the sidebars).
  */
 export interface Room { top: number; bottom: number; side: number }

@@ -23,11 +23,12 @@ export const MARQUEE: MarqueeTiming = { speed: 40, startDelay: 1.1, endDelay: 1.
 const FIT_TOLERANCE = 0.5;
 
 /**
- * The most time (s) one frame adds. After a longer gap, as while a model is
- * parsed, the line carries on from where it was seen, rather than past its
- * wait at the start: below 10 frames a second, it moves slower.
+ * A gap between frames longer than this (s) is a stall, as while a model is
+ * parsed, when the page draws nothing: it adds no time, so the line carries on
+ * from where it was seen rather than past its wait at the start. Frames closer
+ * than this, however few a second, add all their time: the line keeps its speed.
  */
-export const MAX_FRAME_STEP = 0.1;
+export const STALL_GAP = 0.25;
 
 /** Seconds of one round for a line `overflow` px wider than its window, or 0 when it fits */
 export function marqueeCycle(overflow: number, timing = MARQUEE) {
@@ -82,10 +83,10 @@ export function createMarquee({ measure, draw, timing = MARQUEE, requestFrame, c
     let overflow = 0;
     const holds = new Set<MarqueeHold>();
     const paint = () => draw(marqueeOffset(elapsed, overflow, timing), overflow);
-    // Each frame adds the time since the last (MAX_FRAME_STEP at most); a held line adds none,
-    // so it carries on where it stopped
+    // Each frame adds the time since the last, but after a stall (STALL_GAP); a held line adds
+    // none, so it carries on where it stopped
     const setRunning = createRenderLoop((_, delta) => {
-        elapsed = (elapsed + Math.min(delta, MAX_FRAME_STEP)) % (marqueeCycle(overflow, timing) || Infinity);
+        elapsed = (elapsed + (delta > STALL_GAP ? 0 : delta)) % (marqueeCycle(overflow, timing) || Infinity);
         paint();
     }, requestFrame, cancelFrame);
     const update = () => setRunning(marqueeCycle(overflow, timing) > 0 && holds.size === 0);
@@ -138,14 +139,11 @@ export function attachMarquee(root: HTMLElement, viewport: HTMLElement, text: HT
     const cut = () => Math.max(0, text.getBoundingClientRect().width - viewport.clientWidth);
     let offset = 0;
     let overflow = 0;
-    // The fades show at an edge with more of the line beyond it: as the marquee moves it,
-    // or, with reduced motion, as the window is scrolled where the line is still too wide
+    // The fades show at an edge with more of the line beyond it (none with reduced motion,
+    // where the line wraps and nothing is beyond the window)
     const fade = () => {
-        const [start, end] = reduced
-            ? [viewport.scrollLeft > FIT_TOLERANCE, viewport.scrollLeft + viewport.clientWidth < viewport.scrollWidth - FIT_TOLERANCE]
-            : [offset > 0, offset < overflow];
-        viewport.classList.toggle('fade-start', start);
-        viewport.classList.toggle('fade-end', end);
+        viewport.classList.toggle('fade-start', offset > 0);
+        viewport.classList.toggle('fade-end', offset < overflow);
     };
     /** Focusable while the line moves, so the keyboard can stop it */
     const focusable = () => {
@@ -162,9 +160,8 @@ export function attachMarquee(root: HTMLElement, viewport: HTMLElement, text: HT
         },
     });
 
-    /** Back to the start of the line: also where it was scrolled to with reduced motion */
+    /** Back to the start of the line, its wait first */
     const restart = () => {
-        viewport.scrollLeft = 0;
         marquee.restart();
         focusable();
     };
@@ -177,7 +174,6 @@ export function attachMarquee(root: HTMLElement, viewport: HTMLElement, text: HT
         reduced = event.matches;
         setReduced();
     });
-    viewport.addEventListener('scroll', fade, { passive: true });
 
     // Each pointer on its own: the mice and pens over the window, and the pointers pressed on
     // it, so one finger let go does not free the line from the mouse over it or another finger.
@@ -208,10 +204,6 @@ export function attachMarquee(root: HTMLElement, viewport: HTMLElement, text: HT
             holdWhile('press', pressed);
         });
     }
-    // The window takes taps itself. Without a listener of its own, Chromium's touch adjustment
-    // hands a tap near its top edge to the selector's buttons above it, which then switch the
-    // model. The tap does nothing else: the press above has stopped the line while it lasted.
-    root.addEventListener('click', () => {});
     // A press can end out of the page's sight (the window left mid-press): let it go
     window.addEventListener('blur', () => {
         pressed.clear();

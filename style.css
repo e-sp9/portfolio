@@ -499,9 +499,6 @@ body.dark-mode #theme-toggle .ts-visual::after {
     display: flex;
     align-items: center;
     gap: 12px;
-    /* The row takes the top of the band, as tall as a button's tap area on touch screens;
-       the spec window is below it (MODEL SPEC WINDOW) */
-    padding-bottom: calc(var(--vs-bottom) - var(--spec-row));
     font-family: var(--fp);
     pointer-events: none;
     z-index: 10;
@@ -577,25 +574,20 @@ body.dark-mode #theme-toggle .ts-visual::after {
 
 /* ═══════════════════════════════════════════════════════════════════════════════
    MODEL SPEC WINDOW
-   The selected model's year and hardware on one line, a quiet readout under the
-   selector (main.ts fills it; marquee.ts moves the line where it is cut). From
-   1001px it sits in the band below the selector's row; from 769 to 1000px, where
-   the 40px band only holds the row, just above the band inside the frame, and the
-   models keep clear of it (main.ts, view.ts SPEC_GAP); on mobile, in the page
+   The selected model's year and hardware on one line, a quiet readout above the
+   selector (main.ts fills it; marquee.ts moves the line where it is cut). On the
+   desktop layout it stands inside the frame, just above its bottom line, and the
+   models keep clear of it (main.ts, view.ts SPEC_GAP); the band below keeps the
+   credit, the selector and the copyright as they were. On mobile it is in the page
    under the selector (RESPONSIVE).
-   ═══════════════════════════════════════════════════════════════════════════════ */
 
-body {
-    /* Its height. From 1001px it starts 1px below the selector's row, the row as tall as
-       the 44px tap area the buttons have on touch screens, so a tap on the window never
-       reaches a button: with the wider text of wide screens the window grows down, toward
-       the bottom of the band (9px above it at --text-u 1, 4px at 1.28) */
-    --spec-h: calc(18 * var(--text-u));
-    --spec-row: 44px;
-    /* From 769 to 1000px, its distance above the band's top line, which view.ts SPEC_GAP
-       keeps above it as well */
-    --spec-bottom: 10px;
-}
+   It takes no taps of its own (no click listener), so Chromium's touch adjustment
+   would hand a tap near its edge to the selector's buttons nearby, whose tap areas
+   reach 7px past their frames on touch screens (44px). It keeps more than a
+   fingertip (12px) away from them: 26px above them from 1001px, 16px from 769 to
+   1000px (where the band is 40px and the areas reach 4px above it), 15px below them
+   on mobile (model-spec.test.ts taps its corners).
+   ═══════════════════════════════════════════════════════════════════════════════ */
 
 /* The edges fade where more of the line lies beyond them, in and out over --motion-out */
 @property --fade-start {
@@ -611,16 +603,18 @@ body {
 }
 
 #model-spec {
+    /* Its height, and its distance above the frame's bottom line (20px from 769 to 1000px) */
+    --spec-h: calc(18 * var(--text-u));
+    --spec-bottom: 12px;
     position: fixed;
     left: 50%;
-    bottom: calc(var(--vs-bottom) - var(--spec-row) - 1px - var(--spec-h));
+    bottom: calc(var(--vs-bottom) + var(--spec-bottom));
     transform: translateX(-50%);
-    /* Below the selector, whose buttons take taps past their frame on touch screens */
     z-index: 9;
     display: flex;
     width: calc(290 * var(--text-u));
-    /* Clear of the footer's texts beside it in the band (each about 195px wide, in --text-u) */
-    max-width: calc(100vw - 2 * (var(--vs-left) + 205 * var(--text-u)));
+    /* Within the strip between the sidebars, 12px clear of each */
+    max-width: calc(100vw - 2 * (var(--vs-left) + 6 * var(--space-u) + var(--sidebar-w) + 12px));
     height: var(--spec-h);
     font-family: var(--fp);
     font-size: calc(11 * var(--text-u));
@@ -1235,20 +1229,15 @@ body.dark-mode .panel:hover {
         animation: none;
     }
 
-    /* No marquee (marquee.ts): the spec window widens to the whole line, within the
-       same limits. Where it is still cut (a wider fallback font in a narrow strip),
-       the line scrolls; on mobile it wraps (RESPONSIVE). */
+    /* No marquee (marquee.ts): the line wraps in the window, two lines for each model
+       (models.test.ts), the window as wide as with motion. On the desktop layout it
+       grows up, and the models keep clear of it (main.ts measures it). */
     #model-spec {
-        width: max-content;
+        height: auto;
     }
 
     .spec-window {
-        overflow-x: auto;
-        scrollbar-width: none;
-    }
-
-    .spec-window::-webkit-scrollbar {
-        display: none;
+        white-space: normal;
     }
 }
 
@@ -1384,14 +1373,10 @@ body.dark-mode .panel:hover {
         width: calc(120px + var(--scrollbar-w));
     }
 
-    /* The band holds the selector's row alone: the spec window stands above it, in the
-       frame, between the sidebars (120px, 6px in from the frame) */
-    #model-selector {
-        padding-bottom: 0;
-    }
-
+    /* Higher above the band, whose buttons' tap areas reach 4px above it on touch
+       screens; between the sidebars (120px, 6px in from the frame) */
     #model-spec {
-        bottom: calc(var(--vs-bottom) + var(--spec-bottom));
+        --spec-bottom: 20px;
         max-width: calc(100vw - 2 * (var(--vs-left) + 6px + 120px + 12px));
     }
 
@@ -1569,11 +1554,12 @@ body.dark-mode .panel:hover {
         font-size: 13px;
     }
 
-    /* --- Spec window: in the page right below the selector --- */
+    /* --- Spec window: in the page below the selector, 15px clear of the buttons' 44px
+       tap areas (they reach 5px past the selector) --- */
     #model-spec {
         position: static;
         transform: none;
-        margin: 8px auto 0;
+        margin: 20px auto 0;
         max-width: calc(100% - 32px);
     }
 
@@ -1783,17 +1769,6 @@ body.dark-mode .panel:hover {
     body.dark-mode #sidebar-r .panel:last-child {
         background: rgba(26, 26, 26, 0.7);
         box-shadow: 0 4px 16px rgba(0, 0, 0, 0.4);
-    }
-}
-
-/* With reduced motion on mobile, the spec line wraps in the page instead of scrolling */
-@media (prefers-reduced-motion: reduce) and (max-width: 768px) {
-    #model-spec {
-        height: auto;
-    }
-
-    .spec-window {
-        white-space: normal;
     }
 }
 

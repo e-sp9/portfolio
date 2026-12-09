@@ -1,5 +1,5 @@
 import { expect, test } from 'bun:test';
-import { MARQUEE, MAX_FRAME_STEP, createMarquee, marqueeCarry, marqueeCycle, marqueeOffset, type MarqueeHold } from './marquee';
+import { MARQUEE, STALL_GAP, createMarquee, marqueeCarry, marqueeCycle, marqueeOffset, type MarqueeHold } from './marquee';
 
 const { speed, startDelay, endDelay } = MARQUEE;
 
@@ -174,14 +174,18 @@ test('a resize measures the line again and carries on from where it stands', () 
     expect(pending.size).toBe(0);
 });
 
-test('a long gap between frames adds at most a tenth of a second: a new line still waits at its start', () => {
-    expect(MAX_FRAME_STEP).toBe(0.1);
-    const { marquee, step, restart } = setup(200);
+test('frames however few a second keep the speed; a stall adds no time, so a new line still waits at its start', () => {
+    expect(STALL_GAP).toBe(0.25);
+    const { marquee, step, restart } = setup(400);
     restart();
-    // The page held up for 2.5s (a model parsed), then frames as usual
+    // Through the wait and on at 5 frames a second (0.2s apart): all the time counts
+    step(3.2, 0.2);
+    expect(marquee.offset).toBeCloseTo((3.2 - startDelay) * speed, 6);
+    // The page held up for 2.5s (a model parsed): no time added, then frames as usual
+    marquee.restart();
     step(2.5, 2.5);
     expect(marquee.offset).toBe(0);
-    step(startDelay - MAX_FRAME_STEP - 0.05);
+    step(startDelay - 0.05);
     expect(marquee.offset).toBe(0);
     step(0.55);
     expect(marquee.offset).toBeCloseTo(20, 6);

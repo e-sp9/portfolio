@@ -27,12 +27,13 @@ test('every model has its year and hardware on one line of the spec window', () 
         ['PSP', '2004 · MIPS R4000 333MHz · 480x272 TFT · UMD DRIVE'],
     ]);
     for (const m of MODELS) {
-        // In Share Tech Mono's glyphs, capitals as the label (but MHz), and at most 50 characters:
-        // with reduced motion the whole line then fits in the strip between the sidebars
-        // from 769px, in the web font and in its wider fallback (model-spec.test.ts)
+        // In Share Tech Mono's glyphs, capitals as the label (but MHz), and at most 50 characters
         const line = m.spec.join(' · ');
         expect([m.label, /^[0-9A-Z .x]+$/.test(m.spec.join('').replaceAll('MHz', ''))]).toEqual([m.label, true]);
         expect([m.label, line.length <= 50]).toEqual([m.label, true]);
+        // With reduced motion the line wraps between items, two lines in the window: each item
+        // and its dot fit a line, two items to a line at most
+        expect([m.label, m.spec.every((item) => item.length <= 18)]).toEqual([m.label, true]);
         expect([m.label, /^(19|20)\d\d$/.test(m.spec[0])]).toEqual([m.label, true]);
     }
 });
