@@ -124,8 +124,8 @@ export type Marquee = ReturnType<typeof createMarquee>;
 
 /**
  * Runs the marquee of `text` in `viewport`, the window `root`: held while the
- * page is hidden, the window is off screen, the pointer is over it, it has the
- * focus or is pressed, and with reduced motion, where the line is not moved
+ * page is hidden, the window is off screen, a mouse or a pen is over it, a
+ * pointer is pressed on it, it has the keyboard's focus, and with reduced motion, where the line is not moved
  * (style.css lays it out to be read whole). The window takes the focus only
  * while its line moves, so the keyboard can stop it too.
  */
@@ -179,21 +179,49 @@ export function attachMarquee(root: HTMLElement, viewport: HTMLElement, text: HT
     });
     viewport.addEventListener('scroll', fade, { passive: true });
 
-    // A mouse or a pen over the window. A tap also sends pointerenter, with no
-    // pointerleave until the next tap elsewhere, so touch stops it only while pressed.
+    // Each pointer on its own: the mice and pens over the window, and the pointers pressed on
+    // it, so one finger let go does not free the line from the mouse over it or another finger.
+    // A finger is not over the window: a tap also sends pointerenter, with no pointerleave
+    // until the next tap elsewhere, so touch stops the line only while pressed.
+    const over = new Set<number>();
+    const pressed = new Set<number>();
+    const holdWhile = (reason: MarqueeHold, pointers: Set<number>) => {
+        if (pointers.size) marquee.hold(reason);
+        else marquee.release(reason);
+    };
     root.addEventListener('pointerenter', (event) => {
-        if (event.pointerType !== 'touch') marquee.hold('hover');
+        if (event.pointerType === 'touch') return;
+        over.add(event.pointerId);
+        holdWhile('hover', over);
     });
-    root.addEventListener('pointerleave', () => marquee.release('hover'));
+    root.addEventListener('pointerleave', (event) => {
+        over.delete(event.pointerId);
+        holdWhile('hover', over);
+    });
+    root.addEventListener('pointerdown', (event) => {
+        pressed.add(event.pointerId);
+        holdWhile('press', pressed);
+    });
+    for (const type of ['pointerup', 'pointercancel'] as const) {
+        window.addEventListener(type, (event) => {
+            pressed.delete(event.pointerId);
+            holdWhile('press', pressed);
+        });
+    }
+    // The window takes taps itself. Without a listener of its own, Chromium's touch adjustment
+    // hands a tap near its top edge to the selector's buttons above it, which then switch the
+    // model. The tap does nothing else: the press above has stopped the line while it lasted.
+    root.addEventListener('click', () => {});
+    // A press can end out of the page's sight (the window left mid-press): let it go
+    window.addEventListener('blur', () => {
+        pressed.clear();
+        holdWhile('press', pressed);
+    });
     // Focus from the keyboard: a click or a tap on the window focuses it too, but should not leave it stopped
     root.addEventListener('focusin', () => {
         if (root.matches(':focus-visible')) marquee.hold('focus');
     });
     root.addEventListener('focusout', () => marquee.release('focus'));
-    root.addEventListener('pointerdown', () => marquee.hold('press'));
-    for (const type of ['pointerup', 'pointercancel'] as const) {
-        window.addEventListener(type, () => marquee.release('press'));
-    }
 
     const setPageVisible = () => {
         if (document.visibilityState === 'visible') marquee.release('hidden');

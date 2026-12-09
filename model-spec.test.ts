@@ -194,6 +194,76 @@ test('hover, keyboard focus and a press stop the line at once; let go, it carrie
     });
 });
 
+test('each pointer counts on its own: a finger tapped where the mouse rests, or one of two fingers let go, leaves the line stopped', async () => {
+    await withBrowser(async (browser, origin) => {
+        const page = await open(browser, origin, { hasTouch: true });
+        // The pointer events the window sees, to tell the fingers apart
+        await page.evaluate(() => {
+            const log: string[] = (window as unknown as { __pointers: string[] }).__pointers = [];
+            for (const type of ['pointerdown', 'pointerup', 'pointercancel']) {
+                window.addEventListener(type, (event) => log.push(`${event.type} ${(event as PointerEvent).pointerType}`));
+            }
+        });
+        const pointers = () => page.evaluate(() => (window as unknown as { __pointers: string[] }).__pointers.splice(0));
+        const cdp = await page.context().newCDPSession(page);
+        const box = (await page.locator('#model-spec').boundingBox())!;
+        const middle = { x: box.x + box.width / 2, y: box.y + box.height / 2 };
+        /** Mid-way along the line, with room left before its end */
+        const midway = () => page.waitForFunction(() => {
+            const s = (window as unknown as { __spec(): Spec }).__spec();
+            return s.offset > 4 && s.offset < s.overflow - 30;
+        }, null, { timeout: 15_000 });
+        const stillFor = async (ms: number) => {
+            const at = (await spec(page)).offset;
+            await page.waitForTimeout(ms);
+            expect((await spec(page)).offset).toBe(at);
+        };
+        const resumes = async () => {
+            const at = (await spec(page)).offset;
+            await page.waitForFunction((at) => (window as unknown as { __spec(): Spec }).__spec().offset !== at, at, { timeout: 5_000 });
+        };
+
+        // The mouse over the window, and a finger tapped at the same place: still held by the mouse
+        await midway();
+        await page.mouse.move(middle.x, middle.y);
+        await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [middle] });
+        await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+        expect(await pointers()).toEqual(['pointerdown touch', 'pointerup touch']);
+        await stillFor(700);
+        await page.mouse.move(640, 200);
+        await resumes();
+
+        // A mouse button held down on it, and a finger tapped beside: still held by the mouse
+        await midway();
+        await page.mouse.move(box.x + 30, middle.y);
+        await page.mouse.down();
+        await page.mouse.move(640, 200);
+        await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [middle] });
+        await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+        expect(await pointers()).toEqual(['pointerdown mouse', 'pointerdown touch', 'pointerup touch']);
+        await stillFor(700);
+        await page.mouse.up();
+        expect(await pointers()).toEqual(['pointerup mouse']);
+        await resumes();
+
+        // Two fingers on it, one let go: still held by the other. Two fingers on the page start the
+        // browser's pinch, which cancels them both (pointercancel lets the line go, as it should);
+        // here the window keeps them as pointers
+        await page.addStyleTag({ content: '#model-spec { touch-action: none; }' });
+        await midway();
+        const [left, right] = [{ x: box.x + 40, y: middle.y, id: 1 }, { x: box.x + box.width - 40, y: middle.y, id: 2 }];
+        await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [left, right] });
+        await stillFor(300);
+        // The finger listed is the one lifted
+        await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [left] });
+        expect(await pointers()).toEqual(['pointerdown touch', 'pointerdown touch', 'pointerup touch']);
+        await stillFor(700);
+        await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+        expect(await pointers()).toEqual(['pointerup touch']);
+        await resumes();
+    });
+});
+
 test('a switch shows the new model\'s line at once, from its start and its wait; out of sight or on a hidden page, no frames', async () => {
     await withBrowser(async (browser, origin) => {
         const page = await open(browser, origin);
@@ -358,6 +428,69 @@ test('with reduced motion the line stands still and reads whole, also when the s
         await phone.close();
     });
 });
+
+test('on touch screens a tap anywhere on the window never reaches the selector\'s buttons, at every width and with every line', async () => {
+    // The stylesheet the build makes, as below
+    const built = await Bun.build({ entrypoints: ['./index.html'], minify: true });
+    const css = await built.outputs.find(output => output.path.endsWith('.css'))!.text();
+    await withBrowser(async (browser, origin) => {
+        // Up to --text-u 1.28 (2560×1440), where the window is tallest
+        for (const [width, height] of [[375, 667], [768, 1024], [769, 800], [1000, 700], [1001, 700], [1280, 720], [1440, 900], [1920, 1080], [2560, 1440]] as const) {
+            for (const reducedMotion of ['reduce', 'no-preference'] as const) {
+                const page = await browser.newPage({ viewport: { width, height }, deviceScaleFactor: 2, hasTouch: true, isMobile: true, reducedMotion });
+                await page.route(url => url.origin !== origin, route => route.abort());
+                await page.route('**/*.css', route => route.fulfill({ contentType: 'text/css', body: css }));
+                // The scene not drawn: what is measured is the page around it
+                await instrumentHomeScript(page, origin, script => script.replace('createRenderLoop(animate)', 'createRenderLoop(() => {})'));
+                await page.goto(origin);
+                expect(await page.evaluate(() => matchMedia('(pointer: coarse)').matches)).toBe(true);
+                // With reduced motion the window is as wide as each line: every model
+                for (let index = 0; index < (reducedMotion === 'reduce' ? MODELS.length : 1); index++) {
+                    if (index) await page.locator('#model-next').dispatchEvent('click');
+                    await page.locator('#model-label').filter({ hasText: MODELS[index]!.label }).waitFor({ timeout: 30_000 });
+                    await page.locator('#model-spec:not(.off)').waitFor();
+                    const where = `${width}x${height} ${reducedMotion} ${MODELS[index]!.label}`;
+                    // Every point of the window, its top edge in quarter px, is the window's
+                    const stolen = await page.evaluate(() => {
+                        const spec = document.getElementById('model-spec')!;
+                        const r = spec.getBoundingClientRect();
+                        const out: string[] = [];
+                        for (let y = r.top + 0.125; y < r.bottom; y += y < r.top + 3 ? 0.25 : 1) {
+                            for (let x = r.left + 0.5; x < r.right; x += 2) {
+                                const hit = document.elementFromPoint(x, y);
+                                if (!hit || !spec.contains(hit)) out.push(`${x.toFixed(2)},${y.toFixed(3)} ${hit?.id || hit?.className}`);
+                            }
+                        }
+                        return out.slice(0, 5);
+                    });
+                    expect([where, stolen]).toEqual([where, []]);
+                    // And real taps from a fingertip (12px across each way) down from its top edge, under
+                    // each button and where the review found one: Chromium's touch adjustment would hand
+                    // them to a button nearby that takes taps, where the window took none of its own
+                    const r = (await page.locator('#model-spec').boundingBox())!;
+                    const xs = [];
+                    for (const id of ['model-prev', 'model-next']) {
+                        const b = (await page.locator(`#${id}`).boundingBox())!;
+                        xs.push(Math.min(r.x + r.width - 1, Math.max(r.x + 1, b.x + b.width / 2)));
+                    }
+                    if (width === 1920) xs.push(1101.375);
+                    const cdp = await page.context().newCDPSession(page);
+                    for (const x of xs.filter((x) => x > r.x && x < r.x + r.width)) {
+                        for (const dy of [0.8, 3, 6, r.height / 2]) {
+                            await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x, y: r.y + dy, radiusX: 12, radiusY: 12 }] });
+                            await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+                            await page.waitForTimeout(120);
+                            const label = await page.locator('#model-label').textContent();
+                            expect([where, x, dy, label]).toEqual([where, x, dy, MODELS[index]!.label]);
+                        }
+                    }
+                    await cdp.detach();
+                }
+                await page.close();
+            }
+        }
+    });
+}, 900_000);
 
 /** Relative luminance of an rgb() color */
 function luminance(css: string) {

@@ -22,7 +22,7 @@ test('every model has its year and hardware on one line of the spec window', () 
         ['GAME BOY COLOR', '1998 · SHARP SM83 8.4MHz · 160x144 TFT · 56 COLORS'],
         ['GAME BOY ADVANCE SP', '2003 · ARM7TDMI 16.78MHz · 240x160 TFT · CLAMSHELL'],
         ['NINTENDO DS', '2004 · ARM9 67MHz · DUAL 256x192 TFT · TOUCHSCREEN'],
-        ['NINTENDO DSi', '2008 · ARM9 133MHz · DUAL 256x192 TFT · 2 CAMERAS'],
+        ['NINTENDO DSi', '2008 · ARM9 134MHz · DUAL 256x192 TFT · 2 CAMERAS'],
         ['NINTENDO 3DS', '2011 · DUAL ARM11 268MHz · 800x240 3D · CIRCLE PAD'],
         ['PSP', '2004 · MIPS R4000 333MHz · 480x272 TFT · UMD DRIVE'],
     ]);

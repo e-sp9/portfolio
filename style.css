@@ -499,8 +499,9 @@ body.dark-mode #theme-toggle .ts-visual::after {
     display: flex;
     align-items: center;
     gap: 12px;
-    /* The row takes the band above the spec window (below) */
-    padding-bottom: calc(var(--spec-h) + var(--spec-bottom));
+    /* The row takes the top of the band, as tall as a button's tap area on touch screens;
+       the spec window is below it (MODEL SPEC WINDOW) */
+    padding-bottom: calc(var(--vs-bottom) - var(--spec-row));
     font-family: var(--fp);
     pointer-events: none;
     z-index: 10;
@@ -585,9 +586,14 @@ body.dark-mode #theme-toggle .ts-visual::after {
    ═══════════════════════════════════════════════════════════════════════════════ */
 
 body {
-    /* Its height, and its distance above the bottom of the band (from 769 to 1000px,
-       above the band's top line, which view.ts SPEC_GAP keeps above it as well) */
+    /* Its height. From 1001px it starts 1px below the selector's row, the row as tall as
+       the 44px tap area the buttons have on touch screens, so a tap on the window never
+       reaches a button: with the wider text of wide screens the window grows down, toward
+       the bottom of the band (9px above it at --text-u 1, 4px at 1.28) */
     --spec-h: calc(18 * var(--text-u));
+    --spec-row: 44px;
+    /* From 769 to 1000px, its distance above the band's top line, which view.ts SPEC_GAP
+       keeps above it as well */
     --spec-bottom: 10px;
 }
 
@@ -607,7 +613,7 @@ body {
 #model-spec {
     position: fixed;
     left: 50%;
-    bottom: var(--spec-bottom);
+    bottom: calc(var(--vs-bottom) - var(--spec-row) - 1px - var(--spec-h));
     transform: translateX(-50%);
     /* Below the selector, whose buttons take taps past their frame on touch screens */
     z-index: 9;

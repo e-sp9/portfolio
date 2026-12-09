@@ -49,7 +49,7 @@ export const MODELS: ModelDef[] = [
     },
     {
         path: '/models/meshopt/dsi.glb', label: 'NINTENDO DSi', fit: 1.25, lookUp: CLAMSHELL_LOOK_UP, sink: 0.098,
-        spec: ['2008', 'ARM9 133MHz', 'DUAL 256x192 TFT', '2 CAMERAS'],
+        spec: ['2008', 'ARM9 134MHz', 'DUAL 256x192 TFT', '2 CAMERAS'],
     },
     {
         path: '/models/meshopt/3ds.glb', label: 'NINTENDO 3DS', fit: 1.22, lookUp: CLAMSHELL_LOOK_UP, sink: 0.098,
