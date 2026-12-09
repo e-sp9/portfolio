@@ -44,7 +44,7 @@ describe('pages', () => {
         works.forEach((item, index) => {
             // One link a card, its title: work.css stretches it over the whole card
             expect(cards[index]!.match(/<a /g)).toHaveLength(1);
-            expect(cards[index]).toContain(`<a class="case-link" href="/work/${item.slug}">${item.title}</a>`);
+            expect(cards[index]).toContain(`<a class="case-link" href="/work/${item.slug}">${item.title}<span class="title-arrow" aria-hidden="true"></span></a>`);
             expect(cards[index]).toContain(`<p class="case-summary">${item.summary}</p>`);
         });
         // Nothing follows the cards

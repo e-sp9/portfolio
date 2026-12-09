@@ -6,7 +6,7 @@
 
 import { formatDate, type Frame, renderArticle, resized, WIDE_SCALE } from './article';
 import { addHeadingIds } from './heading-ids';
-import { esc } from './html';
+import { esc, TITLE_ARROW } from './html';
 import type { LinkPreview } from './link-preview';
 import { PAGE_ICONS, renderFonts, renderPageShell } from '../page-shell';
 import type { MediaImage, Post } from './microcms';
@@ -140,7 +140,7 @@ function card(post: Post, index: number): string {
                 ${picture}
                 <div class="post-body">
                     <div class="post-meta">${meta(post)}</div>
-                    <h2 class="post-title"><a class="post-link" href="/blog/${post.id}">${esc(post.title)}</a></h2>
+                    <h2 class="post-title"><a class="post-link" href="/blog/${post.id}">${esc(post.title)}${TITLE_ARROW}</a></h2>
                     ${description}
                     <div class="post-foot">
                         ${tags(post)}

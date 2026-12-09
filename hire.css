@@ -36,6 +36,7 @@ body.hire-page #exp-header {
 
 body.hire-page .exp-label:hover {
     color: var(--accent);
+    transition-duration: var(--motion-in);
 }
 
 /* ─── Virtual screen ─────────────────────────────────────────────────────── */
@@ -111,7 +112,7 @@ body.hire-page .exp-label:hover {
 .hire-panel {
     /* inherits .panel: translucent surface, 1px border, blur, hover lift */
     padding: calc(14 * var(--text-u)) calc(16 * var(--text-u)) calc(16 * var(--text-u));
-    animation: fadeSlideIn 0.4s ease-out backwards;
+    animation: fadeSlideIn var(--motion-enter) var(--ease-out-quint) backwards;
 }
 
 .hire-row .hire-panel:nth-child(1) {
@@ -205,7 +206,7 @@ body.hire-page .exp-label:hover {
     font-size: calc(20 * var(--text-u));
     letter-spacing: calc(1 * var(--text-u));
     color: var(--accent);
-    transition: color 200ms ease-out;
+    transition: color var(--motion-out) var(--ease-out-quint);
 }
 
 body.hire-page:not(.dark-mode) .hire-handle {
@@ -214,6 +215,7 @@ body.hire-page:not(.dark-mode) .hire-handle {
 
 .hire-contact:hover .hire-handle {
     color: var(--accent-hover);
+    transition-duration: var(--motion-in);
 }
 
 .hire-contact .link-arrow {

@@ -1,5 +1,11 @@
 import { characterEntities } from 'character-entities';
 
+/**
+ * The arrow at the end of a title that links somewhere (.title-arrow in style.css): drawn by CSS,
+ * glued to the last word, and hidden from assistive tech, which reads the title alone.
+ */
+export const TITLE_ARROW = '<span class="title-arrow" aria-hidden="true"></span>';
+
 /** Escapes text for HTML or XML, in element content and in quoted attributes. */
 export function esc(text: string): string {
     return text.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c] as string));

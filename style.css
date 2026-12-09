@@ -47,6 +47,31 @@
     /* Space unit: sidebar and panel spacing are multiples of it. Same rule. */
     --space-u: 1px;
     --sidebar-w: 230px;
+    /* Motion, on every page (docs/DESIGN.md, "Motion"). One curve, EaseOutQuint:
+       fast at first, then a long settle. Hover and press show at once (--motion-in),
+       what moves a little slower (--motion-move-in), and all goes back when the
+       pointer leaves (--motion-out). */
+    --ease-out-quint: cubic-bezier(0.22, 1, 0.36, 1);
+    --motion-in: 40ms;
+    --motion-out: 300ms;
+    /* Moves (a lift, an arrow's nudge) come in a little slower, so they glide
+       rather than jump; a picture's zoom eases both ways. None with reduced motion (below) */
+    --motion-move-in: 120ms;
+    --motion-move-out: var(--motion-out);
+    --motion-zoom: 350ms;
+    /* Colours that follow the theme change with the page background */
+    --motion-theme: 300ms;
+    /* Panels and cards coming in (fadeSlideIn) */
+    --motion-enter: 350ms;
+}
+
+/* Reduced motion: hover moves jump to where they go, and panels fade in without sliding (fadeSlideIn) */
+@media (prefers-reduced-motion: reduce) {
+    :root {
+        --motion-move-in: 0s;
+        --motion-move-out: 0s;
+        --motion-zoom: 0s;
+    }
 }
 
 /* html.dark-init: the saved dark theme, marked by the home page (index.html) before style.css
@@ -86,7 +111,7 @@ body {
     background:
         radial-gradient(circle, var(--grid-dot) 1px, transparent 1px) 0 0 / 24px 24px,
         var(--bg);
-    transition: background-color 300ms ease-out;
+    transition: background-color var(--motion-theme) var(--ease-out-quint);
 }
 
 /* The saved theme shows as it is, until main.ts drops the mark; a click animates */
@@ -249,7 +274,7 @@ html.dark-init body {
     letter-spacing: calc(5 * var(--text-u));
     text-decoration: none;
     pointer-events: auto;
-    transition: color 200ms ease-out;
+    transition: color var(--motion-out) var(--ease-out-quint);
 }
 
 #overlay h1,
@@ -396,15 +421,21 @@ body.dark-mode #theme-toggle .ts-visual::after {
     background: var(--surface);
     backdrop-filter: blur(8px);
     -webkit-backdrop-filter: blur(8px);
-    transition: background 200ms ease-out, color 200ms ease-out, border-color 200ms ease-out;
+    transition:
+        background-color var(--motion-theme) var(--ease-out-quint),
+        color var(--motion-out) var(--ease-out-quint),
+        border-color var(--motion-out) var(--ease-out-quint);
     line-height: 1;
     text-decoration: none;
     display: inline-block;
 }
 
-.exp-btn:hover {
+/* Shown at once, on a press too; the colours fade back when left */
+.exp-btn:hover,
+.exp-btn:active {
     color: var(--accent);
     border-color: var(--accent);
+    transition-duration: var(--motion-theme), var(--motion-in), var(--motion-in);
 }
 
 /* ═══════════════════════════════════════════════════════════════════════════════
@@ -488,12 +519,14 @@ body.dark-mode #theme-toggle .ts-visual::after {
     cursor: pointer;
     line-height: 1;
     padding: 0;
-    transition: color 200ms ease-out, border-color 200ms ease-out;
+    transition: color var(--motion-out) var(--ease-out-quint), border-color var(--motion-out) var(--ease-out-quint);
 }
 
-.model-btn:hover {
+.model-btn:hover,
+.model-btn:active {
     color: var(--accent);
     border-color: var(--accent);
+    transition-duration: var(--motion-in);
 }
 
 .model-btn:focus:not(:focus-visible) {
@@ -632,12 +665,18 @@ body.dark-mode #theme-toggle .ts-visual::after {
     flex-direction: column;
     flex-shrink: 0;
     border: 1px solid var(--border);
-    transition: transform 200ms ease-out, box-shadow 200ms ease-out, background-color 300ms ease-out, border-color 300ms ease-out;
+    transition:
+        transform var(--motion-move-out) var(--ease-out-quint),
+        box-shadow var(--motion-out) var(--ease-out-quint),
+        background-color var(--motion-theme) var(--ease-out-quint),
+        border-color var(--motion-theme) var(--ease-out-quint);
 }
 
+/* Lifts in 120ms (its shadow at once), and settles back when left */
 .panel:hover {
     transform: translateY(-2px);
     box-shadow: 0 4px 12px rgba(0, 0, 0, 0.06);
+    transition-duration: var(--motion-move-in), var(--motion-in), var(--motion-theme), var(--motion-theme);
 }
 
 body.dark-mode .panel {
@@ -782,7 +821,7 @@ body.dark-mode .panel:hover {
     letter-spacing: calc(1 * var(--text-u));
     text-decoration: none;
     pointer-events: auto;
-    transition: color 200ms ease-out;
+    transition: color var(--motion-out) var(--ease-out-quint);
     display: inline;
     margin-bottom: 2px;
 }
@@ -791,16 +830,18 @@ body.dark-mode .panel:hover {
     content: '\2192';
     display: inline-block;
     margin-left: 4px;
-    transition: transform 200ms ease-out;
+    transition: transform var(--motion-move-out) var(--ease-out-quint);
     font-size: calc(14 * var(--text-u));
 }
 
 .project-name:hover {
     color: var(--accent-hover);
+    transition-duration: var(--motion-in);
 }
 
 .project-name:hover::after {
     transform: translateX(3px);
+    transition-duration: var(--motion-move-in);
 }
 
 .project-desc {
@@ -829,22 +870,24 @@ body.dark-mode .panel:hover {
     color: var(--accent);
     text-decoration: none;
     pointer-events: auto;
-    transition: color 200ms ease-out;
+    transition: color var(--motion-out) var(--ease-out-quint);
 }
 
 .project-repo::after {
     content: '\2192';
     display: inline-block;
     margin-left: 4px;
-    transition: transform 200ms ease-out;
+    transition: transform var(--motion-move-out) var(--ease-out-quint);
 }
 
 .project-repo:hover {
     color: var(--accent-hover);
+    transition-duration: var(--motion-in);
 }
 
 .project-repo:hover::after {
     transform: translateX(3px);
+    transition-duration: var(--motion-move-in);
 }
 
 /* ═══════════════════════════════════════════════════════════════════════════════
@@ -859,11 +902,12 @@ body.dark-mode .panel:hover {
     color: var(--txt);
     text-decoration: none;
     pointer-events: auto;
-    transition: color 200ms ease-out;
+    transition: color var(--motion-out) var(--ease-out-quint);
 }
 
 .ph-link:hover {
     color: var(--accent);
+    transition-duration: var(--motion-in);
 }
 
 /* One card per case, set like the MAKING entries; the whole card links to its page */
@@ -890,23 +934,37 @@ body.dark-mode .panel:hover {
     color: var(--accent);
     margin-bottom: calc(2 * var(--space-u));
     word-break: auto-phrase;
-    transition: color 200ms ease-out;
+    transition: color var(--motion-out) var(--ease-out-quint);
 }
 
-/* Arrow glued to the last word by a no-break space, so it never wraps alone */
-.work-name::after {
-    content: '\a0\2192';
-    position: relative;
-    left: 0;
-    transition: left 200ms ease-out;
+/* The arrow after a title that links somewhere (→): an empty span at the end of the title
+   in the markup (TITLE_ARROW in blog/html.ts), on the cards of WORK and WRITING here, of /blog
+   and of /work. Its no-break space (::before) glues it to the last word, and nothing breaks
+   inside it (nowrap): the title wraps as it did when the arrow was text, and the arrow never
+   goes to a line of its own. The arrow is a box of its own (::after), so it moves with transform. */
+.title-arrow {
+    white-space: nowrap;
+}
+
+.title-arrow::before {
+    content: '\a0';
+}
+
+.title-arrow::after {
+    content: '\2192';
+    display: inline-block;
+    transition: transform var(--motion-move-out) var(--ease-out-quint);
 }
 
 .work-entry:hover .work-name {
     color: var(--accent-hover);
+    transition-duration: var(--motion-in);
 }
 
-.work-entry:hover .work-name::after {
-    left: 3px;
+.work-entry:hover .title-arrow::after,
+.writing-entry:hover .title-arrow::after {
+    transform: translateX(3px);
+    transition-duration: var(--motion-move-in);
 }
 
 .work-desc {
@@ -928,12 +986,14 @@ body.dark-mode .panel:hover {
     padding: calc(4 * var(--space-u)) 0;
     text-decoration: none;
     pointer-events: auto;
-    transition: color 200ms ease-out;
+    transition: color var(--motion-out) var(--ease-out-quint);
     color: var(--txt-br);
 }
 
-.link-row:hover {
+.link-row:hover,
+.link-row:active {
     color: var(--accent);
+    transition-duration: var(--motion-in);
 }
 
 .link-icon {
@@ -952,12 +1012,14 @@ body.dark-mode .panel:hover {
     font-size: calc(14 * var(--body-u));
     opacity: 0;
     transform: translateX(-4px);
-    transition: opacity 200ms ease-out, transform 200ms ease-out;
+    transition: opacity var(--motion-out) var(--ease-out-quint), transform var(--motion-move-out) var(--ease-out-quint);
 }
 
-.link-row:hover .link-arrow {
+.link-row:hover .link-arrow,
+.link-row:active .link-arrow {
     opacity: 1;
     transform: translateX(0);
+    transition-duration: var(--motion-in), var(--motion-move-in);
 }
 
 /* ═══════════════════════════════════════════════════════════════════════════════
@@ -1003,29 +1065,21 @@ body.dark-mode .panel:hover {
     line-height: 1.4;
     color: var(--txt-br);
     word-break: auto-phrase;
-    transition: color 200ms ease-out;
+    transition: color var(--motion-out) var(--ease-out-quint);
 }
 
-/* Arrow glued to the last word by a no-break space, so it never wraps alone:
-   → to the article here, ↗ to another site (new tab) */
-.writing-title::after {
-    content: '\a0\2192';
-    position: relative;
-    left: 0;
+/* The arrow (.title-arrow): → to the article here, ↗ to another site (new tab) */
+.writing-title .title-arrow {
     color: var(--accent);
-    transition: left 200ms ease-out;
 }
 
-.writing-entry[target] .writing-title::after {
-    content: '\a0\2197';
+.writing-entry[target] .title-arrow::after {
+    content: '\2197';
 }
 
 .writing-entry:hover .writing-title {
     color: var(--accent);
-}
-
-.writing-entry:hover .writing-title::after {
-    left: 3px;
+    transition-duration: var(--motion-in);
 }
 
 .writing-meta {
@@ -1304,6 +1358,18 @@ body.dark-mode .panel:hover {
     }
 }
 
+/* Reduced motion: the panels fade in where they stand */
+@media (prefers-reduced-motion: reduce) {
+    @keyframes fadeSlideIn {
+        from {
+            opacity: 0;
+        }
+        to {
+            opacity: 1;
+        }
+    }
+}
+
 @media (max-width: 768px) {
     html,
     body {
@@ -1387,7 +1453,7 @@ body.dark-mode .panel:hover {
         backdrop-filter: blur(12px);
         -webkit-backdrop-filter: blur(12px);
         box-shadow: 0 4px 16px rgba(0, 0, 0, 0.08);
-        animation: fadeSlideIn 0.4s ease-out backwards;
+        animation: fadeSlideIn var(--motion-enter) var(--ease-out-quint) backwards;
     }
 
     /* SKILLS panel order */
