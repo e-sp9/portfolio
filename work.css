@@ -51,12 +51,13 @@ body.work-page #exp-header {
 
 body.work-page .exp-type {
     text-decoration: none;
-    transition: color 200ms ease-out;
+    transition: color var(--motion-out) var(--ease-out-quint);
 }
 
 body.work-page .exp-label:hover,
 body.work-page .exp-type:hover {
     color: var(--accent);
+    transition-duration: var(--motion-in);
 }
 
 /* ─── Virtual screen ─────────────────────────────────────────────────────── */
@@ -136,11 +137,12 @@ body.work-page .exp-type:hover {
     letter-spacing: calc(2 * var(--text-u));
     color: var(--accent);
     text-decoration: none;
-    transition: color 200ms ease-out;
+    transition: color var(--motion-out) var(--ease-out-quint);
 }
 
 .work-link:hover {
     color: var(--accent-hover);
+    transition-duration: var(--motion-in);
 }
 
 body.work-page:not(.dark-mode) .work-link {
@@ -177,7 +179,7 @@ body.work-page:not(.dark-mode) .work-link:hover {
     /* inherits .panel: translucent surface, 1px border, blur, hover lift */
     gap: calc(10 * var(--text-u));
     padding: calc(14 * var(--text-u)) calc(16 * var(--text-u)) calc(16 * var(--text-u));
-    animation: fadeSlideIn 0.4s ease-out backwards;
+    animation: fadeSlideIn var(--motion-enter) var(--ease-out-quint) backwards;
     /* .panel clips at the inside of its border, which would keep the link below off the border */
     overflow: visible;
 }
@@ -199,6 +201,10 @@ body.work-page:not(.dark-mode) .work-link:hover {
 .case-title {
     font: inherit;
     font-weight: 400;
+    /* Set here for the link and the arrow after it (::after) */
+    font-size: calc(17 * var(--text-u));
+    line-height: 1.5;
+    letter-spacing: 0.04em;
     margin: 0;
     /* Lines of even length, broken between phrases rather than inside a word */
     text-wrap: balance;
@@ -208,12 +214,9 @@ body.work-page:not(.dark-mode) .work-link:hover {
 }
 
 .case-link {
-    font-size: calc(17 * var(--text-u));
-    line-height: 1.5;
-    letter-spacing: 0.04em;
     color: var(--val);
     text-decoration: none;
-    transition: color 200ms ease-out;
+    transition: color var(--motion-out) var(--ease-out-quint);
 }
 
 /* The whole card is the link, its 1px border (.panel) included */
@@ -229,22 +232,37 @@ body.work-page:not(.dark-mode) .work-link:hover {
     bottom: -3px;
 }
 
-/* Arrow glued to the last word by a no-break space, so it never wraps alone */
+/* The arrow after the title (→), as on the cards of the top page (.work-name::after in style.css):
+   the link ends in the arrow's room, glued to the last word by a no-break space and clear, and the
+   title's ::after is the arrow, a box of no width at the end of that room, moved with transform */
 .case-link::after {
     content: '\a0\2192';
-    position: relative;
-    left: 0;
+    font-size: 0.8em;
+    color: transparent;
+    forced-color-adjust: none;
+}
+
+.case-title::after {
+    content: '\2192';
+    content: '\2192' / '';
+    display: inline-flex;
+    justify-content: flex-end;
+    width: 0;
     font-size: 0.8em;
     color: var(--accent);
-    transition: left 200ms ease-out;
+    /* Outside the link: a press on it goes through to the link's cover (::before) */
+    pointer-events: none;
+    transition: transform var(--motion-move-out) var(--ease-out-quint);
 }
 
 .case:hover .case-link {
     color: var(--accent);
+    transition-duration: var(--motion-in);
 }
 
-.case:hover .case-link::after {
-    left: 4px;
+.case:hover .case-title::after {
+    transform: translateX(4px);
+    transition-duration: var(--motion-move-in);
 }
 
 .case-summary {
@@ -265,7 +283,7 @@ body.work-page:not(.dark-mode) .work-link:hover {
     padding: calc(36 * var(--text-u)) calc(40 * var(--text-u)) calc(48 * var(--text-u));
     background: var(--sheet);
     border: 1px solid var(--border);
-    transition: background-color 300ms ease-out, border-color 300ms ease-out;
+    transition: background-color var(--motion-theme) var(--ease-out-quint), border-color var(--motion-theme) var(--ease-out-quint);
 }
 
 .sheet-head {
@@ -368,11 +386,12 @@ body.work-page:not(.dark-mode) .work-link:hover {
     text-autospace: normal;
     text-wrap: balance;
     word-break: auto-phrase;
-    transition: color 200ms ease-out;
+    transition: color var(--motion-out) var(--ease-out-quint);
 }
 
 .case-nav-link:hover .case-nav-title {
     color: var(--accent);
+    transition-duration: var(--motion-in);
 }
 
 /* ─── Footer in flow ─────────────────────────────────────────────────────── */

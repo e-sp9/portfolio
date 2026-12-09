@@ -23,7 +23,7 @@ export function picks(posts: Post[]): Post[] {
 /** The picks as links to their articles, ready for the slot */
 export function renderPicks(picked: Post[]): string {
     return picked
-        .map((post) => `<a class="writing-entry" href="/blog/${esc(post.id)}"><span class="writing-title">${esc(post.title)}</span></a>`)
+        .map((post) => `<a class="writing-entry" href="/blog/${esc(post.id)}"><span class="writing-title"><span>${esc(post.title)}</span></span></a>`)
         .join('');
 }
 

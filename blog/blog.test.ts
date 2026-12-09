@@ -388,7 +388,7 @@ describe('top page entrance', () => {
         await writeEntrance(dist, [post({ title: '<b>A & B</b>', tags: ['おすすめ'] }), post({ id: 'x', tags: ['Remix'] })]);
         expect(await written()).toBe(
             '<body><div id="writing-picks" lang="ja">' +
-                '<a class="writing-entry" href="/blog/abc123"><span class="writing-title">&lt;b&gt;A &amp; B&lt;/b&gt;</span></a>' +
+                '<a class="writing-entry" href="/blog/abc123"><span class="writing-title"><span>&lt;b&gt;A &amp; B&lt;/b&gt;</span></span></a>' +
                 '</div><a href="/blog">All posts</a></body>',
         );
     });

@@ -31,6 +31,10 @@ body.blog-page .blog-pagination {
     text-decoration: none;
 }
 
+.blog-pagination a {
+    transition: color var(--motion-out) var(--ease-out-quint), border-color var(--motion-out) var(--ease-out-quint);
+}
+
 .blog-pagination [aria-current="page"] {
     border-color: var(--accent);
     color: var(--accent);
@@ -52,6 +56,7 @@ body.blog-page:not(.dark-mode) .blog-pagination [aria-current="page"] {
     border-color: var(--accent);
     outline: 2px solid var(--accent);
     outline-offset: 2px;
+    transition-duration: var(--motion-in);
 }
 
 html:has(body.blog-page),
@@ -122,12 +127,13 @@ body.blog-page #exp-header {
 
 body.blog-page .exp-type {
     text-decoration: none;
-    transition: color 200ms ease-out;
+    transition: color var(--motion-out) var(--ease-out-quint);
 }
 
 body.blog-page .exp-label:hover,
 body.blog-page .exp-type:hover {
     color: var(--accent);
+    transition-duration: var(--motion-in);
 }
 
 /* A <picture> only offers AVIF beside the WebP of its <img> (blog/article.ts).
@@ -213,11 +219,12 @@ body.blog-page picture {
     letter-spacing: calc(2 * var(--text-u));
     color: var(--accent);
     text-decoration: none;
-    transition: color 200ms ease-out;
+    transition: color var(--motion-out) var(--ease-out-quint);
 }
 
 .blog-link:hover {
     color: var(--accent-hover);
+    transition-duration: var(--motion-in);
 }
 
 body.blog-page:not(.dark-mode) .blog-link {
@@ -252,7 +259,7 @@ body.blog-page:not(.dark-mode) .blog-link:hover {
     /* inherits .panel: translucent surface, 1px border, blur, hover lift */
     padding: 0;
     gap: 0;
-    animation: fadeSlideIn 0.4s ease-out backwards;
+    animation: fadeSlideIn var(--motion-enter) var(--ease-out-quint) backwards;
 }
 
 /* The eyecatch runs edge to edge above the text, as the photo on a /things card.
@@ -264,7 +271,7 @@ body.blog-page:not(.dark-mode) .blog-link:hover {
     border-bottom: 1px solid var(--border);
     /* A well in the page colour, seen while the picture loads and where a post has none */
     background: var(--bg);
-    transition: background-color 300ms ease-out, border-color 300ms ease-out;
+    transition: background-color var(--motion-theme) var(--ease-out-quint), border-color var(--motion-theme) var(--ease-out-quint);
 }
 
 .post-eyecatch img,
@@ -275,8 +282,9 @@ body.blog-page:not(.dark-mode) .blog-link:hover {
     object-fit: cover;
 }
 
+/* The zoom eases both ways: a picture that jumped would flash */
 .post-eyecatch img {
-    transition: transform 400ms ease-out;
+    transition: transform var(--motion-zoom) var(--ease-out-quint);
 }
 
 .post:hover .post-eyecatch img {
@@ -323,6 +331,10 @@ body.blog-page:not(.dark-mode) .blog-link:hover {
 .post-title {
     font: inherit;
     font-weight: 400;
+    /* Set here for the link and the arrow after it (::after) */
+    font-size: calc(17 * var(--text-u));
+    line-height: 1.5;
+    letter-spacing: 0.04em;
     margin: 0;
     /* Lines of even length, broken between phrases rather than inside a word */
     text-wrap: balance;
@@ -330,12 +342,9 @@ body.blog-page:not(.dark-mode) .blog-link:hover {
 }
 
 .post-link {
-    font-size: calc(17 * var(--text-u));
-    line-height: 1.5;
-    letter-spacing: 0.04em;
     color: var(--val);
     text-decoration: none;
-    transition: color 200ms ease-out;
+    transition: color var(--motion-out) var(--ease-out-quint);
 }
 
 /* The whole card is the link */
@@ -345,22 +354,37 @@ body.blog-page:not(.dark-mode) .blog-link:hover {
     inset: 0;
 }
 
-/* Arrow glued to the last word by a no-break space, so it never wraps alone */
+/* The arrow after the title (→), as on the cards of the top page (.work-name::after in style.css):
+   the link ends in the arrow's room, glued to the last word by a no-break space and clear, and the
+   title's ::after is the arrow, a box of no width at the end of that room, moved with transform */
 .post-link::after {
     content: '\a0\2192';
-    position: relative;
-    left: 0;
+    font-size: 0.8em;
+    color: transparent;
+    forced-color-adjust: none;
+}
+
+.post-title::after {
+    content: '\2192';
+    content: '\2192' / '';
+    display: inline-flex;
+    justify-content: flex-end;
+    width: 0;
     font-size: 0.8em;
     color: var(--accent);
-    transition: left 200ms ease-out;
+    /* Outside the link: a press on it goes through to the link's cover (::before) */
+    pointer-events: none;
+    transition: transform var(--motion-move-out) var(--ease-out-quint);
 }
 
 .post:hover .post-link {
     color: var(--accent);
+    transition-duration: var(--motion-in);
 }
 
-.post:hover .post-link::after {
-    left: 4px;
+.post:hover .post-title::after {
+    transform: translateX(4px);
+    transition-duration: var(--motion-move-in);
 }
 
 .post-desc {
@@ -438,7 +462,7 @@ body.blog-page:not(.dark-mode) .blog-link:hover {
     padding: calc(36 * var(--text-u)) calc(40 * var(--text-u)) calc(48 * var(--text-u));
     background: var(--sheet);
     border: 1px solid var(--border);
-    transition: background-color 300ms ease-out, border-color 300ms ease-out;
+    transition: background-color var(--motion-theme) var(--ease-out-quint), border-color var(--motion-theme) var(--ease-out-quint);
 }
 
 /* Across the top of the sheet, out to its border; below it the head keeps the sheet's top padding */
@@ -565,7 +589,7 @@ body.blog-page:not(.dark-mode) .blog-link:hover {
     text-decoration-color: color-mix(in srgb, currentColor 35%, transparent);
     text-decoration-thickness: 1px;
     text-underline-offset: 0.25em;
-    transition: color 200ms ease-out, text-decoration-color 200ms ease-out;
+    transition: color var(--motion-out) var(--ease-out-quint), text-decoration-color var(--motion-out) var(--ease-out-quint);
 }
 
 :where(body.blog-page:not(.dark-mode)) .article-body a,
@@ -575,6 +599,7 @@ body.blog-page:not(.dark-mode) .blog-link:hover {
 
 .article-body a:hover {
     text-decoration-color: currentColor;
+    transition-duration: var(--motion-in);
 }
 
 .article-body strong {
@@ -663,7 +688,7 @@ body.blog-page:not(.dark-mode) .blog-link:hover {
     margin: 2em 0;
     background: var(--bg);
     border: 1px solid var(--border);
-    transition: background-color 300ms ease-out, border-color 300ms ease-out;
+    transition: background-color var(--motion-theme) var(--ease-out-quint), border-color var(--motion-theme) var(--ease-out-quint);
 }
 
 .code-head {
@@ -745,12 +770,13 @@ body.blog-page:not(.dark-mode) .blog-link:hover {
     border: 1px solid var(--border);
     color: inherit;
     text-decoration: none;
-    transition: border-color 200ms ease-out, background-color 300ms ease-out;
+    transition: border-color var(--motion-out) var(--ease-out-quint), background-color var(--motion-theme) var(--ease-out-quint);
 }
 
 .article-body .link-card a:hover {
     color: inherit;
     border-color: var(--border-hi);
+    transition-duration: var(--motion-in), var(--motion-theme);
 }
 
 .article-body .link-card a:focus-visible {
@@ -777,11 +803,12 @@ body.blog-page:not(.dark-mode) .blog-link:hover {
     -webkit-line-clamp: 2;
     line-clamp: 2;
     overflow: hidden;
-    transition: color 200ms ease-out;
+    transition: color var(--motion-out) var(--ease-out-quint);
 }
 
 .article-body .link-card a:hover .link-card-title {
     color: var(--accent);
+    transition-duration: var(--motion-in);
 }
 
 /* On the light well --accent falls below 4.5:1: the darker blue the links of the text turn to on hover */
@@ -918,11 +945,12 @@ body.blog-page:not(.dark-mode) .article-body .link-card a:hover .link-card-title
     text-autospace: normal;
     text-wrap: balance;
     word-break: auto-phrase;
-    transition: color 200ms ease-out;
+    transition: color var(--motion-out) var(--ease-out-quint);
 }
 
 .article-nav-link:hover .article-nav-title {
     color: var(--accent);
+    transition-duration: var(--motion-in);
 }
 
 /* Work and hire: below the other posts, set apart from them and quieter, one line each.
@@ -986,11 +1014,12 @@ body.blog-page:not(.dark-mode) .article-more-label {
     text-autospace: normal;
     /* A word longer than the panel wraps inside it */
     overflow-wrap: anywhere;
-    transition: color 200ms ease-out;
+    transition: color var(--motion-out) var(--ease-out-quint);
 }
 
 .article-more-link:hover .article-more-desc {
     color: var(--txt-br);
+    transition-duration: var(--motion-in);
 }
 
 @media (max-width: 768px), (pointer: coarse) {

@@ -129,7 +129,7 @@ describe('the top page', () => {
                         </div>`);
         expect(renderCareer(career[3]!)).toContain('<div class="career-year">2023 - 2023</div>');
         expect(renderWork(SEED.works[0]!)).toBe(`                        <a class="work-entry" href="/work/staffing-db">
-                            <span class="work-name">大手人材会社向けの人材紹介データベース</span>
+                            <span class="work-name"><span>大手人材会社向けの人材紹介データベース</span></span>
                             <span class="work-desc">人材紹介業務の基幹システムを、業務フローの標準化と並行して開発した。</span>
                         </a>`);
         expect(renderMaking(making[0]!)).toBe(`                        <div class="project-entry">
@@ -139,7 +139,7 @@ describe('the top page', () => {
                         </div>`);
         expect(renderMaking(making[1]!)).toContain('<div class="project-tech">Kailh Choc V2 / XIAO nRF52840 / RMK (Rust)</div>');
         expect(renderWriting(writing[2]!)).toBe(`                            <a class="writing-entry" href="https://blog.microcms.io/api-grouping" target="_blank" rel="noopener">
-                                <span class="writing-title">APIをグルーピング<wbr>できるようになりました</span>
+                                <span class="writing-title"><span>APIをグルーピング<wbr>できるようになりました</span></span>
                                 <span class="writing-meta"><time datetime="2025-07">2025.07</time> · microCMS Blog</span>
                             </a>`);
         expect(renderWriting(writing[3]!)).toContain('<time datetime="2024-10-04">2024.10</time> · GIG interview');
@@ -162,7 +162,7 @@ describe('the top page', () => {
 
     test('has a card per case, in order, each with its own link, title and summary', () => {
         const html = renderHome(topPage, SEED);
-        const card = /<a class="work-entry" href="([^"]*)">\s*<span class="work-name">([^<]*)<\/span>\s*<span class="work-desc">([^<]*)<\/span>\s*<\/a>/g;
+        const card = /<a class="work-entry" href="([^"]*)">\s*<span class="work-name"><span>([^<]*)<\/span><\/span>\s*<span class="work-desc">([^<]*)<\/span>\s*<\/a>/g;
         const cards = [...html.matchAll(card)].map(([, href, title, summary]) => [href, title, summary]);
         expect(cards).toEqual(SEED.works.map((item) => [`/work/${item.slug}`, item.title, item.summary]));
         expect(html).toContain('<a class="ph-link" href="/work">');
@@ -238,7 +238,7 @@ describe('the top page', () => {
         });
         const html = renderHome(topPage, { works: SEED.works, profile });
         expect(html).toContain('<span class="skill-name" id="skill-name-1" aria-hidden="true">&lt;b&gt;C &amp; C++&lt;/b&gt;</span>');
-        expect(html).toContain('<span class="writing-title">A<wbr>B &lt;img src=x&gt;</span>');
+        expect(html).toContain('<span class="writing-title"><span>A<wbr>B &lt;img src=x&gt;</span></span>');
         expect(html).toContain('href="https://example.com/?a=1&amp;b=&quot;2&quot;"');
         expect(html).not.toContain('<img src=x>');
     });

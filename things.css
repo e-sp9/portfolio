@@ -41,6 +41,7 @@ body.things-page .exp-label {
 
 body.things-page .exp-label:hover {
     color: var(--accent);
+    transition-duration: var(--motion-in);
 }
 
 /* ─── Virtual screen ─────────────────────────────────────────────────────── */
@@ -143,7 +144,7 @@ body.things-page .exp-label:hover {
     /* inherits .panel: translucent surface, 1px border, blur, hover lift */
     padding: 0;
     gap: 0;
-    animation: fadeSlideIn 0.4s ease-out backwards;
+    animation: fadeSlideIn var(--motion-enter) var(--ease-out-quint) backwards;
 }
 
 .thing-photo {
@@ -160,7 +161,8 @@ body.things-page .exp-label:hover {
     height: 100%;
     object-fit: contain;
     display: block;
-    transition: transform 400ms ease-out;
+    /* The zoom eases both ways: a picture that jumped would flash */
+    transition: transform var(--motion-zoom) var(--ease-out-quint);
 }
 
 .thing:hover .thing-photo img {
@@ -218,7 +220,7 @@ body.things-page .exp-label:hover {
     letter-spacing: 0.075em;
     color: var(--val);
     text-decoration: none;
-    transition: color 200ms ease-out;
+    transition: color var(--motion-out) var(--ease-out-quint);
     display: inline-block;
     /* Wrap at spaces, not inside a katakana word (14インチ) */
     word-break: keep-all;
@@ -240,7 +242,7 @@ body.things-page .exp-label:hover {
     margin-left: 0.3em;
     font-size: 0.8em;
     color: var(--accent);
-    transition: transform 200ms ease-out;
+    transition: transform var(--motion-move-out) var(--ease-out-quint);
 }
 
 /* The title is the card's one link; this stretches its click area over the whole card */
@@ -253,10 +255,12 @@ body.things-page .exp-label:hover {
 
 .thing-name:hover {
     color: var(--accent);
+    transition-duration: var(--motion-in);
 }
 
 .thing-name:hover::after {
     transform: translateX(4px);
+    transition-duration: var(--motion-move-in);
 }
 
 .thing-note {
@@ -287,11 +291,13 @@ body.things-page .exp-label:hover {
 /* The hostname row is plain text under the card's link, so it follows the card's hover */
 .thing:hover .thing-link {
     color: var(--accent);
+    transition-duration: var(--motion-in);
 }
 
 .thing:hover .thing-link .link-arrow {
     opacity: 1;
     transform: translateX(0);
+    transition-duration: var(--motion-in), var(--motion-move-in);
 }
 
 /* ─── Footer in flow ─────────────────────────────────────────────────────── */
