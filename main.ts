@@ -48,11 +48,28 @@ interface ModelPose {
     scale: number;
 }
 
+interface ViewOffset {
+    y: number;
+    width: number;
+    height: number;
+}
+
+interface ViewFraming {
+    zoom: number;
+    offset: ViewOffset | null;
+}
+
 interface ModelTransition {
     start: number | null;
     fromLookUp: number;
     poses: Map<CachedModel, ModelPose>;
     direction: ModelDirection;
+    framing: {
+        fromZoom: number;
+        fromOffsetY: number;
+        targetZoom: number;
+        targetOffset: ViewOffset;
+    } | null;
 }
 
 const modelCache = new Map<ModelDef, CachedModel>();
@@ -225,13 +242,27 @@ function getModel(def: ModelDef, onProgress?: (event: ProgressEvent) => void) {
 
 function showModel(next: CachedModel, direction: ModelDirection) {
     if (next === shown) return;
+    const first = shown === null;
     if (!visibleModels.has(next)) {
         visibleModels.set(next, { x: direction * MODEL_SLIDE_DISTANCE, scale: MODEL_ENTER_SCALE });
         scene.add(next.root);
     }
     shown = next;
-    transition = { start: null, fromLookUp: lookUp, poses: new Map(visibleModels), direction };
-    frameView();
+    const target = measureFraming();
+    let framing: ModelTransition['framing'] = null;
+    if (target) {
+        if (first || reducedMotion || !target.offset) {
+            applyFraming(target.zoom, target.offset);
+        } else {
+            framing = {
+                fromZoom: camera.zoom,
+                fromOffsetY: camera.view?.enabled ? camera.view.offsetY : 0,
+                targetZoom: target.zoom,
+                targetOffset: target.offset,
+            };
+        }
+    }
+    transition = { start: null, fromLookUp: lookUp, poses: new Map(visibleModels), direction, framing };
     if (reducedMotion) settleTransition();
     applyTheme();
 }
@@ -335,14 +366,20 @@ function handleResize() {
     }
     renderer.setDrawingBufferSize(width, height, Math.min(window.devicePixelRatio, MAX_PIXEL_RATIO));
 
-    frameView();
+    const framing = measureFraming();
+    if (framing) {
+        applyFraming(framing.zoom, framing.offset);
+        // A resize changes the canvas and its room. Keep its new projection
+        // while the model poses and lookUp finish their transition.
+        if (transition) transition.framing = null;
+    }
 }
 
 /**
- * Zooms the view: on mobile and on low screens, to the shown model's whole turn
+ * Fits the view: on mobile and on low screens, to the shown model's whole turn
  * in the room it has on the canvas; on desktop, to the virtual screen between its bands.
  */
-function frameView() {
+function measureFraming(): ViewFraming | undefined {
     const w = window.innerWidth;
     const h = window.innerHeight;
     const box = renderer.domElement.getBoundingClientRect();
@@ -354,13 +391,16 @@ function frameView() {
         let reach = reaches.get(view);
         if (!reach) reaches.set(view, reach = turnReach(profile, def, view.position));
         const { zoom, shift } = fitToRoom(reach, box.height, view.fov, room(box));
-        camera.zoom = zoom;
-        camera.setViewOffset(box.width, box.height, 0, -shift, box.width, box.height);
-    } else {
-        camera.zoom = w <= MOBILE_BP ? 1 : frameZoom(box.height, box.height - frameBands());
-        camera.clearViewOffset();
+        return { zoom, offset: { y: -shift, width: box.width, height: box.height } };
     }
-    camera.updateProjectionMatrix();
+    const zoom = w <= MOBILE_BP ? 1 : frameZoom(box.height, box.height - frameBands());
+    return { zoom, offset: null };
+}
+
+function applyFraming(zoom: number, offset: ViewOffset | null) {
+    camera.zoom = zoom;
+    if (offset) camera.setViewOffset(offset.width, offset.height, 0, offset.y, offset.width, offset.height);
+    else camera.clearViewOffset();
 }
 
 /**
@@ -425,6 +465,7 @@ function settleTransition() {
     }
     visibleModels.set(shown, { x: 0, scale: 1 });
     lookUp = shown.def.lookUp ?? 0;
+    if (transition.framing) applyFraming(transition.framing.targetZoom, transition.framing.targetOffset);
     transition = null;
     renderDirty = true;
 }
@@ -447,6 +488,13 @@ function advanceTransition(time: number) {
         });
     }
     lookUp = THREE.MathUtils.lerp(transition.fromLookUp, shown.def.lookUp ?? 0, progress);
+    if (transition.framing) {
+        const { fromZoom, fromOffsetY, targetZoom, targetOffset } = transition.framing;
+        applyFraming(THREE.MathUtils.lerp(fromZoom, targetZoom, progress), {
+            ...targetOffset,
+            y: THREE.MathUtils.lerp(fromOffsetY, targetOffset.y, progress),
+        });
+    }
 }
 
 function animate(t: number, delta: number) {
