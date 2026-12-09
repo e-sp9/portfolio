@@ -1,40 +1,21 @@
 import { expect, test } from 'bun:test';
 import { chromium } from '@playwright/test';
+import { instrumentHomeScript, startHomeTestServer } from './home-test-server';
 import { MODELS } from './models';
 
 test('reduced motion skips idle renders but redraws a dragged model and invalidations', async () => {
-    const server = Bun.spawn(['bun', './index.ts'], {
-        cwd: process.env.IDLE_RENDER_CWD ?? import.meta.dir,
-        env: { ...process.env, PORT: '3197' },
-        stdout: 'ignore', stderr: 'ignore',
-    });
+    const server = startHomeTestServer();
     const browser = await chromium.launch({
         args: ['--no-sandbox', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'],
     });
     try {
         const page = await browser.newPage({ viewport: { width: 800, height: 600 }, reducedMotion: 'reduce' });
-        await page.route('**/*.js', async route => {
-            const response = await route.fetch();
-            const source = await response.text();
-            await route.fulfill({ response, body: source
-                .replace('function animate(t, delta) {', 'function animate(t, delta) { window.animationFrames = (window.animationFrames || 0) + 1;')
-                .replace('renderer.render(scene, camera);',
-                    'window.renderCalls = (window.renderCalls || 0) + 1; renderer.render(scene, camera);') });
-        });
+        await instrumentHomeScript(page, server.url.origin, script => script
+            .replace('function animate(t, delta) {', 'function animate(t, delta) { window.animationFrames = (window.animationFrames || 0) + 1;')
+            .replace('\n  renderer.render(scene, camera);',
+                '\n  window.renderCalls = (window.renderCalls || 0) + 1; renderer.render(scene, camera);'));
         const count = () => page.evaluate(() => (window as unknown as { renderCalls: number }).renderCalls ?? 0);
-        const deadline = Date.now() + 5000;
-        while (true) {
-            let ready = false;
-            try {
-                const response = await fetch('http://localhost:3197', { signal: AbortSignal.timeout(500) });
-                ready = response.ok;
-                await response.body?.cancel();
-            } catch {}
-            if (ready) break;
-            if (Date.now() >= deadline) throw new Error('Server did not become ready within 5 seconds');
-            await Bun.sleep(50);
-        }
-        await page.goto('http://localhost:3197', { waitUntil: 'networkidle' });
+        await page.goto(server.url.href, { waitUntil: 'networkidle' });
         await page.locator('#loader.hidden').waitFor({ state: 'attached' });
         await page.waitForFunction(() =>
             (window as unknown as { animationFrames: number }).animationFrames >= 200, null, { timeout: 90_000 });
@@ -76,6 +57,6 @@ test('reduced motion skips idle renders but redraws a dragged model and invalida
             (window as unknown as { renderCalls: number }).renderCalls > reduced, reduced);
     } finally {
         await browser.close();
-        server.kill();
+        await server.stop(true);
     }
 }, 120_000);

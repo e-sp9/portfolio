@@ -1,6 +1,6 @@
 import { chromium, expect, type Browser, type Page } from '@playwright/test';
 import { afterAll, beforeAll, test } from 'bun:test';
-import { startDevServer, type DevServer } from './dev-server';
+import { instrumentHomeScript, startHomeTestServer } from './home-test-server';
 import { MODELS } from './models';
 
 type Finger = { x: number; y: number; id: number };
@@ -10,15 +10,15 @@ type Gesture = (Finger[] | number)[];
 // Exposes main.ts's controls: the camera's angle around the model once the inertia of a turn
 // has run out, as animate() would let it
 const PROBE = `function handleResize() { window.__azimuth = () => {
-    for (let i = 0; i < 400; i++) controls.update();
+    controls.update(15);
     return controls.getAzimuthalAngle();
 };`;
 
-let server: DevServer;
+let server: ReturnType<typeof startHomeTestServer>;
 let browser: Browser;
 
 beforeAll(async () => {
-    server = await startDevServer(['bun', './index.ts'], 3194);
+    server = startHomeTestServer();
     browser = await chromium.launch({
         args: ['--no-sandbox', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'],
     });
@@ -26,17 +26,14 @@ beforeAll(async () => {
 
 afterAll(async () => {
     await browser?.close();
-    await server?.stop();
+    await server?.stop(true);
 });
 
 async function openHome(viewport: { width: number; height: number }) {
     const page = await browser.newPage({ viewport, hasTouch: true, isMobile: true, reducedMotion: 'reduce' });
-    await page.route(url => url.origin !== server.url, route => route.abort());
-    await page.route(url => url.origin === server.url && url.pathname.endsWith('.js'), async route => {
-        const response = await route.fetch();
-        await route.fulfill({ response, body: (await response.text()).replace('function handleResize() {', PROBE) });
-    });
-    await page.goto(server.url);
+    await page.route(url => url.origin !== server.url.origin, route => route.abort());
+    await instrumentHomeScript(page, server.url.origin, script => script.replace('function handleResize() {', PROBE));
+    await page.goto(server.url.href);
     await page.locator('#model-label').filter({ hasText: MODELS[0]!.label }).waitFor();
     const box = (await page.locator('#three-canvas').boundingBox())!;
     return { page, x: box.x + box.width / 2, y: box.y + box.height / 2 };

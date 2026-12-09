@@ -1,6 +1,6 @@
 import { expect, test } from 'bun:test';
 import { chromium, type Browser, type BrowserContextOptions, type Page } from '@playwright/test';
-import { startDevServer } from './dev-server';
+import { instrumentHomeScript, startHomeTestServer } from './home-test-server';
 import { FLOAT, POLAR } from './view';
 
 /** What the page draws, read back from the canvas in CSS px from the canvas's top left */
@@ -16,16 +16,14 @@ interface Framing {
     room: { top: number; bottom: number; left: number; right: number };
 }
 
-// Exposes main.ts's renderer and camera: ends the model's pop-in and swing at once (software WebGL
-// draws them slowly) and the drag's inertia as animate() would; turns the camera to a user's angle
+// Exposes main.ts's renderer and camera: finishes the drag's inertia as animate() would;
+// turns the camera to a user's angle
 // (polar angle cut at the controls' limits, the model's lookUp on top) as animate() would; and draws
 // a frame, the model raised by bob, and reads it back in the same task
 const PROBE = `function handleResize() { window.__settle = () => {
-    if (!model) return false;
-    model.scale.setScalar(targetScale);
-    lookUp = targetLookUp;
+    if (!shown) return false;
     lowerCamera(-applied);
-    for (let i = 0; i < 400; i++) controls.update();
+    controls.update(15);
     applied = lowerCamera(lookUp);
     camera.lookAt(controls.target);
     renderDirty = true;
@@ -38,12 +36,13 @@ window.__orbit = (theta, phi) => {
     orbit.theta = theta;
     orbit.phi = phi;
     camera.position.copy(controls.target).add(offset.setFromSpherical(orbit));
-    for (let i = 0; i < 400; i++) controls.update();
+    controls.update(15);
     applied = lowerCamera(lookUp);
     camera.lookAt(controls.target);
 };
 window.__framing = (bob = 0) => {
     const c = renderer.domElement, box = c.getBoundingClientRect();
+    const model = shown.root;
     const y = model.position.y;
     model.position.y = y + bob;
     renderer.render(scene, camera);
@@ -70,10 +69,7 @@ window.__framing = (bob = 0) => {
 
 async function open(browser: Browser, url: string, options: BrowserContextOptions) {
     const page = await browser.newPage({ reducedMotion: 'reduce', ...options });
-    await page.route('**/*.js', async (route) => {
-        const response = await route.fetch();
-        await route.fulfill({ response, body: (await response.text()).replace('function handleResize() {', PROBE) });
-    });
+    await instrumentHomeScript(page, new URL(url).origin, script => script.replace('function handleResize() {', PROBE));
     await page.goto(url, { waitUntil: 'networkidle' });
     await page.locator('#loader.hidden').waitFor({ state: 'attached' });
     return page;
@@ -152,13 +148,13 @@ async function drag(page: Page, dx: number, dy: number) {
 }
 
 async function withPage(viewport: { width: number; height: number }, options: BrowserContextOptions, run: (page: Page) => Promise<void>) {
-    const server = await startDevServer(['bun', './index.ts'], 3197);
+    const server = startHomeTestServer();
     const browser = await chromium.launch({ args: ['--no-sandbox', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
     try {
-        await run(await open(browser, server.url, { viewport, ...options }));
+        await run(await open(browser, server.url.href, { viewport, ...options }));
     } finally {
         await browser.close();
-        await server.stop();
+        await server.stop(true);
     }
 }
 
