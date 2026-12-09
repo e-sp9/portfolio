@@ -20,9 +20,9 @@ export const NOT_FOUND_LINKS = [
 
 function link({ label, path }: (typeof NOT_FOUND_LINKS)[number]): string {
     return `                <a class="link-row" href="${path}">
-                    <span class="link-icon">&#9654;</span>
+                    <span class="link-icon" aria-hidden="true">&#9654;</span>
                     <span class="link-label">${label}</span>
-                    <span class="link-arrow">&rarr;</span>
+                    <span class="link-arrow" aria-hidden="true">&rarr;</span>
                 </a>`;
 }
 

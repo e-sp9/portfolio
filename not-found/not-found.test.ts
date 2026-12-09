@@ -1,10 +1,11 @@
 import { describe, expect, test } from 'bun:test';
+import { chromium } from '@playwright/test';
 import { mkdtemp, readdir, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { renderSitemap } from '../discovery';
 import { buildNotFound } from './build';
-import { NOT_FOUND_LINKS, renderNotFound, serveNotFound } from './page';
+import { NOT_FOUND_LINKS, renderNotFound, serveNotFound, serveNotFoundStyles } from './page';
 
 const root = join(import.meta.dir, '..');
 
@@ -31,6 +32,44 @@ describe('page', () => {
             expect(sitemap).toContain(`<loc>https://e-sp9.dev${path}</loc>`);
         }
     });
+
+    test('exposes each suggested link by its visible label without decorative symbols', async () => {
+        const server = Bun.serve({
+            hostname: '127.0.0.1',
+            port: 0,
+            development: false,
+            routes: { '/not-found.css': serveNotFoundStyles },
+            fetch: serveNotFound,
+        });
+        try {
+            const browser = await chromium.launch();
+            try {
+                const page = await browser.newPage({ reducedMotion: 'reduce' });
+                await page.route('https://**/*', route => route.abort());
+                await page.goto(new URL('/missing/page', server.url).href);
+
+                const cdp = await page.context().newCDPSession(page);
+                const { nodes } = await cdp.send('Accessibility.getFullAXTree');
+                const pages = nodes.find(node => !node.ignored && node.role?.value === 'navigation' && node.name?.value === 'Pages');
+                expect(pages).toBeDefined();
+                const links = nodes.filter(node => !node.ignored && node.parentId === pages!.nodeId && node.role?.value === 'link');
+                const labels = NOT_FOUND_LINKS.map(({ label }) => label);
+                expect(links.map(node => node.name?.value)).toEqual(labels);
+
+                // Each link has one exposed text node, which also supplies its name.
+                const byId = new Map(nodes.map(node => [node.nodeId, node]));
+                function exposedText(node: (typeof nodes)[number]): string[] {
+                    if (!node.ignored && node.role?.value === 'StaticText') return [String(node.name?.value ?? '')];
+                    return (node.childIds ?? []).flatMap(id => exposedText(byId.get(id)!));
+                }
+                expect(links.map(exposedText)).toEqual(labels.map(label => [label]));
+            } finally {
+                await browser.close();
+            }
+        } finally {
+            server.stop(true);
+        }
+    }, 30_000);
 
     test('shows the path that was asked for as text, never as markup', () => {
         const html = renderNotFound();
