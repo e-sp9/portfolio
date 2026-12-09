@@ -10,7 +10,8 @@ import { MODELS, type ModelDef } from './models';
 import { initThemeController } from './theme-controller';
 import { applyMaterialTheme, assignMaterials, type ModelMaterials } from './model-materials';
 import { CAMERA, LOW_HEIGHT, MOBILE_BP, POLAR, fitToRoom, floatHeight, frameZoom, placeModel, turnProfile, turnReach, type ModelReach, type Room } from './view';
-import { advanceAutoMomentum, idleMotion, removeAutoMomentum, shouldClearMomentum } from './idle-motion';
+import { configureOrbitMotion, idleMotion } from './idle-motion';
+import { MODEL_ENTER_SCALE, MODEL_SLIDE_DISTANCE, modelTransitionProgress, type ModelDirection } from './model-transition';
 import { createRenderLoop } from './render-loop';
 import './theme-switch';
 import { hideInitialLoader } from './loader';
@@ -26,39 +27,57 @@ let camera: THREE.PerspectiveCamera;
 let renderer: THREE.WebGLRenderer;
 let environmentTarget: THREE.WebGLRenderTarget | null = null;
 let controls: OrbitControls;
-let model: THREE.Object3D | null = null;
-let edgeMat: LineMaterial;
-let materials: ModelMaterials | null = null;
 let ambientLight: THREE.AmbientLight | null = null;
 let keyLight: THREE.DirectionalLight | null = null;
 let fillLight: THREE.DirectionalLight | null = null;
 
-let currentIndex = 0;
-let shown: ModelDef = MODELS[currentIndex]!;
+interface CachedModel {
+    def: ModelDef;
+    root: THREE.Object3D;
+    scale: number;
+    centerX: number;
+    centerZ: number;
+    edgeMaterial: LineMaterial;
+    materials: ModelMaterials;
+    profile: Float32Array;
+    reaches: Map<(typeof CAMERA)[keyof typeof CAMERA], ModelReach>;
+}
+
+interface ModelPose {
+    x: number;
+    scale: number;
+}
+
+interface ModelTransition {
+    start: number | null;
+    fromLookUp: number;
+    poses: Map<CachedModel, ModelPose>;
+    direction: ModelDirection;
+}
+
+const modelCache = new Map<ModelDef, CachedModel>();
+const pendingModels = new Map<ModelDef, Promise<CachedModel>>();
+const visibleModels = new Map<CachedModel, ModelPose>();
+let shown: CachedModel | null = null;
+let shownIndex = 0;
+let selectedIndex = 0;
+let requestId = 0;
 let isLoadingModel = false;
 let modelLoadError: 'load' | 'unavailable' | null = null;
-let targetScale = 1;
-// The shown model's vertices as the turn sweeps them, and how far they reach
-// seen through each camera (worked out when first needed): on mobile and low
-// screens, they fit the view to the model
-let profile: Float32Array | null = null;
-const reaches = new Map<(typeof CAMERA)[keyof typeof CAMERA], ModelReach>();
-// How far below the user's angle the camera looks up at the model: easing
-// toward the shown model's lookUp like the scale, and the part of it applied
-// within the controls' polar limits
+let transition: ModelTransition | null = null;
+// The model's angle goes on top of the user's own orbit within the polar limits.
 let lookUp = 0;
-let targetLookUp = 0;
 let applied = 0;
 
 const reducedMotionQuery = window.matchMedia('(prefers-reduced-motion: reduce)');
+const coarsePointerQuery = window.matchMedia('(pointer: coarse)');
 let reducedMotion = reducedMotionQuery.matches;
-let previousReducedMotion: boolean | undefined;
-let autoMomentum = 0;
 let renderDirty = true;
 const renderedCamera = new THREE.Matrix4();
 const renderedModel = new THREE.Matrix4();
 reducedMotionQuery.addEventListener('change', (event) => {
     reducedMotion = event.matches;
+    if (reducedMotion) settleTransition();
     renderDirty = true;
 });
 
@@ -106,37 +125,17 @@ function initThree() {
 
     // Controls
     controls = new OrbitControls(camera, canvas);
-    controls.enableDamping = true;
-    controls.dampingFactor = 0.04;
     controls.enablePan = false;
     controls.enableZoom = false;
-    controls.autoRotate = idleMotion(reducedMotion, 0).autoRotate;
     controls.autoRotateSpeed = 0.5;
     controls.minPolarAngle = POLAR.min;
     controls.maxPolarAngle = POLAR.max;
+    configureOrbitMotion(controls, () => !reducedMotion, () => coarsePointerQuery.matches);
 
     const orbitControls = controls as OrbitControls & {
         state: number;
-        _sphericalDelta: THREE.Spherical;
-        _getAutoRotationAngle(deltaTime: number | null): number;
         _rotateUp(angle: number): void;
     };
-    const update = controls.update.bind(controls);
-    // Pointer handlers also call update(), so track their damping steps too.
-    controls.update = (deltaTime = null) => {
-        controls.autoRotate = !reducedMotion;
-        if (shouldClearMomentum(previousReducedMotion, reducedMotion)) {
-            orbitControls._sphericalDelta.theta = removeAutoMomentum(orbitControls._sphericalDelta.theta, autoMomentum);
-            autoMomentum = 0;
-        }
-        previousReducedMotion = reducedMotion;
-        const angle = controls.autoRotate && orbitControls.state === -1
-            ? orbitControls._getAutoRotationAngle(deltaTime) : 0;
-        const changed = update(deltaTime);
-        autoMomentum = advanceAutoMomentum(autoMomentum, angle, controls.enableDamping ? controls.dampingFactor : 1);
-        return changed;
-    };
-
     // The browser handles vertical scrolling and pinch-to-zoom. A horizontal touch
     // drag turns the model without tilting it; the mouse can still turn and tilt.
     canvas.style.touchAction = 'pan-y pinch-zoom';
@@ -175,122 +174,101 @@ function initThree() {
 // MODEL LOADING
 // ═══════════════════════════════════════════════════════════════════════════════
 
-function disposeModel() {
-    if (!model) return;
-    scene.remove(model);
-    renderDirty = true;
-    model.traverse((child) => {
-        if (child instanceof THREE.Mesh) {
-            child.geometry.dispose();
-            if (Array.isArray(child.material)) {
-                child.material.forEach(m => m.dispose());
-            } else {
-                child.material.dispose();
-            }
-        }
+const modelLoader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
+
+function prepareModel(root: THREE.Object3D, def: ModelDef): CachedModel {
+    const scale = placeModel(root, def);
+    root.scale.setScalar(scale);
+    const profile = turnProfile(root, def);
+    const { x: centerX, z: centerZ } = root.position;
+    const edgeMaterial = new LineMaterial({
+        linewidth: 0.8,
+        transparent: true,
+        depthWrite: false,
+        depthTest: true,
+        worldUnits: false,
     });
-    model = null;
-    materials = null;
+    const materials = assignMaterials(root);
+    const meshes: THREE.Mesh[] = [];
+    root.traverse(child => {
+        if (child instanceof THREE.Mesh) meshes.push(child);
+    });
+    for (const mesh of meshes) {
+        const edges = new THREE.EdgesGeometry(mesh.geometry, 8);
+        const geometry = new LineSegmentsGeometry().fromEdgesGeometry(edges);
+        edges.dispose();
+        const line = new LineSegments2(geometry, edgeMaterial);
+        line.position.copy(mesh.position);
+        line.quaternion.copy(mesh.quaternion);
+        line.scale.copy(mesh.scale);
+        line.renderOrder = 3;
+        line.computeLineDistances();
+        mesh.parent!.add(line);
+    }
+    return { def, root, scale, centerX, centerZ, edgeMaterial, materials, profile, reaches: new Map() };
 }
 
-function loadModel(def: ModelDef, opts: { initial?: boolean } = {}) {
-    if (isLoadingModel) return;
-    isLoadingModel = true;
-    updateModelHud();
+function getModel(def: ModelDef, onProgress?: (event: ProgressEvent) => void) {
+    let pending = pendingModels.get(def);
+    if (!pending) {
+        pending = modelLoader.loadAsync(def.path, onProgress)
+            .then(gltf => {
+                const entry = prepareModel(gltf.scene, def);
+                modelCache.set(def, entry);
+                return entry;
+            })
+            .finally(() => pendingModels.delete(def));
+        pendingModels.set(def, pending);
+    }
+    return pending;
+}
 
-    const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
-    const fill = document.querySelector('.loader-fill') as HTMLElement | null;
+function showModel(next: CachedModel, direction: ModelDirection) {
+    if (next === shown) return;
+    if (!visibleModels.has(next)) {
+        visibleModels.set(next, { x: direction * MODEL_SLIDE_DISTANCE, scale: MODEL_ENTER_SCALE });
+        scene.add(next.root);
+    }
+    shown = next;
+    transition = { start: null, fromLookUp: lookUp, poses: new Map(visibleModels), direction };
+    frameView();
+    if (reducedMotion) settleTransition();
+    applyTheme();
+}
 
-    loader.load(
-        def.path,
-        (gltf) => {
-            disposeModel();
-            model = gltf.scene;
-            shown = def;
-            currentIndex = MODELS.indexOf(def);
-            const scaleFactor = placeModel(model, def);
-            targetScale = scaleFactor;
-            targetLookUp = def.lookUp ?? 0;
-            model.scale.setScalar(scaleFactor);
-            profile = turnProfile(model, def);
-            reaches.clear();
-            frameView();
-            // Pop-in: start slightly small, animate() eases toward targetScale
-            model.scale.setScalar(scaleFactor * 0.85);
+async function selectModel(index: number, direction: ModelDirection, initial = false) {
+    const id = ++requestId;
+    selectedIndex = index;
+    const def = MODELS[index]!;
+    const cached = modelCache.get(def);
+    if (!cached) {
+        isLoadingModel = true;
+        updateModelHud();
+    }
 
-            // ─────────────────────────────────────────────────────────────────
-            // Materials
-            // ─────────────────────────────────────────────────────────────────
-            edgeMat = new LineMaterial({
-                color: 0x222222,
-                linewidth: 0.8,
-                transparent: true,
-                opacity: 0.25,
-                depthWrite: false,
-                depthTest: true,
-                worldUnits: false,
-                resolution: new THREE.Vector2(
-                    renderer.domElement.width,
-                    renderer.domElement.height
-                ),
-            });
-
-            // ─────────────────────────────────────────────────────────────────
-            // Mesh Processing
-            // ─────────────────────────────────────────────────────────────────
-            // Role materials where the model names them, volume tiers elsewhere
-            materials = assignMaterials(model);
-
-            scene.add(model);
-            renderDirty = true;
-
-            // Create edge lines
-            const meshes: THREE.Mesh[] = [];
-            model.traverse((child) => {
-                if (child instanceof THREE.Mesh) meshes.push(child);
-            });
-
-            meshes.forEach((child) => {
-                const edges = new THREE.EdgesGeometry(child.geometry, 8);
-                const lineGeo = new LineSegmentsGeometry().fromEdgesGeometry(edges);
-                const line = new LineSegments2(lineGeo, edgeMat);
-
-                line.position.copy(child.position);
-                line.quaternion.copy(child.quaternion);
-                line.scale.copy(child.scale);
-                line.renderOrder = 3;
-                line.computeLineDistances();
-
-                child.parent!.add(line);
-            });
-
-            // Apply current theme to newly created materials
-            applyTheme();
-
-            isLoadingModel = false;
-            modelLoadError = null;
-            updateModelHud();
-
-            // Fade out loader (initial load only)
-            if (opts.initial) {
-                hideInitialLoader(fill, document.getElementById('loader'));
+    const fill = initial ? document.querySelector<HTMLElement>('.loader-fill') : null;
+    try {
+        const next = cached ?? await getModel(def, event => {
+            if (id === requestId && fill && event.total > 0) {
+                fill.style.width = (event.loaded / event.total * 100) + '%';
             }
-        },
-        (xhr) => {
-            if (opts.initial && fill && xhr.total > 0) {
-                fill.style.width = (xhr.loaded / xhr.total * 100) + '%';
-            }
-        },
-        (err) => {
-            console.error('Model load error:', err);
-            isLoadingModel = false;
-            if (!model) {
-                modelLoadError = 'load';
-                hideStartupLoader();
-            }
-            updateModelHud();
+        });
+        if (id !== requestId) return;
+        shownIndex = index;
+        showModel(next, direction);
+        modelLoadError = null;
+        hideInitialLoader(fill, document.getElementById('loader'));
+    } catch (error) {
+        if (id !== requestId) return;
+        console.error('Model load error:', error);
+        selectedIndex = shownIndex;
+        if (!shown) {
+            modelLoadError = 'load';
+            hideStartupLoader();
         }
-    );
+    }
+    isLoadingModel = false;
+    updateModelHud();
 }
 
 // ═══════════════════════════════════════════════════════════════════════════════
@@ -312,9 +290,9 @@ function updateModelHud() {
     modelLabel.textContent = isLoadingModel ? 'LOADING...'
         : modelLoadError === 'load' ? 'MODEL LOAD FAILED'
         : modelLoadError === 'unavailable' ? '3D VIEW UNAVAILABLE'
-        : MODELS[currentIndex]!.label;
+        : MODELS[shownIndex]!.label;
     modelLabel.classList.toggle('loading', isLoadingModel);
-    modelCount.textContent = `${currentIndex + 1}/${MODELS.length}`;
+    modelCount.textContent = `${shownIndex + 1}/${MODELS.length}`;
     modelCount.hidden = modelPrev.hidden = modelNext.hidden = modelLoadError !== null;
     modelRetry.hidden = modelLoadError !== 'load';
     modelRetry.setAttribute('aria-disabled', String(isLoadingModel));
@@ -322,15 +300,15 @@ function updateModelHud() {
 }
 
 function switchModel(dir: 1 | -1) {
-    if (isLoadingModel || modelLoadError) return;
-    const nextIndex = (currentIndex + dir + MODELS.length) % MODELS.length;
-    loadModel(MODELS[nextIndex]!);
+    if (modelLoadError) return;
+    const nextIndex = (selectedIndex + dir + MODELS.length) % MODELS.length;
+    void selectModel(nextIndex, dir);
 }
 
 modelPrev.addEventListener('click', () => switchModel(-1));
 modelNext.addEventListener('click', () => switchModel(1));
 modelRetry.addEventListener('click', () => {
-    if (modelLoadError === 'load') loadModel(MODELS[currentIndex]!);
+    if (modelLoadError === 'load' && !isLoadingModel) void selectModel(shownIndex, 0);
 });
 
 // ═══════════════════════════════════════════════════════════════════════════════
@@ -358,7 +336,6 @@ function handleResize() {
     renderer.setDrawingBufferSize(width, height, Math.min(window.devicePixelRatio, MAX_PIXEL_RATIO));
 
     frameView();
-    if (edgeMat) edgeMat.resolution.set(width, height);
 }
 
 /**
@@ -372,9 +349,10 @@ function frameView() {
     if (!w || !h || !box.width || !box.height) return;
 
     const view = w <= MOBILE_BP ? CAMERA.mobile : CAMERA.desktop;
-    if ((w <= MOBILE_BP || h <= LOW_HEIGHT) && profile) {
+    if ((w <= MOBILE_BP || h <= LOW_HEIGHT) && shown) {
+        const { profile, def, reaches } = shown;
         let reach = reaches.get(view);
-        if (!reach) reaches.set(view, reach = turnReach(profile, shown, view.position));
+        if (!reach) reaches.set(view, reach = turnReach(profile, def, view.position));
         const { zoom, shift } = fitToRoom(reach, box.height, view.fov, room(box));
         camera.zoom = zoom;
         camera.setViewOffset(box.width, box.height, 0, -shift, box.width, box.height);
@@ -438,18 +416,42 @@ function transformChanged(current: THREE.Matrix4, previous: THREE.Matrix4) {
     return current.elements.some((value, index) => Math.abs(value - previous.elements[index]!) > 1e-6);
 }
 
+function settleTransition() {
+    if (!transition || !shown) return;
+    for (const entry of visibleModels.keys()) {
+        if (entry === shown) continue;
+        scene.remove(entry.root);
+        visibleModels.delete(entry);
+    }
+    visibleModels.set(shown, { x: 0, scale: 1 });
+    lookUp = shown.def.lookUp ?? 0;
+    transition = null;
+    renderDirty = true;
+}
+
+function advanceTransition(time: number) {
+    if (!transition || !shown) return;
+    transition.start ??= time;
+    const progress = modelTransitionProgress(time - transition.start);
+    if (progress === 1) {
+        settleTransition();
+        return;
+    }
+
+    for (const [entry, from] of transition.poses) {
+        const isIncoming = entry === shown;
+        const destination = isIncoming ? 0 : -transition.direction * MODEL_SLIDE_DISTANCE;
+        visibleModels.set(entry, {
+            x: THREE.MathUtils.lerp(from.x, destination, progress),
+            scale: THREE.MathUtils.lerp(from.scale, isIncoming ? 1 : 0, progress),
+        });
+    }
+    lookUp = THREE.MathUtils.lerp(transition.fromLookUp, shown.def.lookUp ?? 0, progress);
+}
+
 function animate(t: number, delta: number) {
     const motion = idleMotion(reducedMotion, t);
-    controls.autoRotate = motion.autoRotate;
-
-    if (model) {
-        model.position.y = floatHeight(shown, motion.floatTime);
-        // Ease scale toward target (pop-in on model switch)
-        const s = model.scale.x + (targetScale - model.scale.x) * 0.08;
-        model.scale.setScalar(s);
-        // Swing to the new model's angle at the same pace
-        lookUp += (targetLookUp - lookUp) * 0.08;
-    }
+    advanceTransition(t);
 
     // The controls keep the user's own angle (auto-rotation, drag and its
     // inertia) within the polar limits; the model's angle goes on top, cut at
@@ -459,13 +461,27 @@ function animate(t: number, delta: number) {
     applied = lowerCamera(lookUp);
     camera.lookAt(controls.target);
 
+    // Screen-right in world space, so arrows keep their visual direction during a turn.
+    const theta = controls.getAzimuthalAngle();
+    const rightX = Math.cos(theta);
+    const rightZ = -Math.sin(theta);
+    for (const [entry, pose] of visibleModels) {
+        entry.root.position.set(
+            entry.centerX + rightX * pose.x,
+            floatHeight(entry.def, motion.floatTime),
+            entry.centerZ + rightZ * pose.x,
+        );
+        entry.root.scale.setScalar(entry.scale * pose.scale);
+    }
+
     if (reducedMotion) {
         camera.updateMatrixWorld();
-        model?.updateMatrixWorld();
+        const root = shown?.root;
+        root?.updateMatrixWorld();
         if (!renderDirty && !transformChanged(camera.matrixWorld, renderedCamera)
-            && (!model || !transformChanged(model.matrixWorld, renderedModel))) return;
+            && (!root || !transformChanged(root.matrixWorld, renderedModel))) return;
         renderedCamera.copy(camera.matrixWorld);
-        if (model) renderedModel.copy(model.matrixWorld);
+        if (root) renderedModel.copy(root.matrixWorld);
     }
 
     renderer.render(scene, camera);
@@ -481,29 +497,17 @@ function applySceneTheme(isDarkMode: boolean) {
     // Update Three.js materials and lighting for theme
     if (!ambientLight) return; // Three.js not initialized yet
 
-    if (isDarkMode) {
-        // Edge lines: brighter and more opaque
-        if (edgeMat) {
-            edgeMat.color.set(0xaaaaaa);
-            edgeMat.opacity = 0.5;
-        }
-        // Lighting: increase intensity
-        ambientLight.intensity = 3.0;
-        if (keyLight) keyLight.intensity = 3.5;
-        if (fillLight) fillLight.intensity = 2.5;
-    } else {
-        // Edge lines: original values
-        if (edgeMat) {
-            edgeMat.color.set(0x222222);
-            edgeMat.opacity = 0.25;
-        }
-        // Lighting: original intensity
-        ambientLight.intensity = 2.0;
-        if (keyLight) keyLight.intensity = 2.5;
-        if (fillLight) fillLight.intensity = 1.5;
+    ambientLight.intensity = isDarkMode ? 3.0 : 2.0;
+    if (keyLight) keyLight.intensity = isDarkMode ? 3.5 : 2.5;
+    if (fillLight) fillLight.intensity = isDarkMode ? 2.5 : 1.5;
+
+    // Reapply on entry as well as on theme changes. Cached models may have been
+    // off-scene when the theme changed.
+    for (const { edgeMaterial, materials } of visibleModels.keys()) {
+        edgeMaterial.color.set(isDarkMode ? 0xaaaaaa : 0x222222);
+        edgeMaterial.opacity = isDarkMode ? 0.5 : 0.25;
+        applyMaterialTheme(materials, isDarkMode);
     }
-    // Body, screen and role materials
-    if (materials) applyMaterialTheme(materials, isDarkMode);
 }
 
 const applyTheme = initThemeController({ onApply: applySceneTheme });
@@ -526,7 +530,7 @@ function start() {
         return;
     }
     document.getElementById('loader')?.classList.remove('hidden');
-    loadModel(MODELS[currentIndex]!, { initial: true });
+    void selectModel(0, 0, true);
 
     const setRendering = createRenderLoop(animate);
     let canvasVisible = false;

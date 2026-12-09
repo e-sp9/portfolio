@@ -1,5 +1,18 @@
-import { expect, test } from '@playwright/test';
+import { expect, test as base } from '@playwright/test';
+import { startHomeTestServer } from './home-test-server';
 import { MODELS } from './models';
+
+const test = base.extend<{ home: string }>({
+    home: async ({}, use) => {
+        const server = startHomeTestServer();
+        try {
+            await use(server.url.origin);
+        } finally {
+            await server.stop(true);
+        }
+    },
+    baseURL: async ({ home }, use) => use(home),
+});
 
 const initialModelPath = MODELS[0]!.path;
 
@@ -58,7 +71,7 @@ test('the first model can be retried without blocking the rest of the site', asy
     await expect(page.locator('#model-count')).toHaveText(/^1\/\d+$/);
     await expect(page.locator('#loader')).toBeHidden();
     await expect(retry).toBeHidden();
-    await expect(page.getByRole('button', { name: 'Next model' })).toBeEnabled();
+    await expect(page.getByRole('button', { name: 'Next model' })).toBeFocused();
     await things.click();
     await expect(page).toHaveURL('/things');
 });

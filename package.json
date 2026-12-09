@@ -5,7 +5,7 @@
   "private": true,
   "scripts": {
     "dev": "bun --hot ./index.ts",
-    "test:e2e": "playwright test",
+    "test:e2e": "bun --bun playwright test",
     "build": "bun build ./index.html ./things.html ./hire.html ./theme-switch.ts --outdir ./dist --splitting --minify && bun ./cms/build.ts && bun ./not-found/build.ts && cp -r ./public/* ./dist/",
     "deploy": "bunx wrangler deploy"
   },
