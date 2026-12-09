@@ -1,14 +1,14 @@
 import { expect, test } from 'bun:test';
 import { chromium } from '@playwright/test';
-import { startHomeTestServer } from './home-test-server';
+import { instrumentHomeScript, startHomeTestServer } from './home-test-server';
 
 test('height-only resizes preserve the dragged orbit on mobile and desktop', async () => {
-    // Bun.serve minifies the HTML bundle with development disabled. Keep the
-    // function name available in the test's instrumented copy of the script.
-    const built = await Bun.build({ entrypoints: ['./main.ts'], minify: false });
-    const source = await built.outputs[0]!.text();
-    const script = source.replace('function handleResize() {',
-        'function handleResize() { window.readAzimuth = (settle = false) => { if (settle) for (let i = 0; i < 400; i++) controls.update(); return controls.getAzimuthalAngle(); };');
+    const probe = `function handleResize() {
+        window.readAzimuth = (settle = false) => {
+            if (settle) controls.update(15);
+            return controls.getAzimuthalAngle();
+        };
+    `;
     const server = startHomeTestServer();
     try {
         await using browser = await chromium.launch({
@@ -16,8 +16,8 @@ test('height-only resizes preserve the dragged orbit on mobile and desktop', asy
         });
         for (const [width, height, resizedHeight] of [[390, 844, 780], [1440, 900, 800]] as const) {
             const page = await browser.newPage({ viewport: { width, height }, reducedMotion: 'reduce' });
-            await page.route(`${server.url.origin}/*.js`, route =>
-                route.fulfill({ contentType: 'text/javascript', body: script }));
+            await instrumentHomeScript(page, server.url.origin,
+                script => script.replace('function handleResize() {', probe));
             await page.goto(server.url.href, { waitUntil: 'networkidle' });
             await page.locator('#loader.hidden').waitFor({ state: 'attached' });
             const angle = (settle = false) => page.evaluate(settle =>
