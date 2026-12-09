@@ -22,6 +22,7 @@ interface MotionProbe {
         lookUp: number;
     };
     cached(label: string): boolean;
+    framing(): Framing;
     reducesMotion(): boolean;
 }
 
@@ -41,12 +42,13 @@ window.__motion = {
                     id: root.id,
                     edge: edgeMaterial.color.getHex(),
                 }])),
-            framing: { zoom: camera.zoom, offsetY: camera.view?.enabled ? camera.view.offsetY : null },
+            framing: window.__motion.framing(),
             renders: window.__renders || 0,
             lookUp,
         };
     },
     cached: label => Array.from(modelCache.keys()).some(def => def.label === label),
+    framing: () => ({ zoom: camera.zoom, offsetY: camera.view?.enabled ? camera.view.offsetY : null }),
     reducesMotion: () => reducedMotion,
 };
 function animate(t, delta) {`;
@@ -228,9 +230,11 @@ test('mobile framing eases from the current projection and lands at the new mode
         await press(page, 'prev');
         expect((await sample(page, 4)).framing).toEqual(settled);
         await page.setViewportSize({ width: 844, height: 390 });
-        await page.waitForFunction(() => innerWidth === 844);
+        await page.waitForFunction(previous => {
+            const current = (window as unknown as { __motion: MotionProbe }).__motion.framing();
+            return current.zoom !== previous.zoom || current.offsetY !== previous.offsetY;
+        }, settled);
         const resized = (await sample(page, 4)).framing;
-        expect(resized).not.toEqual(settled);
         expect(resized.offsetY).not.toBeNull();
         expect((await sample(page, 4.36)).framing).toEqual(resized);
         await press(page, 'next');
