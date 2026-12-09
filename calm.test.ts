@@ -220,7 +220,7 @@ describe('the pictures kept for the page', () => {
         '/c.glb': { palette: 'rose', seed: 'c' },
     };
 
-    function setup() {
+    function setup(onPause: (pauses: number) => void = () => {}) {
         const made = { fields: [] as string[], paints: [] as string[], pauses: 0 };
         const tiny = { width: 8, height: 4 };
         let clock = 0;
@@ -235,7 +235,7 @@ describe('the pictures kept for the page', () => {
                 made.paints.push(`${seed} ${palette.ramp[0]}`);
                 return yield* paintCalmSteps(field, palette, seed, tiny, 1);
             },
-            pause: async () => void made.pauses++,
+            pause: async () => onPause(++made.pauses),
             // Every look at the clock is a slice gone by, so each row is a slice of its own
             now: () => (clock += 10),
         });
@@ -292,10 +292,96 @@ describe('the pictures kept for the page', () => {
 
     test('a picture to show goes before the ones made ahead', async () => {
         const { pictures, made } = setup();
-        const ahead = [pictures.get('/a.glb', false, false), pictures.get('/b.glb', false, false)];
+        const ahead = [pictures.get('/a.glb', false, { urgent: false }), pictures.get('/b.glb', false, { urgent: false })];
         const shown = pictures.get('/c.glb', false);
         await Promise.all([...ahead, shown]);
         expect(made.fields).toEqual(['c', 'a', 'b']);
+    });
+
+    test('a change of theme and back while a picture is made shares it: it is made once', async () => {
+        const { pictures, made } = setup();
+        const light = pictures.get('/a.glb', false);
+        pictures.keepTheme(true);
+        const dark = pictures.get('/a.glb', true);
+        pictures.keepTheme(false);
+        const back = pictures.get('/a.glb', false);
+        expect(back).toBe(light);
+        const [one, two] = await Promise.all([light, back, dark]);
+        expect(one).toBe(two!);
+        expect(made.fields).toEqual(['a']);
+        expect(made.paints.toSorted()).toEqual(['a #0a0a0a', 'a #f2f3ef']);
+        // The light one is kept; the dark one, of the theme left, is not
+        expect(await pictures.get('/a.glb', false)).toBe(one!);
+        await pictures.get('/a.glb', true);
+        expect(made.paints.toSorted()).toEqual(['a #0a0a0a', 'a #0a0a0a', 'a #f2f3ef']);
+    });
+
+    test('a picture made ahead is dropped before it starts when its request is let go', async () => {
+        const { pictures, made } = setup();
+        const controller = new AbortController();
+        const ahead = pictures.get('/a.glb', false, { urgent: false, ahead: controller.signal })!;
+        controller.abort();
+        await expect(ahead).rejects.toMatchObject({ name: 'AbortError' });
+        // Asked for again, it is made afresh, and once
+        const shown = await pictures.get('/a.glb', false);
+        expect(shown).toBeDefined();
+        expect(made).toMatchObject({ fields: ['a'], paints: ['a #f2f3ef'] });
+    });
+
+    test('a picture made ahead stops between two slices when its request is let go', async () => {
+        const controller = new AbortController();
+        // Let go halfway through the field
+        const { pictures, made } = setup((pauses) => pauses === 3 && controller.abort());
+        const ahead = pictures.get('/a.glb', false, { urgent: false, ahead: controller.signal })!;
+        await expect(ahead).rejects.toMatchObject({ name: 'AbortError' });
+        const pausesWhenDropped = made.pauses;
+        expect(made).toMatchObject({ fields: ['a'], paints: [] });
+        // Nothing went on after it
+        await Bun.sleep(5);
+        expect(made.pauses).toBe(pausesWhenDropped);
+    });
+
+    test('a picture on its way ahead that the page asks for is kept when the request ahead is let go', async () => {
+        const { pictures, made } = setup();
+        const controller = new AbortController();
+        const ahead = pictures.get('/a.glb', false, { urgent: false, ahead: controller.signal })!;
+        const shown = pictures.get('/a.glb', false)!;
+        expect(shown).toBe(ahead);
+        controller.abort();
+        expect(await shown).toBeDefined();
+        expect(made).toMatchObject({ fields: ['a'], paints: ['a #f2f3ef'] });
+    });
+
+    test('a picture made ahead goes to the front of the queue once the page asks for it', async () => {
+        const { pictures, made } = setup();
+        const controller = new AbortController();
+        const ahead = ['/a.glb', '/b.glb'].map((path) => pictures.get(path, false, { urgent: false, ahead: controller.signal })!);
+        const shown = pictures.get('/b.glb', false)!;
+        controller.abort();
+        await shown;
+        await expect(ahead[0]!).rejects.toMatchObject({ name: 'AbortError' });
+        expect(made).toMatchObject({ fields: ['b'], paints: ['b #eff4f3'] });
+    });
+
+    test('the field of a model is kept for the other theme while a picture still wants it', async () => {
+        const { pictures, made } = setup();
+        const controller = new AbortController();
+        const ahead = pictures.get('/a.glb', false, { urgent: false, ahead: controller.signal })!;
+        const dark = pictures.get('/a.glb', true)!;
+        controller.abort();
+        await expect(ahead).rejects.toMatchObject({ name: 'AbortError' });
+        expect(await dark).toBeDefined();
+        expect(made).toMatchObject({ fields: ['a'], paints: ['a #0a0a0a'] });
+    });
+
+    test('stopped, it drops what waits and what is at work, and makes nothing more', async () => {
+        let stop = () => {};
+        const { pictures, made } = setup((pauses) => pauses === 3 && stop());
+        stop = () => pictures.stop();
+        const asked = await Promise.allSettled([pictures.get('/a.glb', false)!, pictures.get('/b.glb', false, { urgent: false })!]);
+        expect(asked.map((result) => result.status === 'rejected' && (result.reason as Error).name)).toEqual(['AbortError', 'AbortError']);
+        await expect(pictures.get('/c.glb', false)!).rejects.toMatchObject({ name: 'AbortError' });
+        expect(made).toMatchObject({ fields: ['a'], paints: [] });
     });
 
     test('a picture that could not be made is tried again the next time', async () => {

@@ -1,9 +1,10 @@
 // A built site for browser tests, on 127.0.0.1 at a free port: the pages bundled as
 // `bun run build` bundles them (minified, split), the top page filled in as the build fills
-// it (cms/home.ts, blog/entrance.ts), and /blog, /work and the 404 page from their renderers.
+// it (cms/home.ts, blog/entrance.ts), and /blog with its articles, /work and the 404 page
+// from their renderers.
 
 import { join } from 'node:path';
-import { renderIndex } from './blog/pages';
+import { renderIndex, renderPost } from './blog/pages';
 import { picks, renderPicks } from './blog/entrance';
 import type { Post } from './blog/microcms';
 import { serveBlogStyles } from './blog/site';
@@ -43,6 +44,7 @@ export async function startBuiltSite({ works = SEED.works, profile = SEED.profil
         ['/things', () => files.get('/things.html')!],
         ['/hire', () => files.get('/hire.html')!],
         ['/blog', () => renderIndex(posts)],
+        ...posts.map((post, index) => [`/blog/${post.id}`, () => renderPost(posts, index)] as const),
         ['/blog.css', async () => (await serveBlogStyles()).text()],
         ...[...workFiles(works)].map(([path, render]) => [`/${path.replace(/\.html$/, '')}`, render] as const),
         ...[...notFoundFiles()].map(([path, render]) => [`/${path.replace(/\.html$/, '')}`, render] as const),

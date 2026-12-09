@@ -120,7 +120,9 @@ function initThree() {
     // Scene & Environment
     scene = new THREE.Scene();
     createEnvironment();
+    // The wash goes with the model: hidden while the model cannot be drawn
     canvas.addEventListener('webglcontextlost', () => {
+        calm.setHidden(true);
         scene.environment = null;
         environmentTarget?.dispose();
         environmentTarget = null;
@@ -128,6 +130,7 @@ function initThree() {
     canvas.addEventListener('webglcontextrestored', () => {
         createEnvironment();
         renderDirty = true;
+        calm.setHidden(false);
     });
 
     // Camera
@@ -546,6 +549,8 @@ function start() {
         initThree();
     } catch (error) {
         console.error('3D initialization error:', error);
+        // No model will show, so neither will its wash
+        calm.destroy();
         modelLoadError = 'unavailable';
         hideStartupLoader();
         updateModelHud();

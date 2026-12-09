@@ -303,11 +303,22 @@ test.each([false, true])('the category and the date of a card meet 4.5:1 on the 
     }
 }, 60_000);
 
-test('a card leads to its article', async () => {
+test.each(['a click', 'the keyboard'])('a card leads to its article, which the site serves (by %s)', async (by) => {
     const { page, close } = await open('newest', { width: 1280, height: 800 });
     try {
-        await page.locator('#writing-picks .writing-pick').click();
-        await page.waitForURL(new URL('/blog/newest', sites.newest.url).href);
+        const card = page.locator('#writing-picks .writing-pick');
+        const article = new URL('/blog/newest', sites.newest.url).href;
+        const served = page.waitForResponse((response) => response.url() === article);
+        if (by === 'a click') {
+            await card.click();
+        } else {
+            await card.focus();
+            expect(await card.evaluate((element) => element === document.activeElement)).toBe(true);
+            await page.keyboard.press('Enter');
+        }
+        expect((await served).status()).toBe(200);
+        await page.waitForURL(article);
+        expect(await page.locator('h1.article-title').textContent()).toBe(BLOGS.newest[1]!.title);
     } finally {
         await close();
     }

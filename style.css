@@ -156,6 +156,11 @@ body.dark-mode #calm-bg {
     opacity: 0;
 }
 
+/* While the model cannot be drawn (its WebGL context is lost): the wash goes with it, at once */
+#calm-bg.calm-hidden {
+    visibility: hidden;
+}
+
 /* Two layers, each filling the box whatever its shape: the lower one holds what shows,
    the upper one fades the next picture in over it */
 #calm-bg canvas {
@@ -784,6 +789,14 @@ body.dark-mode .panel:hover {
     --earth-ochre: #b8892b;
     --earth-terracotta: #c0693f;
     --earth-teal: #4a7d79;
+    /* The blue of text at the size of the body (the links, the years of CAREER, a title under
+       the pointer): the site's blue (--accent) is 3.7:1 on white, below the 4.5:1 that text of
+       this size needs, and lower still over the wash. This one is 6.7:1 on white, and keeps
+       above 5:1 over every wash. The site's blue stays on the marks and the large headings. */
+    --accent-text: var(--accent-active);
+    --accent-text-hover: #1e40af;
+    /* The ▶ of LINKS, in the indigo of --accent-secondary, as deep */
+    --accent-secondary-text: #4f46e5;
 }
 
 /* Lighter in the dark, as the blue is */
@@ -793,6 +806,10 @@ body.dark-mode #sidebar-r {
     --earth-ochre: #d9aa4d;
     --earth-terracotta: #d98a5f;
     --earth-teal: #8fb3af;
+    /* The site's blues are light enough on the dark panels */
+    --accent-text: var(--accent);
+    --accent-text-hover: var(--accent-hover);
+    --accent-secondary-text: var(--accent-secondary);
 }
 
 /* SKILLS and WRITING */
@@ -886,7 +903,7 @@ body.dark-mode #sidebar-r {
 .career-year {
     font-family: var(--fp);
     font-size: calc(16 * var(--text-u));
-    color: var(--accent);
+    color: var(--accent-text, var(--accent));
     letter-spacing: calc(1 * var(--text-u));
     margin-bottom: calc(1 * var(--space-u));
 }
@@ -921,7 +938,7 @@ body.dark-mode #sidebar-r {
 .project-name {
     font-family: var(--fp);
     font-size: calc(15 * var(--text-u));
-    color: var(--accent);
+    color: var(--accent-text, var(--accent));
     letter-spacing: calc(1 * var(--text-u));
     text-decoration: none;
     pointer-events: auto;
@@ -939,7 +956,7 @@ body.dark-mode #sidebar-r {
 }
 
 .project-name:hover {
-    color: var(--accent-hover);
+    color: var(--accent-text-hover, var(--accent-hover));
     transition-duration: var(--motion-in);
 }
 
@@ -971,7 +988,7 @@ body.dark-mode #sidebar-r {
 .project-repo {
     float: right;
     margin-left: 8px;
-    color: var(--accent);
+    color: var(--accent-text, var(--accent));
     text-decoration: none;
     pointer-events: auto;
     transition: color var(--motion-out) var(--ease-out-quint);
@@ -985,7 +1002,7 @@ body.dark-mode #sidebar-r {
 }
 
 .project-repo:hover {
-    color: var(--accent-hover);
+    color: var(--accent-text-hover, var(--accent-hover));
     transition-duration: var(--motion-in);
 }
 
@@ -1010,7 +1027,7 @@ body.dark-mode #sidebar-r {
 }
 
 .ph-link:hover {
-    color: var(--accent);
+    color: var(--accent-text, var(--accent));
     transition-duration: var(--motion-in);
 }
 
@@ -1035,7 +1052,7 @@ body.dark-mode #sidebar-r {
     font-family: 'Share Tech Mono', 'Courier New', var(--font-ja);
     font-size: calc(14 * var(--text-u));
     line-height: 1.4;
-    color: var(--accent);
+    color: var(--accent-text, var(--accent));
     margin-bottom: calc(2 * var(--space-u));
     word-break: auto-phrase;
     transition: color var(--motion-out) var(--ease-out-quint);
@@ -1061,7 +1078,7 @@ body.dark-mode #sidebar-r {
 }
 
 .work-entry:hover .work-name {
-    color: var(--accent-hover);
+    color: var(--accent-text-hover, var(--accent-hover));
     transition-duration: var(--motion-in);
 }
 
@@ -1096,13 +1113,13 @@ body.dark-mode #sidebar-r {
 
 .link-row:hover,
 .link-row:active {
-    color: var(--accent);
+    color: var(--accent-text, var(--accent));
     transition-duration: var(--motion-in);
 }
 
 .link-icon {
     font-size: calc(12 * var(--body-u));
-    color: var(--accent-secondary);
+    color: var(--accent-secondary-text, var(--accent-secondary));
     flex-shrink: 0;
 }
 
@@ -1225,7 +1242,7 @@ body.dark-mode #sidebar-r {
 
 /* The arrow (.title-arrow): → to the article here, ↗ to another site (new tab) */
 .writing-title .title-arrow {
-    color: var(--accent);
+    color: var(--accent-text, var(--accent));
 }
 
 .writing-entry[target] .title-arrow::after {
@@ -1233,7 +1250,7 @@ body.dark-mode #sidebar-r {
 }
 
 .writing-entry:hover .writing-title {
-    color: var(--accent);
+    color: var(--accent-text, var(--accent));
     transition-duration: var(--motion-in);
 }
 
@@ -1411,6 +1428,9 @@ body.dark-mode #sidebar-r {
 
     .ph {
         font-size: 16px;
+        /* At this size a heading is text of the body's size, so in the sidebars it takes the
+           blue of such text (--accent-text); other pages keep theirs */
+        color: var(--accent-text, var(--accent));
     }
 
     .pc {

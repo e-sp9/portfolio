@@ -10,10 +10,29 @@ import { CALM_PALETTES, MODEL_CALM, type ModelCalm } from './calm-palettes';
 /** How long a picture is worked on before the page gets its turn again (ms) */
 const SLICE_MS = 6;
 
+/** What a picture rejects with once nothing wants it any more: made ahead and let go, or the wash stopped */
+const dropped = () => new DOMException('The picture is no longer wanted', 'AbortError');
+
 interface Job {
     steps: Generator<void, unknown>;
     resolve(value: unknown): void;
     reject(error: unknown): void;
+    /** True once nothing waits for what the job makes: it stops before its next slice */
+    dropped(): boolean;
+}
+
+/** A picture on its way. Asked for again while it is, it is shared: one picture is never made twice at once. */
+interface Making<Picture> {
+    promise: Promise<Picture>;
+    seed: string;
+    /** Asked for by the page (to show it, or to have it ready): made whatever happens */
+    needed: boolean;
+    /** Goes before the pictures made ahead */
+    urgent: boolean;
+    /** Asked for ahead only: dropped once every one of these is aborted, unless it is needed */
+    ahead: Set<AbortSignal>;
+    /** Its painting, once its field is there */
+    job: Job | null;
 }
 
 interface PictureOptions<Picture> {
@@ -27,6 +46,17 @@ interface PictureOptions<Picture> {
     /** Gives the page its turn between two slices of work */
     pause?: () => Promise<void>;
     now?: () => number;
+}
+
+interface GetOptions {
+    /** Before the pictures made ahead (the default), or after them */
+    urgent?: boolean;
+    /**
+     * Made ahead, for as long as this is not aborted. A picture that only such requests want is
+     * dropped when the last of them is aborted: taken out of the queue, or stopped between two
+     * slices. Asked for without it, by the page, the same picture is kept on.
+     */
+    ahead?: AbortSignal;
 }
 
 /**
@@ -43,10 +73,20 @@ export function createCalmPictures<Picture>({
     pause = () => new Promise<void>((resolve) => setTimeout(resolve, 0)),
     now = () => performance.now(),
 }: PictureOptions<Picture>) {
-    const fields = new Map<string, Promise<CalmField>>();
-    const pictures = new Map<string, Promise<Picture>>();
+    /** What is made: the fields by seed, the pictures by theme and path */
+    const fields = new Map<string, CalmField>();
+    const pictures = new Map<string, Picture>();
+    /** What is on its way, by the same keys */
+    const makingFields = new Map<string, { promise: Promise<CalmField>; job: Job }>();
+    const making = new Map<string, Making<Picture>>();
     const queue: Job[] = [];
     let working = false;
+    /** The theme whose pictures are kept (keepTheme); both until one is chosen */
+    let keptDark: boolean | null = null;
+    /** Set by stop: nothing more is made */
+    let stopped = false;
+
+    const isDropped = (picture: Making<Picture>) => !picture.needed && [...picture.ahead].every((signal) => signal.aborted);
 
     async function work() {
         if (working) return;
@@ -58,6 +98,7 @@ export function createCalmPictures<Picture>({
             try {
                 let sliceEnd = now() + SLICE_MS;
                 for (;;) {
+                    if (stopped || job.dropped()) throw dropped();
                     const step = job.steps.next();
                     if (step.done) {
                         job.resolve(step.value);
@@ -75,44 +116,125 @@ export function createCalmPictures<Picture>({
         working = false;
     }
 
-    function run<T>(steps: Generator<void, T>, urgent: boolean): Promise<T> {
-        return new Promise<T>((resolve, reject) => {
-            const job: Job = { steps, resolve: resolve as Job['resolve'], reject };
-            if (urgent) queue.unshift(job);
-            else queue.push(job);
-            void work();
+    function run<T>(steps: Generator<void, T>, urgent: boolean, isJobDropped: () => boolean): { job: Job; promise: Promise<T> } {
+        let job!: Job;
+        const promise = new Promise<T>((resolve, reject) => {
+            job = { steps, resolve: resolve as Job['resolve'], reject, dropped: isJobDropped };
         });
+        if (urgent) queue.unshift(job);
+        else queue.push(job);
+        void work();
+        return { job, promise };
     }
 
-    /** Keeps what `make` gives under `key`. What could not be made is forgotten, and tried again the next time it is asked for. */
-    function kept<T>(made: Map<string, Promise<T>>, key: string, make: () => Promise<T>): Promise<T> {
-        let promise = made.get(key);
-        if (!promise) {
-            const fresh = make();
-            made.set(key, promise = fresh);
-            fresh.catch(() => {
-                if (made.get(key) === fresh) made.delete(key);
-            });
+    /** Moves a job that waits in the queue to its front */
+    function promote(job: Job | null | undefined) {
+        const at = job ? queue.indexOf(job) : -1;
+        if (at > 0) queue.unshift(...queue.splice(at, 1));
+    }
+
+    /**
+     * Lets go of what is no longer wanted: what waits in the queue goes at once, the job at work
+     * stops before its next slice. Forgotten here and now, so a picture asked for again right
+     * after is made afresh instead of sharing one that is about to fail.
+     */
+    function sweep() {
+        for (const [key, picture] of making) if (isDropped(picture)) making.delete(key);
+        for (const [seed, field] of makingFields) if (field.job.dropped()) makingFields.delete(seed);
+        for (let at = queue.length - 1; at >= 0; at--) {
+            const job = queue[at]!;
+            if (job.dropped()) {
+                queue.splice(at, 1);
+                job.reject(dropped());
+            }
         }
-        return promise;
+    }
+
+    /** The field of `seed`, made once, for the pictures of both themes. It is dropped when no picture on its way wants it any more. */
+    function fieldOf(seed: string, urgent: boolean): Promise<CalmField> {
+        const made = fields.get(seed);
+        if (made) return Promise.resolve(made);
+        const on = makingFields.get(seed);
+        if (on) {
+            if (urgent) promote(on.job);
+            return on.promise;
+        }
+        const field = run(fieldSteps(seed), urgent, () => ![...making.values()].some((picture) => picture.seed === seed && !isDropped(picture)));
+        makingFields.set(seed, field);
+        field.promise.then(
+            (value) => fields.set(seed, value),
+            () => {},
+        ).finally(() => {
+            if (makingFields.get(seed) === field) makingFields.delete(seed);
+        });
+        return field.promise;
     }
 
     return {
         /** The picture of the model at `path` for the theme; null for a model without a wash */
-        get(path: string, dark: boolean, urgent = true): Promise<Picture> | null {
+        get(path: string, dark: boolean, { urgent = true, ahead }: GetOptions = {}): Promise<Picture> | null {
             const wash = washes[path];
             if (!wash) return null;
-            return kept(pictures, `${dark ? 'dark' : 'light'} ${path}`, () => {
+            if (stopped) return Promise.reject(dropped());
+            const key = `${dark ? 'dark' : 'light'} ${path}`;
+            const made = pictures.get(key);
+            if (made !== undefined) return Promise.resolve(made);
+            if (ahead?.aborted) return Promise.reject(dropped());
+
+            let picture = making.get(key);
+            if (picture && isDropped(picture)) {
+                making.delete(key);
+                picture = undefined;
+            }
+            if (picture) {
+                // Already on its way: the same picture, now wanted by the page too, and sooner
+                if (!ahead) picture.needed = true;
+                if (urgent && !picture.urgent) {
+                    picture.urgent = true;
+                    promote(picture.job);
+                    promote(makingFields.get(picture.seed)?.job);
+                }
+            } else {
+                const own: Making<Picture> = { promise: null!, seed: wash.seed, needed: !ahead, urgent, ahead: new Set(), job: null };
+                making.set(key, own);
                 const palette = dark ? darkPalette(CALM_PALETTES[wash.palette]) : CALM_PALETTES[wash.palette];
-                return kept(fields, wash.seed, () => run(fieldSteps(wash.seed), urgent))
-                    .then((field) => run(paintSteps(field, palette, wash.seed), urgent))
-                    .then(toPicture);
-            });
+                own.promise = fieldOf(wash.seed, urgent)
+                    .then((field) => {
+                        if (isDropped(own)) throw dropped();
+                        const paint = run(paintSteps(field, palette, wash.seed), own.urgent, () => isDropped(own));
+                        own.job = paint.job;
+                        return paint.promise;
+                    })
+                    .then((pixels) => {
+                        const done = toPicture(pixels);
+                        // The other theme's pictures are not kept (keepTheme); this one is still handed to whoever asked
+                        if (keptDark === null || keptDark === dark) pictures.set(key, done);
+                        return done;
+                    })
+                    .finally(() => {
+                        if (making.get(key) === own) making.delete(key);
+                    });
+                picture = own;
+            }
+            if (ahead) {
+                picture.ahead.add(ahead);
+                ahead.addEventListener('abort', sweep, { once: true });
+            }
+            return picture.promise;
         },
-        /** Drops the pictures of the other theme; the fields stay, so they are only painted again */
+        /** Drops the pictures of the other theme; the fields stay, so they are only painted again. Those on their way go on. */
         keepTheme(dark: boolean) {
+            keptDark = dark;
             const kept = dark ? 'dark ' : 'light ';
             for (const key of pictures.keys()) if (!key.startsWith(kept)) pictures.delete(key);
+        },
+        /** Stops for good: what waits goes at once, the job at work before its next slice, and nothing is kept */
+        stop() {
+            stopped = true;
+            making.clear();
+            makingFields.clear();
+            pictures.clear();
+            for (const job of queue.splice(0)) job.reject(dropped());
         },
     };
 }
@@ -124,14 +246,23 @@ export interface CalmBackground {
     show(path: string): void;
     /** Follows the theme of the page */
     setTheme(dark: boolean): void;
+    /** Hides the wash while the model cannot be drawn (its WebGL context is lost), and brings it back */
+    setHidden(hidden: boolean): void;
+    /** Stops for good: what is on its way is not shown, and nothing more is made ahead */
+    destroy(): void;
 }
 
-const NONE: CalmBackground = { prepare() {}, show() {}, setTheme() {} };
+const NONE: CalmBackground = { prepare() {}, show() {}, setTheme() {}, setHidden() {}, destroy() {} };
 
-/** Waits until the page is idle, where the browser can tell */
-const whenIdle: (task: () => void) => void = typeof requestIdleCallback === 'function'
-    ? (task) => requestIdleCallback(task, { timeout: 2000 })
-    : (task) => setTimeout(task, 300);
+/** Runs `task` once the page is idle, where the browser can tell; gives back what calls it off */
+function whenIdle(task: () => void): () => void {
+    if (typeof requestIdleCallback === 'function') {
+        const id = requestIdleCallback(task, { timeout: 2000 });
+        return () => cancelIdleCallback(id);
+    }
+    const id = setTimeout(task, 300);
+    return () => clearTimeout(id);
+}
 
 /**
  * Sets up the wash in `root`, for the models at `order` (their paths, in the order of the
@@ -167,6 +298,31 @@ export function initCalmBackground(root: HTMLElement | null, order: readonly str
     let dark = false;
     let target: string | null = null;
     let showing: HTMLCanvasElement | null = null;
+    let destroyed = false;
+    /** Counts what the page asked to show: a picture is shown only in answer to the last request */
+    let generation = 0;
+    /** The neighbours of the shown model made ahead: the wait for an idle moment, then their pictures */
+    let ahead: AbortController | null = null;
+
+    function stopAhead() {
+        ahead?.abort();
+        ahead = null;
+    }
+
+    /** Makes the neighbours of `path` in the rotation ahead, while nothing else is going on */
+    function makeAhead(path: string) {
+        stopAhead();
+        const at = order.indexOf(path);
+        if (at < 0) return;
+        const controller = (ahead = new AbortController());
+        const { signal } = controller;
+        const theme = dark;
+        signal.addEventListener('abort', whenIdle(() => {
+            for (const step of [1, -1]) {
+                void pictures.get(order[(at + step + order.length) % order.length]!, theme, { urgent: false, ahead: signal })?.catch(() => {});
+            }
+        }), { once: true });
+    }
 
     function present(picture: HTMLCanvasElement, palette: string, change: 'model' | 'theme') {
         if (picture === showing) return;
@@ -191,38 +347,52 @@ export function initCalmBackground(root: HTMLElement | null, order: readonly str
     function update(change: 'model' | 'theme') {
         const path = target;
         if (path === null) return;
+        const request = ++generation;
+        // Asked for before the neighbours are let go: the one on its way ahead is the picture wanted now
         const wanted = pictures.get(path, dark);
+        stopAhead();
         root!.classList.toggle('calm-none', !wanted);
         if (!wanted) return;
-        const theme = dark;
         wanted.then((picture) => {
-            // Only the last one asked for is shown
-            if (target !== path || dark !== theme) return;
+            // Only the answer to the last request is shown, and with the change of that request
+            if (request !== generation) return;
             present(picture, MODEL_CALM[path]!.palette, change);
-            // The neighbours in the rotation are made ahead, while nothing else is going on
-            whenIdle(() => {
-                if (target !== path || dark !== theme) return;
-                const at = order.indexOf(path);
-                if (at < 0) return;
-                for (const step of [1, -1]) void pictures.get(order[(at + step + order.length) % order.length]!, dark, false)?.catch(() => {});
-            });
-        }, (error) => console.error('Background picture error:', error));
+            makeAhead(path);
+        }, (error) => {
+            // A picture is only dropped when the wash is destroyed
+            if ((error as Error)?.name !== 'AbortError') console.error('Background picture error:', error);
+        });
     }
 
     return {
         prepare(path) {
+            if (destroyed) return;
             void pictures.get(path, dark)?.catch(() => {});
         },
         show(path) {
-            if (path === target) return;
+            if (destroyed || path === target) return;
             target = path;
             update('model');
         },
         setTheme(next) {
-            if (next === dark) return;
+            if (destroyed || next === dark) return;
             dark = next;
             pictures.keepTheme(dark);
             update('theme');
+        },
+        setHidden(hidden) {
+            root!.classList.toggle('calm-hidden', hidden);
+        },
+        destroy() {
+            destroyed = true;
+            generation++;
+            target = null;
+            stopAhead();
+            pictures.stop();
+            showing = null;
+            root!.replaceChildren();
+            delete root!.dataset.palette;
+            delete root!.dataset.fade;
         },
     };
 }
