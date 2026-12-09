@@ -11,7 +11,7 @@ import { initThemeController } from './theme-controller';
 import { applyMaterialTheme, assignMaterials, type ModelMaterials } from './model-materials';
 import { CAMERA, LOW_HEIGHT, MOBILE_BP, POLAR, fitToRoom, floatHeight, frameZoom, placeModel, turnProfile, turnReach, type ModelReach, type Room } from './view';
 import { configureOrbitMotion, idleMotion } from './idle-motion';
-import { MODEL_ENTER_SCALE, MODEL_SLIDE_DISTANCE, modelTransitionProgress, type ModelDirection } from './model-transition';
+import { MODEL_ENTER_SCALE, modelTransitionProgress } from './model-transition';
 import { createRenderLoop } from './render-loop';
 import './theme-switch';
 import { hideInitialLoader } from './loader';
@@ -35,17 +35,10 @@ interface CachedModel {
     def: ModelDef;
     root: THREE.Object3D;
     scale: number;
-    centerX: number;
-    centerZ: number;
     edgeMaterial: LineMaterial;
     materials: ModelMaterials;
     profile: Float32Array;
     reaches: Map<(typeof CAMERA)[keyof typeof CAMERA], ModelReach>;
-}
-
-interface ModelPose {
-    x: number;
-    scale: number;
 }
 
 interface ViewOffset {
@@ -62,8 +55,6 @@ interface ViewFraming {
 interface ModelTransition {
     start: number | null;
     fromLookUp: number;
-    poses: Map<CachedModel, ModelPose>;
-    direction: ModelDirection;
     framing: {
         fromZoom: number;
         fromOffsetY: number;
@@ -74,7 +65,6 @@ interface ModelTransition {
 
 const modelCache = new Map<ModelDef, CachedModel>();
 const pendingModels = new Map<ModelDef, Promise<CachedModel>>();
-const visibleModels = new Map<CachedModel, ModelPose>();
 let shown: CachedModel | null = null;
 let shownIndex = 0;
 let selectedIndex = 0;
@@ -197,7 +187,6 @@ function prepareModel(root: THREE.Object3D, def: ModelDef): CachedModel {
     const scale = placeModel(root, def);
     root.scale.setScalar(scale);
     const profile = turnProfile(root, def);
-    const { x: centerX, z: centerZ } = root.position;
     const edgeMaterial = new LineMaterial({
         linewidth: 0.8,
         transparent: true,
@@ -222,7 +211,7 @@ function prepareModel(root: THREE.Object3D, def: ModelDef): CachedModel {
         line.computeLineDistances();
         mesh.parent!.add(line);
     }
-    return { def, root, scale, centerX, centerZ, edgeMaterial, materials, profile, reaches: new Map() };
+    return { def, root, scale, edgeMaterial, materials, profile, reaches: new Map() };
 }
 
 function getModel(def: ModelDef, onProgress?: (event: ProgressEvent) => void) {
@@ -240,14 +229,13 @@ function getModel(def: ModelDef, onProgress?: (event: ProgressEvent) => void) {
     return pending;
 }
 
-function showModel(next: CachedModel, direction: ModelDirection) {
+function showModel(next: CachedModel) {
     if (next === shown) return;
     const first = shown === null;
-    if (!visibleModels.has(next)) {
-        visibleModels.set(next, { x: direction * MODEL_SLIDE_DISTANCE, scale: MODEL_ENTER_SCALE });
-        scene.add(next.root);
-    }
+    shown?.root.removeFromParent();
     shown = next;
+    next.root.scale.setScalar(next.scale * MODEL_ENTER_SCALE);
+    scene.add(next.root);
     const target = measureFraming();
     let framing: ModelTransition['framing'] = null;
     if (target) {
@@ -262,12 +250,12 @@ function showModel(next: CachedModel, direction: ModelDirection) {
             };
         }
     }
-    transition = { start: null, fromLookUp: lookUp, poses: new Map(visibleModels), direction, framing };
+    transition = { start: null, fromLookUp: lookUp, framing };
     if (reducedMotion) settleTransition();
     applyTheme();
 }
 
-async function selectModel(index: number, direction: ModelDirection, initial = false) {
+async function selectModel(index: number, initial = false) {
     const id = ++requestId;
     selectedIndex = index;
     const def = MODELS[index]!;
@@ -286,7 +274,7 @@ async function selectModel(index: number, direction: ModelDirection, initial = f
         });
         if (id !== requestId) return;
         shownIndex = index;
-        showModel(next, direction);
+        showModel(next);
         modelLoadError = null;
         hideInitialLoader(fill, document.getElementById('loader'));
     } catch (error) {
@@ -333,13 +321,13 @@ function updateModelHud() {
 function switchModel(dir: 1 | -1) {
     if (modelLoadError) return;
     const nextIndex = (selectedIndex + dir + MODELS.length) % MODELS.length;
-    void selectModel(nextIndex, dir);
+    void selectModel(nextIndex);
 }
 
 modelPrev.addEventListener('click', () => switchModel(-1));
 modelNext.addEventListener('click', () => switchModel(1));
 modelRetry.addEventListener('click', () => {
-    if (modelLoadError === 'load' && !isLoadingModel) void selectModel(shownIndex, 0);
+    if (modelLoadError === 'load' && !isLoadingModel) void selectModel(shownIndex);
 });
 
 // ═══════════════════════════════════════════════════════════════════════════════
@@ -370,7 +358,7 @@ function handleResize() {
     if (framing) {
         applyFraming(framing.zoom, framing.offset);
         // A resize changes the canvas and its room. Keep its new projection
-        // while the model poses and lookUp finish their transition.
+        // while the model scale and lookUp finish their transition.
         if (transition) transition.framing = null;
     }
 }
@@ -458,12 +446,7 @@ function transformChanged(current: THREE.Matrix4, previous: THREE.Matrix4) {
 
 function settleTransition() {
     if (!transition || !shown) return;
-    for (const entry of visibleModels.keys()) {
-        if (entry === shown) continue;
-        scene.remove(entry.root);
-        visibleModels.delete(entry);
-    }
-    visibleModels.set(shown, { x: 0, scale: 1 });
+    shown.root.scale.setScalar(shown.scale);
     lookUp = shown.def.lookUp ?? 0;
     if (transition.framing) applyFraming(transition.framing.targetZoom, transition.framing.targetOffset);
     transition = null;
@@ -479,14 +462,7 @@ function advanceTransition(time: number) {
         return;
     }
 
-    for (const [entry, from] of transition.poses) {
-        const isIncoming = entry === shown;
-        const destination = isIncoming ? 0 : -transition.direction * MODEL_SLIDE_DISTANCE;
-        visibleModels.set(entry, {
-            x: THREE.MathUtils.lerp(from.x, destination, progress),
-            scale: THREE.MathUtils.lerp(from.scale, isIncoming ? 1 : 0, progress),
-        });
-    }
+    shown.root.scale.setScalar(shown.scale * THREE.MathUtils.lerp(MODEL_ENTER_SCALE, 1, progress));
     lookUp = THREE.MathUtils.lerp(transition.fromLookUp, shown.def.lookUp ?? 0, progress);
     if (transition.framing) {
         const { fromZoom, fromOffsetY, targetZoom, targetOffset } = transition.framing;
@@ -509,18 +485,7 @@ function animate(t: number, delta: number) {
     applied = lowerCamera(lookUp);
     camera.lookAt(controls.target);
 
-    // Screen-right in world space, so arrows keep their visual direction during a turn.
-    const theta = controls.getAzimuthalAngle();
-    const rightX = Math.cos(theta);
-    const rightZ = -Math.sin(theta);
-    for (const [entry, pose] of visibleModels) {
-        entry.root.position.set(
-            entry.centerX + rightX * pose.x,
-            floatHeight(entry.def, motion.floatTime),
-            entry.centerZ + rightZ * pose.x,
-        );
-        entry.root.scale.setScalar(entry.scale * pose.scale);
-    }
+    if (shown) shown.root.position.y = floatHeight(shown.def, motion.floatTime);
 
     if (reducedMotion) {
         camera.updateMatrixWorld();
@@ -551,7 +516,8 @@ function applySceneTheme(isDarkMode: boolean) {
 
     // Reapply on entry as well as on theme changes. Cached models may have been
     // off-scene when the theme changed.
-    for (const { edgeMaterial, materials } of visibleModels.keys()) {
+    if (shown) {
+        const { edgeMaterial, materials } = shown;
         edgeMaterial.color.set(isDarkMode ? 0xaaaaaa : 0x222222);
         edgeMaterial.opacity = isDarkMode ? 0.5 : 0.25;
         applyMaterialTheme(materials, isDarkMode);
@@ -578,7 +544,7 @@ function start() {
         return;
     }
     document.getElementById('loader')?.classList.remove('hidden');
-    void selectModel(0, 0, true);
+    void selectModel(0, true);
 
     const setRendering = createRenderLoop(animate);
     let canvasVisible = false;

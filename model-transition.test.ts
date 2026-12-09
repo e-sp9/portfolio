@@ -5,6 +5,7 @@ import { MODELS } from './models';
 
 interface Pose {
     x: number;
+    z: number;
     scale: number;
     id: number;
     edge: number;
@@ -16,52 +17,37 @@ interface Framing {
 interface MotionProbe {
     sample(time: number): {
         poses: Record<string, Pose>;
-        screenX: Record<string, number>;
         framing: Framing;
         renders: number;
         lookUp: number;
     };
     cached(label: string): boolean;
-    orient(theta: number): void;
     reducesMotion(): boolean;
 }
 
 // Give the page a manual render clock so the assertions can see the first frame and
 // interrupt a transition at the same instant under hardware and software WebGL.
-const probe = `window.__motion = {
+const probe = `const restingPositions = new WeakMap();
+window.__motion = {
     sample: time => {
         animate(time, 0);
         return {
-            poses: typeof visibleModels === 'undefined'
-                ? (model ? { [shown.label]: { x: model.position.x, scale: model.scale.x / targetScale } } : {})
-                : Object.fromEntries(Array.from(visibleModels.keys(), entry => [entry.def.label, {
-                    x: entry.root.position.x - entry.centerX,
-                    scale: entry.root.scale.x / entry.scale,
-                    id: entry.root.id,
-                    edge: entry.edgeMaterial.color.getHex(),
+            poses: Object.fromEntries(Array.from(modelCache.values())
+                .filter(entry => entry.root.parent === scene)
+                .map(({ def, root, scale, edgeMaterial }) => [def.label, {
+                    x: root.position.x - restingPositions.get(root).x,
+                    z: root.position.z - restingPositions.get(root).z,
+                    scale: root.scale.x / scale,
+                    id: root.id,
+                    edge: edgeMaterial.color.getHex(),
                 }])),
-            screenX: typeof visibleModels === 'undefined' ? {} : Object.fromEntries(
-                Array.from(visibleModels.keys(), entry => {
-                    const point = entry.root.position.clone();
-                    const current = point.clone().project(camera).x;
-                    const resting = point.setX(entry.centerX).setZ(entry.centerZ).project(camera).x;
-                    return [entry.def.label, current - resting];
-                })),
             framing: { zoom: camera.zoom, offsetY: camera.view?.enabled ? camera.view.offsetY : null },
             renders: window.__renders || 0,
             lookUp,
         };
     },
-    cached: label => typeof modelCache !== 'undefined'
-        && Array.from(modelCache.keys()).some(def => def.label === label),
+    cached: label => Array.from(modelCache.keys()).some(def => def.label === label),
     reducesMotion: () => reducedMotion,
-    orient: theta => {
-        lowerCamera(-applied);
-        applied = 0;
-        orbit.setFromVector3(offset.subVectors(camera.position, controls.target));
-        orbit.theta = theta;
-        camera.position.copy(controls.target).add(offset.setFromSpherical(orbit));
-    },
 };
 function animate(t, delta) {`;
 
@@ -74,6 +60,8 @@ async function withHome(options: BrowserContextOptions, run: (page: Page) => Pro
         const page = await browser.newPage(options);
         await page.route(url => url.origin !== server.url.origin, route => route.abort());
         await instrumentHomeScript(page, server.url.origin, script => script
+            .replace('const scale = placeModel(root, def);',
+                'const scale = placeModel(root, def); restingPositions.set(root, root.position.clone());')
             .replace('function animate(t, delta) {', probe)
             .replace('createRenderLoop(animate)', 'createRenderLoop(() => {})')
             .replace('\n  renderer.render(scene, camera);',
@@ -92,42 +80,41 @@ const sample = (page: Page, time: number) =>
     page.evaluate(time => (window as unknown as { __motion: MotionProbe }).__motion.sample(time), time);
 const press = (page: Page, direction: 'prev' | 'next') => page.locator(`#model-${direction}`).dispatchEvent('click');
 
-test('next and previous slide with EaseOutQuint and reverse from the visible poses', async () => {
+test('next and previous replace the visible model with a centered 350ms EaseOutQuint entrance', async () => {
     await withHome({ reducedMotion: 'no-preference' }, async page => {
         const [first, second] = MODELS.map(def => def.label) as [string, string, ...string[]];
-        const startup = await sample(page, 0);
+        expect((await sample(page, 0)).poses[first]).toMatchObject({ x: 0, z: 0, scale: 0.85 });
         const initial = (await sample(page, 0.36)).poses[first]!;
         await press(page, 'next');
         await waitForModel(page, 1);
         const start = await sample(page, 1);
-        expect(start.poses[second]!.x).toBeCloseTo(0.65, 12);
-        expect(startup.poses[first]!.scale).toBeCloseTo(0.85, 12);
-        expect(start.poses[first]!.scale).toBeCloseTo(1, 12);
+        expect(start.poses).toEqual({ [second]: expect.objectContaining({ x: 0, z: 0, scale: 0.85 }) });
 
         const elapsed = 0.07;
         const eased = 1 - (1 - elapsed / 0.35) ** 5;
         const midpoint = await sample(page, 1 + elapsed);
-        expect(midpoint.poses[first]!.x).toBeCloseTo(-0.65 * eased, 12);
-        expect(midpoint.poses[first]!.scale).toBeCloseTo(1 - eased, 12);
-        expect(midpoint.poses[second]!.x).toBeCloseTo(0.65 * (1 - eased), 12);
+        expect(midpoint.poses).toEqual({ [second]: expect.objectContaining({ x: 0, z: 0 }) });
         expect(midpoint.poses[second]!.scale).toBeCloseTo(0.85 + 0.15 * eased, 12);
         expect(midpoint.lookUp).toBeCloseTo(MODELS[1]!.lookUp! * eased, 12);
 
         await press(page, 'prev');
         await waitForModel(page, 0);
-        expect((await sample(page, 1 + elapsed)).poses).toEqual(midpoint.poses);
+        const restart = await sample(page, 1 + elapsed);
+        expect(restart.poses).toEqual({ [first]: { ...initial, scale: 0.85 } });
+        expect(restart.lookUp).toBe(midpoint.lookUp);
         const reversing = await sample(page, 1.14);
-        expect(reversing.poses[first]!.x).toBeGreaterThan(midpoint.poses[first]!.x);
-        expect(reversing.poses[first]!.x).toBeLessThan(0);
-        expect(reversing.poses[second]!.x).toBeGreaterThan(midpoint.poses[second]!.x);
+        expect(reversing.poses).toEqual({ [first]: expect.objectContaining({ x: 0, z: 0, id: initial.id }) });
+        expect(reversing.poses[first]!.scale).toBeCloseTo(0.85 + 0.15 * eased, 12);
+        expect(reversing.lookUp).toBeCloseTo(midpoint.lookUp * (1 - eased), 12);
+        expect((await sample(page, 1.40)).poses[first]!.scale).toBeLessThan(1);
         expect((await sample(page, 1.43)).poses).toEqual({ [first]: initial });
         expect((await sample(page, 1.80)).poses).toEqual({ [first]: initial });
 
         await press(page, 'prev');
         await waitForModel(page, MODELS.length - 1);
         const previous = MODELS.at(-1)!.label;
-        expect((await sample(page, 2)).poses[previous]!.x).toBeCloseTo(-0.65, 12);
-        expect((await sample(page, 2.36)).poses[previous]).toMatchObject({ x: 0, scale: 1 });
+        expect((await sample(page, 2)).poses[previous]).toMatchObject({ x: 0, z: 0, scale: 0.85 });
+        expect((await sample(page, 2.35)).poses[previous]).toMatchObject({ x: 0, z: 0, scale: 1 });
     });
 }, 60_000);
 
@@ -151,6 +138,7 @@ test('pending model loads can be overtaken and reused without another request', 
         try {
             await press(page, 'next');
             await loading;
+            expect(Object.keys((await sample(page, 0)).poses)).toEqual([first]);
             await press(page, 'prev');
             expect(await page.locator('#model-label').textContent()).toBe(first);
             await press(page, 'next');
@@ -179,6 +167,17 @@ test('pending model loads can be overtaken and reused without another request', 
             await press(page, 'next');
             expect((await sample(page, 6)).poses[second]).toMatchObject({ ...loaded.poses[second], edge: 0xaaaaaa });
             expect(requests).toEqual([MODELS[1]!.path, MODELS[2]!.path]);
+            for (let index = 2; index < MODELS.length; index++) {
+                await press(page, 'next');
+                await waitForModel(page, index);
+            }
+            const expectedRequests = MODELS.slice(1).map(def => def.path);
+            expect(requests).toEqual(expectedRequests);
+            for (let index = 0; index < MODELS.length; index++) {
+                await press(page, 'next');
+                await waitForModel(page, index);
+            }
+            expect(requests).toEqual(expectedRequests);
         } finally {
             gate.resolve();
         }
@@ -222,35 +221,23 @@ test('mobile framing eases from the current projection and lands at the new mode
         expect((await sample(page, 3)).framing).toEqual(first);
         await press(page, 'next');
         expect((await sample(page, 3)).framing).toEqual(settled);
-    });
-}, 60_000);
 
-test('next and previous slide along screen X with the camera at 90° and 180°', async () => {
-    await withHome({ reducedMotion: 'no-preference' }, async page => {
-        const first = MODELS[0]!.label;
-        const second = MODELS[1]!.label;
-        await sample(page, 0);
-        await sample(page, 0.36);
-        for (const [step, theta] of [Math.PI / 2, Math.PI].entries()) {
-            await page.evaluate(theta => (window as unknown as { __motion: MotionProbe }).__motion.orient(theta), theta);
-            const time = 1 + step * 2;
-            await press(page, 'next');
-            await waitForModel(page, 1);
-            const nextStart = (await sample(page, time)).screenX;
-            const nextMiddle = (await sample(page, time + 0.07)).screenX;
-            expect(nextMiddle[first]).toBeLessThan(0);
-            expect(nextMiddle[second]).toBeGreaterThan(0);
-            expect(nextMiddle[second]).toBeLessThan(nextStart[second]!);
-            expect((await sample(page, time + 0.36)).screenX[second]).toBe(0);
-
-            await press(page, 'prev');
-            await waitForModel(page, 0);
-            const prevStart = (await sample(page, time + 1)).screenX;
-            const prevMiddle = (await sample(page, time + 1.07)).screenX;
-            expect(prevMiddle[second]).toBeGreaterThan(0);
-            expect(prevMiddle[first]).toBeLessThan(0);
-            expect(prevMiddle[first]).toBeGreaterThan(prevStart[first]!);
-            expect((await sample(page, time + 1.36)).screenX[first]).toBe(0);
-        }
+        await page.emulateMedia({ reducedMotion: 'no-preference' });
+        await page.waitForFunction(() =>
+            !(window as unknown as { __motion: MotionProbe }).__motion.reducesMotion());
+        await press(page, 'prev');
+        expect((await sample(page, 4)).framing).toEqual(settled);
+        await page.setViewportSize({ width: 844, height: 390 });
+        await page.waitForFunction(() => innerWidth === 844);
+        const resized = (await sample(page, 4)).framing;
+        expect(resized).not.toEqual(settled);
+        expect(resized.offsetY).not.toBeNull();
+        expect((await sample(page, 4.36)).framing).toEqual(resized);
+        await press(page, 'next');
+        expect((await sample(page, 5)).framing).toEqual(resized);
+        const lowMiddle = (await sample(page, 5.07)).framing;
+        const lowSettled = (await sample(page, 5.35)).framing;
+        expect(lowMiddle.zoom).toBeCloseTo(resized.zoom + (lowSettled.zoom - resized.zoom) * eased, 12);
+        expect(lowMiddle.offsetY).toBeCloseTo(resized.offsetY! + (lowSettled.offsetY! - resized.offsetY!) * eased, 12);
     });
 }, 60_000);
