@@ -7,7 +7,7 @@ import { renderIndex } from './blog/pages';
 import { picks, renderPicks } from './blog/entrance';
 import type { Post } from './blog/microcms';
 import { serveBlogStyles } from './blog/site';
-import type { Work } from './cms/content';
+import type { Profile, Work } from './cms/content';
 import { renderHome } from './cms/home';
 import { SEED } from './cms/seed';
 import { notFoundFiles } from './not-found/page';
@@ -31,10 +31,10 @@ async function bundles(): Promise<Map<string, string | Blob>> {
     return new Map(built.outputs.map(output => [output.path.replace(/^\.\//, '/'), output]));
 }
 
-export async function startBuiltSite({ works = SEED.works, posts }: { works?: Work[]; posts: Post[] }) {
+export async function startBuiltSite({ works = SEED.works, profile = SEED.profile, posts }: { works?: Work[]; profile?: Profile; posts: Post[] }) {
     const files = await bundles();
     // As cms/build.ts fills the top page: the panels (cms/home.ts), then the picks (blog/entrance.ts)
-    const home = renderHome(await (files.get('/index.html') as Blob).text(), { works, profile: SEED.profile });
+    const home = renderHome(await (files.get('/index.html') as Blob).text(), { works, profile });
     const filled = new HTMLRewriter()
         .on('#writing-picks', { element: slot => void slot.setInnerContent(renderPicks(picks(posts)), { html: true }) })
         .transform(home);

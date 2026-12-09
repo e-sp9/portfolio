@@ -6,7 +6,7 @@
 // ─────────────────────────────────────────────────────────────────────────────
 
 import { join } from 'node:path';
-import { esc } from '../blog/html';
+import { esc, TITLE_ARROW } from '../blog/html';
 import type { CareerEntry, MakingEntry, SiteContent, Skill, Work, WritingEntry } from './content';
 
 /** Said where the cases go while there is none: on the top page and at /work */
@@ -48,7 +48,7 @@ export const NO_WORK = `                        <span class="work-desc">${NONE_Y
 
 export function renderWork({ slug, title, summary }: Work): string {
     return `                        <a class="work-entry" href="/work/${slug}">
-                            <span class="work-name"><span>${esc(title)}</span></span>
+                            <span class="work-name">${esc(title)}${TITLE_ARROW}</span>
                             <span class="work-desc">${esc(summary)}</span>
                         </a>`;
 }
@@ -65,7 +65,7 @@ export function renderMaking({ name, url, description, tech, repoUrl }: MakingEn
 /** 2026-07 and 2024-10-04 both show as the month: 2026.07, 2024.10 */
 export function renderWriting({ title, url, date, site }: WritingEntry): string {
     return `                            <a class="writing-entry" href="${esc(url)}" target="_blank" rel="noopener">
-                                <span class="writing-title"><span>${breakable(title)}</span></span>
+                                <span class="writing-title">${breakable(title)}${TITLE_ARROW}</span>
                                 <span class="writing-meta"><time datetime="${date}">${date.slice(0, 7).replace('-', '.')}</time> · ${esc(site)}</span>
                             </a>`;
 }

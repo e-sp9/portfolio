@@ -201,10 +201,6 @@ body.work-page:not(.dark-mode) .work-link:hover {
 .case-title {
     font: inherit;
     font-weight: 400;
-    /* Set here for the link and the arrow after it (::after) */
-    font-size: calc(17 * var(--text-u));
-    line-height: 1.5;
-    letter-spacing: 0.04em;
     margin: 0;
     /* Lines of even length, broken between phrases rather than inside a word */
     text-wrap: balance;
@@ -214,6 +210,9 @@ body.work-page:not(.dark-mode) .work-link:hover {
 }
 
 .case-link {
+    font-size: calc(17 * var(--text-u));
+    line-height: 1.5;
+    letter-spacing: 0.04em;
     color: var(--val);
     text-decoration: none;
     transition: color var(--motion-out) var(--ease-out-quint);
@@ -232,27 +231,10 @@ body.work-page:not(.dark-mode) .work-link:hover {
     bottom: -3px;
 }
 
-/* The arrow after the title (→), as on the cards of the top page (.work-name::after in style.css):
-   the link ends in the arrow's room, glued to the last word by a no-break space and clear, and the
-   title's ::after is the arrow, a box of no width at the end of that room, moved with transform */
-.case-link::after {
-    content: '\a0\2192';
-    font-size: 0.8em;
-    color: transparent;
-    forced-color-adjust: none;
-}
-
-.case-title::after {
-    content: '\2192';
-    content: '\2192' / '';
-    display: inline-flex;
-    justify-content: flex-end;
-    width: 0;
+/* The arrow after the title (.title-arrow in style.css) */
+.case-link .title-arrow {
     font-size: 0.8em;
     color: var(--accent);
-    /* Outside the link: a press on it goes through to the link's cover (::before) */
-    pointer-events: none;
-    transition: transform var(--motion-move-out) var(--ease-out-quint);
 }
 
 .case:hover .case-link {
@@ -260,7 +242,7 @@ body.work-page:not(.dark-mode) .work-link:hover {
     transition-duration: var(--motion-in);
 }
 
-.case:hover .case-title::after {
+.case:hover .title-arrow::after {
     transform: translateX(4px);
     transition-duration: var(--motion-move-in);
 }

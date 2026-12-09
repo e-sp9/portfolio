@@ -3,10 +3,10 @@ import { chromium, type Browser, type Page } from '@playwright/test';
 import basePost from './blog/fixtures/theme-toggle/post.json';
 import { startBuiltSite } from './built-site-test-server';
 
-// Motion on every page (docs/DESIGN.md, "Motion"): one curve, EaseOutQuint. Hover and press show at
-// once (40ms) and fade back when left (300ms); theme colours change over 300ms; panels come in over
-// 350ms. With reduced motion nothing moves on hover and panels fade in without sliding.
-// Measured in the stylesheets the build makes, as a browser computes them.
+// Motion on every page (docs/DESIGN.md, "Motion"): one curve, EaseOutQuint. Hover and press show their
+// colours at once (40ms) and move in 120ms, and fade back when left (300ms); theme colours change over
+// 300ms; panels come in over 350ms. With reduced motion nothing moves on hover and panels fade in
+// without sliding. Measured in the stylesheets the build makes, as a browser computes them.
 
 const QUINT = 'cubic-bezier(0.22, 1, 0.36, 1)';
 
@@ -96,34 +96,34 @@ interface Feedback {
     hovered: string;
 }
 
-/** Durations at rest and under the pointer, in the order of `property`: at once (0.04s) in, a fade (0.3s) out */
+/** Durations at rest and under the pointer, in the order of `property`: colours in at once (0.04s), moves in 0.12s, both back in 0.3s */
 const FEEDBACK: Record<string, Feedback[]> = {
     '/': [
         // The header buttons' background follows the theme; their frame and type answer the pointer
         { hover: '#blog-btn', property: 'background-color, color, border-color', rest: '0.3s, 0.3s, 0.3s', hovered: '0.3s, 0.04s, 0.04s' },
         // Without the models (offline below) the selector offers RETRY
         { hover: '#model-selector .model-btn:visible', property: 'color, border-color', rest: '0.3s, 0.3s', hovered: '0.04s, 0.04s' },
-        { hover: '#sidebar-l .panel', property: 'transform, box-shadow, background-color, border-color', rest: '0.3s, 0.3s, 0.3s, 0.3s', hovered: '0.04s, 0.04s, 0.3s, 0.3s' },
+        { hover: '#sidebar-l .panel', property: 'transform, box-shadow, background-color, border-color', rest: '0.3s, 0.3s, 0.3s, 0.3s', hovered: '0.12s, 0.04s, 0.3s, 0.3s' },
         { hover: '#works .work-entry', target: '.work-name', property: 'color', rest: '0.3s', hovered: '0.04s' },
-        { hover: '#works .work-entry', target: '.work-name', pseudo: '::after', property: 'transform', rest: '0.3s', hovered: '0.04s' },
-        { hover: '#writing-picks .writing-entry', target: '.writing-title', pseudo: '::after', property: 'transform', rest: '0.3s', hovered: '0.04s' },
+        { hover: '#works .work-entry', target: '.title-arrow', pseudo: '::after', property: 'transform', rest: '0.3s', hovered: '0.12s' },
+        { hover: '#writing-picks .writing-entry', target: '.title-arrow', pseudo: '::after', property: 'transform', rest: '0.3s', hovered: '0.12s' },
         { hover: '#writing-elsewhere .writing-entry', target: '.writing-title', property: 'color', rest: '0.3s', hovered: '0.04s' },
         { hover: '.project-name', property: 'color', rest: '0.3s', hovered: '0.04s' },
-        { hover: '.project-name', pseudo: '::after', property: 'transform', rest: '0.3s', hovered: '0.04s' },
+        { hover: '.project-name', pseudo: '::after', property: 'transform', rest: '0.3s', hovered: '0.12s' },
         { hover: '.ph-link', property: 'color', rest: '0.3s', hovered: '0.04s' },
         { hover: '.link-row', property: 'color', rest: '0.3s', hovered: '0.04s' },
-        { hover: '.link-row', target: '.link-arrow', property: 'opacity, transform', rest: '0.3s, 0.3s', hovered: '0.04s, 0.04s' },
+        { hover: '.link-row', target: '.link-arrow', property: 'opacity, transform', rest: '0.3s, 0.3s', hovered: '0.04s, 0.12s' },
     ],
     '/blog': [
-        { hover: '.post', property: 'transform, box-shadow, background-color, border-color', rest: '0.3s, 0.3s, 0.3s, 0.3s', hovered: '0.04s, 0.04s, 0.3s, 0.3s' },
+        { hover: '.post', property: 'transform, box-shadow, background-color, border-color', rest: '0.3s, 0.3s, 0.3s, 0.3s', hovered: '0.12s, 0.04s, 0.3s, 0.3s' },
         { hover: '.post', target: '.post-link', property: 'color', rest: '0.3s', hovered: '0.04s' },
-        { hover: '.post', target: '.post-title', pseudo: '::after', property: 'transform', rest: '0.3s', hovered: '0.04s' },
+        { hover: '.post', target: '.title-arrow', pseudo: '::after', property: 'transform', rest: '0.3s', hovered: '0.12s' },
         { hover: '.blog-pagination a', property: 'color, border-color', rest: '0.3s, 0.3s', hovered: '0.04s, 0.04s' },
         { hover: '.blog-link', property: 'color', rest: '0.3s', hovered: '0.04s' },
     ],
     '/work': [
         { hover: '.case', target: '.case-link', property: 'color', rest: '0.3s', hovered: '0.04s' },
-        { hover: '.case', target: '.case-title', pseudo: '::after', property: 'transform', rest: '0.3s', hovered: '0.04s' },
+        { hover: '.case', target: '.title-arrow', pseudo: '::after', property: 'transform', rest: '0.3s', hovered: '0.12s' },
     ],
     '/work/staffing-db': [
         { hover: '.work-link', property: 'color', rest: '0.3s', hovered: '0.04s' },
@@ -133,9 +133,9 @@ const FEEDBACK: Record<string, Feedback[]> = {
         // A picture's zoom eases both ways: one that jumped would flash
         { hover: '.thing', target: '.thing-photo img', property: 'transform', rest: '0.35s', hovered: '0.35s' },
         { hover: '.thing-name', property: 'color', rest: '0.3s', hovered: '0.04s' },
-        { hover: '.thing-name', pseudo: '::after', property: 'transform', rest: '0.3s', hovered: '0.04s' },
+        { hover: '.thing-name', pseudo: '::after', property: 'transform', rest: '0.3s', hovered: '0.12s' },
         { hover: '.thing', target: '.thing-link', property: 'color', rest: '0.3s', hovered: '0.04s' },
-        { hover: '.thing', target: '.thing-link .link-arrow', property: 'opacity, transform', rest: '0.3s, 0.3s', hovered: '0.04s, 0.04s' },
+        { hover: '.thing', target: '.thing-link .link-arrow', property: 'opacity, transform', rest: '0.3s, 0.3s', hovered: '0.04s, 0.12s' },
     ],
     '/hire': [
         { hover: '.hire-contact', property: 'color', rest: '0.3s', hovered: '0.04s' },
@@ -143,7 +143,7 @@ const FEEDBACK: Record<string, Feedback[]> = {
     ],
     '/404': [
         { hover: '.nf-links .link-row', property: 'color', rest: '0.3s', hovered: '0.04s' },
-        { hover: '.nf-links .link-row', target: '.link-arrow', property: 'opacity, transform', rest: '0.3s, 0.3s', hovered: '0.04s, 0.04s' },
+        { hover: '.nf-links .link-row', target: '.link-arrow', property: 'opacity, transform', rest: '0.3s, 0.3s', hovered: '0.04s, 0.12s' },
     ],
 };
 
@@ -151,15 +151,15 @@ const FEEDBACK: Record<string, Feedback[]> = {
 const REDUCED: Record<string, Feedback[]> = {
     '/': [
         { hover: '#sidebar-l .panel', property: 'transform, box-shadow, background-color, border-color', rest: '0s, 0.3s, 0.3s, 0.3s', hovered: '0s, 0.04s, 0.3s, 0.3s' },
-        { hover: '#works .work-entry', target: '.work-name', pseudo: '::after', property: 'transform', rest: '0s', hovered: '0s' },
+        { hover: '#works .work-entry', target: '.title-arrow', pseudo: '::after', property: 'transform', rest: '0s', hovered: '0s' },
         { hover: '.link-row', target: '.link-arrow', property: 'opacity, transform', rest: '0.3s, 0s', hovered: '0.04s, 0s' },
         { hover: '#blog-btn', property: 'background-color, color, border-color', rest: '0.3s, 0.3s, 0.3s', hovered: '0.3s, 0.04s, 0.04s' },
     ],
     '/blog': [
-        { hover: '.post', target: '.post-title', pseudo: '::after', property: 'transform', rest: '0s', hovered: '0s' },
+        { hover: '.post', target: '.title-arrow', pseudo: '::after', property: 'transform', rest: '0s', hovered: '0s' },
     ],
     '/work': [
-        { hover: '.case', target: '.case-title', pseudo: '::after', property: 'transform', rest: '0s', hovered: '0s' },
+        { hover: '.case', target: '.title-arrow', pseudo: '::after', property: 'transform', rest: '0s', hovered: '0s' },
     ],
     '/things': [
         { hover: '.thing', target: '.thing-photo img', property: 'transform', rest: '0s', hovered: '0s' },
@@ -184,7 +184,7 @@ describe.each([
     { motion: 'no-preference', table: FEEDBACK },
     { motion: 'reduce', table: REDUCED },
 ] as const)('feedback with $motion motion', ({ motion, table }) => {
-    test.each(Object.keys(table))('%s shows hover at once and fades it back', async (path) => {
+    test.each(Object.keys(table))('%s shows hover quickly and fades it back', async (path) => {
         const page = await open(path, motion);
         try {
             for (const item of table[path]!) {
@@ -249,8 +249,12 @@ async function watchTransitions(page: Page, selector: string): Promise<void> {
     }, selector);
 }
 
-/** The transitions that started on `selector`'s element since the last call */
-const runs = (page: Page, selector: string) => page.evaluate(selector => (window as Watched).watched![selector]!.splice(0), selector);
+/** Once a transition of `property` has started on `selector`'s element, the transitions that started there since the last call */
+async function runs(page: Page, selector: string, property: string): Promise<string[]> {
+    await page.waitForFunction(([selector, property]) =>
+        (window as Watched).watched![selector]!.some(run => run.startsWith(`${property} `)), [selector, property] as const);
+    return page.evaluate(selector => (window as Watched).watched![selector]!.splice(0), selector);
+}
 
 test('the colours of a button come in 40ms and go back in 300ms, both EaseOutQuint', async () => {
     const page = await open('/things', 'no-preference');
@@ -258,11 +262,11 @@ test('the colours of a button come in 40ms and go back in 300ms, both EaseOutQui
         await away(page);
         await watchTransitions(page, '#blog-btn');
         await page.locator('#blog-btn').hover();
-        await page.waitForTimeout(100);
-        expect((await runs(page, '#blog-btn')).filter(run => run.startsWith('color '))).toEqual([`color 40 ${QUINT}`]);
+        expect((await runs(page, '#blog-btn', 'color')).filter(run => run.startsWith('color '))).toEqual([`color 40 ${QUINT}`]);
+        // Left once the colours are in: leaving half way would shorten the way back (a reversed transition)
+        await page.locator('#blog-btn').evaluate(button => Promise.all(button.getAnimations().map(animation => animation.finished)));
         await away(page);
-        await page.waitForTimeout(100);
-        expect((await runs(page, '#blog-btn')).filter(run => run.startsWith('color '))).toEqual([`color 300 ${QUINT}`]);
+        expect((await runs(page, '#blog-btn', 'color')).filter(run => run.startsWith('color '))).toEqual([`color 300 ${QUINT}`]);
     } finally {
         await page.close();
     }
@@ -385,9 +389,8 @@ describe('theme', () => {
             await watchTransitions(page, 'body');
             await watchTransitions(page, '#sidebar-l .panel');
             await page.locator('#theme-toggle').click();
-            await page.waitForTimeout(100);
-            expect(await runs(page, 'body')).toEqual([`background-color 300 ${QUINT}`]);
-            const panel = await runs(page, '#sidebar-l .panel');
+            expect(await runs(page, 'body', 'background-color')).toEqual([`background-color 300 ${QUINT}`]);
+            const panel = await runs(page, '#sidebar-l .panel', 'background-color');
             expect(panel).toContain(`background-color 300 ${QUINT}`);
             expect(panel.filter(run => run.startsWith('border-'))).not.toHaveLength(0);
             expect(panel.filter(run => run.startsWith('border-')).every(run => run.endsWith(`300 ${QUINT}`))).toBe(true);

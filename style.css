@@ -49,13 +49,14 @@
     --sidebar-w: 230px;
     /* Motion, on every page (docs/DESIGN.md, "Motion"). One curve, EaseOutQuint:
        fast at first, then a long settle. Hover and press show at once (--motion-in),
-       and fade back when the pointer leaves (--motion-out). */
+       what moves a little slower (--motion-move-in), and all goes back when the
+       pointer leaves (--motion-out). */
     --ease-out-quint: cubic-bezier(0.22, 1, 0.36, 1);
     --motion-in: 40ms;
     --motion-out: 300ms;
-    /* Moves (a lift, an arrow's nudge, a picture's zoom) take the same times,
-       and none with reduced motion (below) */
-    --motion-move-in: var(--motion-in);
+    /* Moves (a lift, an arrow's nudge) come in a little slower, so they glide
+       rather than jump; a picture's zoom eases both ways. None with reduced motion (below) */
+    --motion-move-in: 120ms;
     --motion-move-out: var(--motion-out);
     --motion-zoom: 350ms;
     /* Colours that follow the theme change with the page background */
@@ -671,7 +672,7 @@ body.dark-mode #theme-toggle .ts-visual::after {
         border-color var(--motion-theme) var(--ease-out-quint);
 }
 
-/* Lifts at once, and settles back when left */
+/* Lifts in 120ms (its shadow at once), and settles back when left */
 .panel:hover {
     transform: translateY(-2px);
     box-shadow: 0 4px 12px rgba(0, 0, 0, 0.06);
@@ -936,28 +937,22 @@ body.dark-mode .panel:hover {
     transition: color var(--motion-out) var(--ease-out-quint);
 }
 
-/* The arrow after a title (→), on the cards of WORK and the posts of WRITING. The text
-   (cms/home.ts, blog/entrance.ts) ends in the arrow's room: a clear arrow glued to the
-   last word by a no-break space, as the arrow itself was, so the title wraps as before.
-   The arrow seen is the title's ::after, a box of no width at the end of that room: it
-   moves with transform, and taking no room, it never goes to a line of its own.
-   Assistive tech reads the room's arrow only. */
-.work-name > span::after,
-.writing-title > span::after {
-    content: '\a0\2192';
-    color: transparent;
-    /* Clear in forced colours too, or the arrow would show twice */
-    forced-color-adjust: none;
+/* The arrow after a title that links somewhere (→): an empty span at the end of the title
+   in the markup (TITLE_ARROW in blog/html.ts), on the cards of WORK and WRITING here, of /blog
+   and of /work. Its no-break space (::before) glues it to the last word, and nothing breaks
+   inside it (nowrap): the title wraps as it did when the arrow was text, and the arrow never
+   goes to a line of its own. The arrow is a box of its own (::after), so it moves with transform. */
+.title-arrow {
+    white-space: nowrap;
 }
 
-.work-name::after,
-.writing-title::after {
+.title-arrow::before {
+    content: '\a0';
+}
+
+.title-arrow::after {
     content: '\2192';
-    content: '\2192' / '';
-    display: inline-flex;
-    justify-content: flex-end;
-    width: 0;
-    pointer-events: none;
+    display: inline-block;
     transition: transform var(--motion-move-out) var(--ease-out-quint);
 }
 
@@ -966,8 +961,8 @@ body.dark-mode .panel:hover {
     transition-duration: var(--motion-in);
 }
 
-.work-entry:hover .work-name::after,
-.writing-entry:hover .writing-title::after {
+.work-entry:hover .title-arrow::after,
+.writing-entry:hover .title-arrow::after {
     transform: translateX(3px);
     transition-duration: var(--motion-move-in);
 }
@@ -1073,18 +1068,13 @@ body.dark-mode .panel:hover {
     transition: color var(--motion-out) var(--ease-out-quint);
 }
 
-/* The arrow (see .work-name::after): → to the article here, ↗ to another site (new tab) */
-.writing-title::after {
+/* The arrow (.title-arrow): → to the article here, ↗ to another site (new tab) */
+.writing-title .title-arrow {
     color: var(--accent);
 }
 
-.writing-entry[target] .writing-title > span::after {
-    content: '\a0\2197';
-}
-
-.writing-entry[target] .writing-title::after {
+.writing-entry[target] .title-arrow::after {
     content: '\2197';
-    content: '\2197' / '';
 }
 
 .writing-entry:hover .writing-title {

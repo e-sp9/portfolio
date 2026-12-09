@@ -6,7 +6,7 @@
 // ─────────────────────────────────────────────────────────────────────────────
 
 import { join } from 'node:path';
-import { esc } from './html';
+import { esc, TITLE_ARROW } from './html';
 import type { Post } from './microcms';
 
 /** Name of the tag that puts a post on the top page */
@@ -23,7 +23,7 @@ export function picks(posts: Post[]): Post[] {
 /** The picks as links to their articles, ready for the slot */
 export function renderPicks(picked: Post[]): string {
     return picked
-        .map((post) => `<a class="writing-entry" href="/blog/${esc(post.id)}"><span class="writing-title"><span>${esc(post.title)}</span></span></a>`)
+        .map((post) => `<a class="writing-entry" href="/blog/${esc(post.id)}"><span class="writing-title">${esc(post.title)}${TITLE_ARROW}</span></a>`)
         .join('');
 }
 

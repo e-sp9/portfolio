@@ -5,7 +5,7 @@
 // written out as static HTML: these pages carry no script beyond the theme toggle.
 // ─────────────────────────────────────────────────────────────────────────────
 
-import { esc } from '../blog/html';
+import { esc, TITLE_ARROW } from '../blog/html';
 import { PAGE_ICONS, renderFonts, renderPageShell } from '../page-shell';
 import type { Work } from '../cms/content';
 import { NONE_YET } from '../cms/home';
@@ -81,7 +81,7 @@ ${paragraphs(texts)}`;
 function card(item: Work, index: number): string {
     return `            <article class="case panel" style="animation-delay: ${index * 60}ms">
                 <div class="case-meta"><span class="case-no">CASE ${pad(index + 1)}</span></div>
-                <h2 class="case-title"><a class="case-link" href="/work/${item.slug}">${esc(item.title)}</a></h2>
+                <h2 class="case-title"><a class="case-link" href="/work/${item.slug}">${esc(item.title)}${TITLE_ARROW}</a></h2>
                 <p class="case-summary">${esc(item.summary)}</p>
             </article>`;
 }

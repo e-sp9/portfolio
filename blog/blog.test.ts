@@ -178,8 +178,8 @@ describe('pages', () => {
 
     test('the list links every post and escapes what comes from the CMS', () => {
         const html = renderIndex(posts);
-        expect(html).toContain('<a class="post-link" href="/blog/newer">Newer &lt;b&gt;&amp;&lt;/b&gt;</a>');
-        expect(html).toContain('<a class="post-link" href="/blog/abc123">Another post</a>');
+        expect(html).toContain('<a class="post-link" href="/blog/newer">Newer &lt;b&gt;&amp;&lt;/b&gt;<span class="title-arrow" aria-hidden="true"></span></a>');
+        expect(html).toContain('<a class="post-link" href="/blog/abc123">Another post<span class="title-arrow" aria-hidden="true"></span></a>');
         expect(html).toContain('02 POSTS');
     });
 
@@ -388,7 +388,7 @@ describe('top page entrance', () => {
         await writeEntrance(dist, [post({ title: '<b>A & B</b>', tags: ['おすすめ'] }), post({ id: 'x', tags: ['Remix'] })]);
         expect(await written()).toBe(
             '<body><div id="writing-picks" lang="ja">' +
-                '<a class="writing-entry" href="/blog/abc123"><span class="writing-title"><span>&lt;b&gt;A &amp; B&lt;/b&gt;</span></span></a>' +
+                '<a class="writing-entry" href="/blog/abc123"><span class="writing-title">&lt;b&gt;A &amp; B&lt;/b&gt;<span class="title-arrow" aria-hidden="true"></span></span></a>' +
                 '</div><a href="/blog">All posts</a></body>',
         );
     });
