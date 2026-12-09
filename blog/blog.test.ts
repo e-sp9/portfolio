@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { renderArticle } from './article';
 import { buildBlog } from './build';
-import { picks, writeEntrance } from './entrance';
+import { picks, renderPicks, writeEntrance } from './entrance';
 import { renderFeed } from './feed';
 import { unesc } from './html';
 import { BlogSourceError, fetchPosts, type Post } from './microcms';
@@ -383,22 +383,93 @@ describe('top page entrance', () => {
         expect(picks(posts).map((pick) => pick.id)).toEqual(['new', 'old']);
     });
 
+    test('with no post tagged, or no such tag at all, the post published last stands in, alone', () => {
+        const posts = [
+            post({ id: 'second', publishedAt: '2024-08-22T18:40:36.470Z' }),
+            post({ id: 'newest', publishedAt: '2024-09-01T00:00:00.000Z', tags: [] }),
+            post({ id: 'first', publishedAt: '2023-01-01T00:00:00.000Z', tags: ['おすすめ記事'] }),
+        ];
+        expect(picks(posts).map((pick) => pick.id)).toEqual(['newest']);
+        // As the build gives them, newest first
+        expect(picks([posts[1]!, posts[0]!, posts[2]!]).map((pick) => pick.id)).toEqual(['newest']);
+        expect(picks([posts[2]!]).map((pick) => pick.id)).toEqual(['first']);
+    });
+
+    test('a tagged post goes before the newest one, however old it is', () => {
+        const posts = [post({ id: 'newest', publishedAt: '2024-09-01T00:00:00.000Z' }), post({ id: 'old', publishedAt: '2020-01-01T00:00:00.000Z', tags: ['おすすめ'] })];
+        expect(picks(posts).map((pick) => pick.id)).toEqual(['old']);
+    });
+
+    test('while the blog has no post, there is no pick', () => {
+        expect(picks([])).toEqual([]);
+        expect(renderPicks([])).toBe('');
+    });
+
     test('links each pick to its article and escapes what comes from the CMS', async () => {
         await Bun.write(join(dist, 'index.html'), page);
         await writeEntrance(dist, [post({ title: '<b>A & B</b>', tags: ['おすすめ'] }), post({ id: 'x', tags: ['Remix'] })]);
         expect(await written()).toBe(
             '<body><div id="writing-picks" lang="ja">' +
-                '<a class="writing-entry" href="/blog/abc123"><span class="writing-title">&lt;b&gt;A &amp; B&lt;/b&gt;<span class="title-arrow" aria-hidden="true"></span></span></a>' +
+                '<a class="writing-entry writing-pick" href="/blog/abc123"><span class="writing-pick-text">' +
+                '<span class="writing-meta"><span class="writing-pick-cat">TECHNOLOGY</span><time datetime="2024-08-22T18:40:36.470Z">2024.08.23</time></span>' +
+                '<span class="writing-title">&lt;b&gt;A &amp; B&lt;/b&gt;<span class="title-arrow" aria-hidden="true"></span></span>' +
+                '</span></a>' +
                 '</div><a href="/blog">All posts</a></body>',
         );
     });
 
-    test('with no post tagged, or no such tag at all, leaves only the link to /blog', async () => {
-        for (const posts of [[post({ tags: ['Remix'] }), post({ id: 'x', tags: [] })], []]) {
-            await Bun.write(join(dist, 'index.html'), page);
-            await writeEntrance(dist, posts);
-            expect(await written()).toBe('<body><div id="writing-picks" lang="ja"></div><a href="/blog">All posts</a></body>');
-        }
+    test('a pick shows its eyecatch as AVIF or WebP at the widths of its box, loaded when it is scrolled near', () => {
+        const eyecatch = { url: 'https://images.microcms-assets.io/assets/a/b/eyecatch.png', width: 1200, height: 630 };
+        const html = renderPicks([post({ eyecatch })]);
+        const src = (format: string, width: number) => `https://images.microcms-assets.io/assets/a/b/eyecatch.png?fm=${format}&amp;w=${width}`;
+        const sizes = '(max-width: 768px) calc(40vw - 18px), (max-width: 1000px) 98px, (min-width: 1441px) and (min-aspect-ratio: 15/8) 414px, (min-width: 1441px) 273px, 208px';
+        const set = (format: string) => [208, 416, 624, 832].map((width) => `${src(format, width)} ${width}w`).join(', ');
+        expect(html).toBe(
+            '<a class="writing-entry writing-pick" href="/blog/abc123">' +
+                '<span class="writing-pick-image"><picture>' +
+                `<source type="image/avif" srcset="${set('avif')}" sizes="${sizes}">` +
+                `<img src="${src('webp', 832)}" srcset="${set('webp')}" sizes="${sizes}" alt="" width="208" height="109" loading="lazy" decoding="async">` +
+                '</picture></span>' +
+                '<span class="writing-pick-text">' +
+                '<span class="writing-meta"><span class="writing-pick-cat">TECHNOLOGY</span><time datetime="2024-08-22T18:40:36.470Z">2024.08.23</time></span>' +
+                '<span class="writing-title">Another post<span class="title-arrow" aria-hidden="true"></span></span>' +
+                '</span></a>',
+        );
+    });
+
+    test('an eyecatch narrower than its box, or one the image API does not resize, is never blown up', () => {
+        const small = renderPicks([post({ eyecatch: { url: 'https://images.microcms-assets.io/assets/a/b/small.png', width: 300, height: 158 } })]);
+        expect(small.match(/ (\d+)w/g)).toEqual([' 208w', ' 300w', ' 208w', ' 300w']);
+        // A GIF keeps its animation: as it is, in the same box
+        const gif = renderPicks([post({ eyecatch: { url: 'https://images.microcms-assets.io/assets/a/b/moving.gif?a=1&b=2', width: 1200, height: 630 } })]);
+        expect(gif).toContain('<span class="writing-pick-image"><img src="https://images.microcms-assets.io/assets/a/b/moving.gif?a=1&amp;b=2" alt="" width="208" height="109" loading="lazy" decoding="async"></span>');
+        expect(gif).not.toContain('<picture>');
+        // The size unknown: as it is too
+        const unsized = renderPicks([post({ eyecatch: { url: 'https://images.microcms-assets.io/assets/a/b/unsized.png', width: 0, height: 0 } })]);
+        expect(unsized).toContain('<img src="https://images.microcms-assets.io/assets/a/b/unsized.png" alt="" width="208" height="109"');
+    });
+
+    test('a post without an eyecatch, or without a category, has a card of the text it has', () => {
+        const html = renderPicks([post({ category: null })]);
+        expect(html).toBe(
+            '<a class="writing-entry writing-pick" href="/blog/abc123"><span class="writing-pick-text">' +
+                '<span class="writing-meta"><time datetime="2024-08-22T18:40:36.470Z">2024.08.23</time></span>' +
+                '<span class="writing-title">Another post<span class="title-arrow" aria-hidden="true"></span></span>' +
+                '</span></a>',
+        );
+        expect(html).not.toContain('<img');
+    });
+
+    test('with the newest post standing in, the top page shows it; with no post at all, only the link to /blog', async () => {
+        await Bun.write(join(dist, 'index.html'), page);
+        await writeEntrance(dist, [post({ id: 'x', tags: ['Remix'] }), post({ id: 'y', tags: [], publishedAt: '2020-01-01T00:00:00.000Z' })]);
+        const shown = await written();
+        expect(shown).toContain('href="/blog/x"');
+        expect(shown).not.toContain('href="/blog/y"');
+
+        await Bun.write(join(dist, 'index.html'), page);
+        await writeEntrance(dist, []);
+        expect(await written()).toBe('<body><div id="writing-picks" lang="ja"></div><a href="/blog">All posts</a></body>');
     });
 
     test('stops when the top page is not bundled yet, or has no place for the picks', async () => {
@@ -596,7 +667,7 @@ describe('build', () => {
         ]);
         expect(await Bun.file(join(dist, 'sitemap.xml')).text()).toContain('https://e-sp9.dev/blog/pick1');
         expect(await Bun.file(join(dist, 'llms.txt')).text()).toContain('https://e-sp9.dev/blog/abc123');
-        expect(await Bun.file(join(dist, 'index.html')).text()).toContain('<a class="writing-entry" href="/blog/pick1">');
+        expect(await Bun.file(join(dist, 'index.html')).text()).toContain('<a class="writing-entry writing-pick" href="/blog/pick1">');
     });
 
     test('shares the OGP image of an article, else its eyecatch, else nothing, and shows only the eyecatch', async () => {

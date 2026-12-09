@@ -171,13 +171,14 @@ unpublished or deleted, so the live `/blog` follows the CMS without a local buil
 
 ### On the top page
 
-The WRITING panel of the top page is the way in. It lists the posts tagged `おすすめ` in microCMS,
-newest first, then a link to `/blog`, then my posts on other sites (from the `profile` API, see [Work and the top page](#work-and-the-top-page)).
-The build puts the tagged posts into the bundled `dist/index.html`
+The WRITING panel of the top page is the way in. It shows the posts tagged `おすすめ` in microCMS,
+newest first, as small cards (the eyecatch, the category and the date, the title), then a link to
+`/blog`, then my posts on other sites (from the `profile` API, see [Work and the top page](#work-and-the-top-page)).
+The build puts the cards into the bundled `dist/index.html`
 ([blog/entrance.ts](blog/entrance.ts)), so tagging or untagging a post changes the top page with the
 next deploy, and the webhook starts that deploy. With no post tagged, or no such tag at all, the
-panel starts with the link to `/blog`. `bun run dev` serves `index.html` as it is, without the tagged
-posts; to see them, build and serve `dist/`.
+post published last stands in; while the blog has no post, the panel starts with the link to `/blog`.
+`bun run dev` serves `index.html` as it is, without the cards; to see them, build and serve `dist/`.
 
 ### Eyecatches and shared pictures
 

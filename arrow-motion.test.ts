@@ -33,14 +33,16 @@ interface Arrow {
     small: boolean;
     /** How far it moves on hover, in px */
     shift: number;
+    /** The title breaks a word longer than the card anywhere (overflow-wrap), where the others let it run out and be clipped */
+    anywhere?: boolean;
 }
 
 const ARROWS: Record<string, Arrow> = {
     'WORK on the top page': { path: '/', card: '#works .work-entry', title: '.work-name', host: '.work-name', glyph: '→', small: false, shift: 3 },
-    'WRITING picks on the top page': { path: '/', card: '#writing-picks .writing-entry', title: '.writing-title', host: '.writing-title', glyph: '→', small: false, shift: 3 },
+    'WRITING picks on the top page': { path: '/', card: '#writing-picks .writing-entry', title: '.writing-title', host: '.writing-title', glyph: '→', small: false, shift: 3, anywhere: true },
     'WRITING elsewhere on the top page': { path: '/', card: '#writing-elsewhere .writing-entry', title: '.writing-title', host: '.writing-title', glyph: '↗', small: false, shift: 3 },
     '/blog cards': { path: '/blog', card: '.post', title: '.post-title', host: '.post-link', glyph: '→', small: true, shift: 4 },
-    '/work cards': { path: '/work', card: '.case', title: '.case-title', host: '.case-link', glyph: '→', small: true, shift: 4 },
+    '/work cards': { path: '/work', card: '.case', title: '.case-title', host: '.case-link', glyph: '→', small: true, shift: 4, anywhere: true },
 };
 
 const RED = 'rgb(255, 0, 0)';
@@ -182,9 +184,10 @@ function spaceWidth(page: Page, title: string): Promise<number> {
 
 /**
  * Each title wraps as it did, into as many lines at the same places, and draws its arrow where it did.
- * One case drew it elsewhere before, and is let be: on /work a word longer than the card is broken anywhere
- * (overflow-wrap), and main broke between the no-break space and the arrow, which went alone to the start of the
- * last line. The arrow now keeps its space, so on that same line it starts one space further right.
+ * One case drew it elsewhere before, and is let be: on /work and in the WRITING picks of the top page a word
+ * longer than the card is broken anywhere (overflow-wrap), and the arrow as text broke between the no-break space
+ * and the arrow, which went alone to the start of the last line. The arrow now keeps its space, so on that same
+ * line it starts one space further right.
  */
 function expectSame(now: Look[], before: Look[], arrow: Arrow, space: number, label: string): void {
     expect(now.length).toBe(before.length);
@@ -196,14 +199,14 @@ function expectSame(now: Look[], before: Look[], arrow: Arrow, space: number, la
         // A card clips a word longer than itself, and the arrow after it, both ways
         expect(title.ink === null, `${name}: the arrow is drawn as it was`).toBe(was.ink === null);
         if (!title.ink || !was.ink) continue;
-        const alone = arrow.host === '.case-link' && was.ink.left < space;
-        const offset = alone ? space : 0;
         // The box of the arrow is drawn at whole pixels where text is not: up to a pixel, and one more at the edge of its ink.
         // A line is some 19px, and the space before the arrow some 8px.
         const near = (a: number, b: number) => Math.abs(a - b) <= 2;
         const where = `${JSON.stringify(title.ink)} against ${JSON.stringify(was.ink)}`;
-        expect(near(title.ink.left, was.ink.left + offset), `${name}: left ${where}`).toBe(true);
-        expect(near(title.ink.right, was.ink.right + offset), `${name}: right ${where}`).toBe(true);
+        const moved = (by: number) => near(title.ink!.left, was.ink!.left + by) && near(title.ink!.right, was.ink!.right + by);
+        // Where it was; or, where the arrow as text stood alone at the start of its line, one space further right
+        const alone = arrow.anywhere === true && was.ink.left < space;
+        expect(moved(0) || (alone && moved(space)), `${name}: left and right ${where}`).toBe(true);
         expect(near(title.ink.top, was.ink.top), `${name}: top ${where}`).toBe(true);
         expect(near(title.ink.bottom, was.ink.bottom), `${name}: bottom ${where}`).toBe(true);
     }

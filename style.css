@@ -63,6 +63,9 @@
     --motion-theme: 300ms;
     /* Panels and cards coming in (fadeSlideIn) */
     --motion-enter: 350ms;
+    /* The wash behind the model changing with the model (#calm-bg): slower than the model
+       comes in, so the colour settles after it */
+    --motion-wash: 600ms;
 }
 
 /* Reduced motion: hover moves jump to where they go, and panels fade in without sliding (fadeSlideIn) */
@@ -122,6 +125,66 @@ html.dark-init body {
 /* ═══════════════════════════════════════════════════════════════════════════════
    THREE.JS CANVAS & EFFECTS
    ═══════════════════════════════════════════════════════════════════════════════ */
+
+/* The wash of colour behind the model: the picture of the shown model, in the manner of the
+   blog's eyecatches (calm-background.ts). It lies inside the virtual screen, under the canvas,
+   which comes after it in the page. Seen through a veil: strongest around the model and gone
+   by the frame, so the panels at the sides keep their ground and the dot grid shows through. */
+#calm-bg {
+    /* How much of the picture shows at its strongest */
+    --calm-strength: 0.75;
+    position: fixed;
+    top: var(--vs-top);
+    left: var(--vs-left);
+    right: var(--vs-right);
+    bottom: var(--vs-bottom);
+    z-index: 0;
+    pointer-events: none;
+    opacity: var(--calm-strength);
+    -webkit-mask-image: radial-gradient(ellipse 50% 58% at 50% 50%, #000 30%, rgba(0, 0, 0, 0.2) 62%, transparent 100%);
+    mask-image: radial-gradient(ellipse 50% 58% at 50% 50%, #000 30%, rgba(0, 0, 0, 0.2) 62%, transparent 100%);
+    transition: opacity var(--motion-wash) var(--ease-out-quint);
+}
+
+/* Low in the dark: the picture itself is painted dim and muted for the dark theme (calm.ts) */
+body.dark-mode #calm-bg {
+    --calm-strength: 0.9;
+}
+
+/* A model without a wash of its own */
+#calm-bg.calm-none {
+    opacity: 0;
+}
+
+/* Two layers, each filling the box whatever its shape: the lower one holds what shows,
+   the upper one fades the next picture in over it */
+#calm-bg canvas {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    /* Scaled up with its grain kept: smoothed, the picture would lose its paper */
+    image-rendering: pixelated;
+}
+
+#calm-bg .calm-top {
+    opacity: 0;
+    transition: opacity var(--motion-wash) var(--ease-out-quint);
+}
+
+/* With the theme, it changes as the page's ground does */
+#calm-bg[data-fade="theme"] .calm-top {
+    transition-duration: var(--motion-theme);
+}
+
+/* Reduced motion: the next picture is there at once */
+@media (prefers-reduced-motion: reduce) {
+    #calm-bg,
+    #calm-bg .calm-top {
+        transition: none;
+    }
+}
 
 #three-canvas {
     position: fixed;
@@ -711,6 +774,47 @@ body.dark-mode .panel:hover {
     animation: pulse 2.5s ease-in-out infinite;
 }
 
+/* The top page gives its small marks (the dots of the panel headers, the skill bars, the rule
+   of the career) the earth colours of the blog's eyecatches, one per kind of content, where
+   they were all blues. The blue stays for what leads somewhere: the headers, the links, their
+   arrows. Set on the sidebars, which only the top page has, so the other pages keep theirs. */
+#sidebar-l,
+#sidebar-r {
+    --earth-sage: #5f7a62;
+    --earth-ochre: #b8892b;
+    --earth-terracotta: #c0693f;
+    --earth-teal: #4a7d79;
+}
+
+/* Lighter in the dark, as the blue is */
+body.dark-mode #sidebar-l,
+body.dark-mode #sidebar-r {
+    --earth-sage: #a3b39c;
+    --earth-ochre: #d9aa4d;
+    --earth-terracotta: #d98a5f;
+    --earth-teal: #8fb3af;
+}
+
+/* SKILLS and WRITING */
+.dot.sage {
+    background: var(--earth-sage);
+}
+
+/* CAREER */
+.dot.ochre {
+    background: var(--earth-ochre);
+}
+
+/* WORK */
+.dot.terracotta {
+    background: var(--earth-terracotta);
+}
+
+/* MAKING */
+.dot.teal {
+    background: var(--earth-teal);
+}
+
 .dot.g {
     background: var(--accent-secondary);
 }
@@ -765,7 +869,7 @@ body.dark-mode .panel:hover {
 
 .skill-fill {
     height: 100%;
-    background: var(--accent-secondary);
+    background: var(--earth-sage, var(--accent-secondary));
     transition: width 0.8s;
 }
 
@@ -776,7 +880,7 @@ body.dark-mode .panel:hover {
 .career-entry {
     margin-bottom: calc(6 * var(--space-u));
     padding-left: calc(8 * var(--space-u));
-    border-left: 2px solid var(--accent);
+    border-left: 2px solid var(--earth-ochre, var(--accent));
 }
 
 .career-year {
@@ -1026,10 +1130,10 @@ body.dark-mode .panel:hover {
    WRITING
    ═══════════════════════════════════════════════════════════════════════════════ */
 
-/* Posts on /blog tagged おすすめ, written in by the build (blog/entrance.ts).
-   Without any, the panel opens on the link to /blog. */
+/* Posts of /blog, written in by the build (blog/entrance.ts): those tagged おすすめ, or the
+   newest one. While the blog has no post, the panel opens on the link to /blog. */
 #writing-picks {
-    margin-bottom: calc(2 * var(--space-u));
+    margin-bottom: calc(4 * var(--space-u));
 }
 
 #writing-picks:empty {
@@ -1066,6 +1170,57 @@ body.dark-mode .panel:hover {
     color: var(--txt-br);
     word-break: auto-phrase;
     transition: color var(--motion-out) var(--ease-out-quint);
+}
+
+/* A pick, as a small card: the eyecatch, the category and the date, the title */
+.writing-pick {
+    margin-bottom: calc(10 * var(--space-u));
+}
+
+/* The frame of the eyecatch, in its proportions, so the card keeps its height while the
+   picture loads. A post without an eyecatch has no frame: its card is the text alone. */
+.writing-pick-image {
+    display: block;
+    aspect-ratio: 1200 / 630;
+    overflow: hidden;
+    margin-bottom: calc(5 * var(--space-u));
+    border: 1px solid var(--border);
+    background: var(--bg);
+    transition: background-color var(--motion-theme) var(--ease-out-quint), border-color var(--motion-theme) var(--ease-out-quint);
+}
+
+.writing-pick-image img {
+    display: block;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    /* Eases both ways, as the eyecatches of /blog do */
+    transition: transform var(--motion-zoom) var(--ease-out-quint);
+}
+
+.writing-pick:hover .writing-pick-image img {
+    transform: scale(1.03);
+}
+
+.writing-pick-text {
+    display: block;
+    min-width: 0;
+}
+
+/* Above the title here, and in the colour of the supporting text: it is what tells the card's post apart */
+.writing-pick .writing-meta {
+    display: flex;
+    flex-wrap: wrap;
+    column-gap: 0.75em;
+    margin-top: 0;
+    margin-bottom: calc(2 * var(--space-u));
+    color: var(--txt);
+}
+
+/* A long word in a title or a category breaks rather than run out of the card */
+.writing-pick .writing-title,
+.writing-pick-cat {
+    overflow-wrap: anywhere;
 }
 
 /* The arrow (.title-arrow): → to the article here, ↗ to another site (new tab) */
@@ -1395,6 +1550,19 @@ body.dark-mode .panel:hover {
         height: 60vh;
     }
 
+    /* Behind the canvas at the top of the page, as tall as it. The model takes nearly the
+       whole width and no panel lies over it, so the wash runs out to the sides, and is gone
+       by the header above and the model selector below. */
+    #calm-bg {
+        /* Fainter than behind the panels' model: nothing here holds it back at the sides */
+        --calm-strength: 0.55;
+        position: absolute;
+        inset: 0 0 auto;
+        height: 60vh;
+        -webkit-mask-image: linear-gradient(to bottom, transparent, #000 24%, #000 70%, transparent);
+        mask-image: linear-gradient(to bottom, transparent, #000 24%, #000 70%, transparent);
+    }
+
     #overlay {
         position: relative;
         inset: auto;
@@ -1487,6 +1655,22 @@ body.dark-mode .panel:hover {
         order: 5;
         grid-column: 1 / -1;
         padding: 12px 14px;
+    }
+
+    /* A pick with its eyecatch beside the text, two fifths of the panel wide */
+    .writing-pick {
+        display: flex;
+        align-items: flex-start;
+        gap: 12px;
+    }
+
+    .writing-pick-image {
+        flex: 0 0 40%;
+        margin-bottom: 0;
+    }
+
+    .writing-pick-text {
+        flex: 1;
     }
 
     /* --- SKILLS panel compact --- */
@@ -1653,7 +1837,8 @@ body.dark-mode .panel:hover {
     }
 
     #scanlines,
-    #dither {
+    #dither,
+    #calm-bg {
         height: 70vh;
         height: 70svh;
     }
@@ -1746,6 +1931,11 @@ body.dark-mode .panel:hover {
     /* The view count (page-views.ts) is for the screen */
     [data-page-views] {
         display: none !important;
+    }
+
+    /* The wash behind the model is for the screen too */
+    #calm-bg {
+        display: none;
     }
 
     body:is(.blog-page, .hire-page, .work-page, .things-page, .not-found-page) :is(#scanlines, #dither) {

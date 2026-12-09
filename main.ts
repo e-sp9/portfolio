@@ -15,6 +15,7 @@ import { MODEL_ENTER_SCALE, modelTransitionProgress } from './model-transition';
 import { createRenderLoop } from './render-loop';
 import './theme-switch';
 import { hideInitialLoader } from './loader';
+import { initCalmBackground } from './calm-background';
 
 const MAX_PIXEL_RATIO = 2;
 
@@ -62,6 +63,9 @@ interface ModelTransition {
         targetOffset: ViewOffset;
     } | null;
 }
+
+// The wash of colour behind the model, one per model (calm-background.ts)
+const calm = initCalmBackground(document.getElementById('calm-bg'), MODELS.map(model => model.path));
 
 const modelCache = new Map<ModelDef, CachedModel>();
 const pendingModels = new Map<ModelDef, Promise<CachedModel>>();
@@ -234,6 +238,7 @@ function showModel(next: CachedModel) {
     const first = shown === null;
     shown?.root.removeFromParent();
     shown = next;
+    calm.show(next.def.path);
     next.root.scale.setScalar(next.scale * MODEL_ENTER_SCALE);
     scene.add(next.root);
     const target = measureFraming();
@@ -506,6 +511,7 @@ function animate(t: number, delta: number) {
 // ═══════════════════════════════════════════════════════════════════════════════
 
 function applySceneTheme(isDarkMode: boolean) {
+    calm.setTheme(isDarkMode);
     renderDirty = true;
     // Update Three.js materials and lighting for theme
     if (!ambientLight) return; // Three.js not initialized yet
@@ -534,6 +540,8 @@ document.documentElement.classList.remove('dark-init');
 // ═══════════════════════════════════════════════════════════════════════════════
 
 function start() {
+    // Made while the first model loads, so the wash comes in with the model
+    calm.prepare(MODELS[0]!.path);
     try {
         initThree();
     } catch (error) {
