@@ -16,6 +16,7 @@ import { createRenderLoop } from './render-loop';
 import { attachMarquee } from './marquee';
 import './theme-switch';
 import { hideInitialLoader } from './loader';
+import { initCalmBackground } from './calm-background';
 
 const MAX_PIXEL_RATIO = 2;
 
@@ -63,6 +64,9 @@ interface ModelTransition {
         targetOffset: ViewOffset;
     } | null;
 }
+
+// The wash of colour behind the model, one per model (calm-background.ts)
+const calm = initCalmBackground(document.getElementById('calm-bg'), MODELS.map(model => model.path));
 
 const modelCache = new Map<ModelDef, CachedModel>();
 const pendingModels = new Map<ModelDef, Promise<CachedModel>>();
@@ -117,7 +121,9 @@ function initThree() {
     // Scene & Environment
     scene = new THREE.Scene();
     createEnvironment();
+    // The wash goes with the model: hidden while the model cannot be drawn
     canvas.addEventListener('webglcontextlost', () => {
+        calm.setHidden(true);
         scene.environment = null;
         environmentTarget?.dispose();
         environmentTarget = null;
@@ -125,6 +131,7 @@ function initThree() {
     canvas.addEventListener('webglcontextrestored', () => {
         createEnvironment();
         renderDirty = true;
+        calm.setHidden(false);
     });
 
     // Camera
@@ -238,6 +245,7 @@ function showModel(next: CachedModel) {
     const first = shown === null;
     shown?.root.removeFromParent();
     shown = next;
+    calm.show(next.def.path);
     next.root.scale.setScalar(next.scale * MODEL_ENTER_SCALE);
     scene.add(next.root);
     const target = measureFraming();
@@ -573,6 +581,7 @@ function animate(t: number, delta: number) {
 // ═══════════════════════════════════════════════════════════════════════════════
 
 function applySceneTheme(isDarkMode: boolean) {
+    calm.setTheme(isDarkMode);
     renderDirty = true;
     // Update Three.js materials and lighting for theme
     if (!ambientLight) return; // Three.js not initialized yet
@@ -601,10 +610,14 @@ document.documentElement.classList.remove('dark-init');
 // ═══════════════════════════════════════════════════════════════════════════════
 
 function start() {
+    // Made while the first model loads, so the wash comes in with the model
+    calm.prepare(MODELS[0]!.path);
     try {
         initThree();
     } catch (error) {
         console.error('3D initialization error:', error);
+        // No model will show, so neither will its wash
+        calm.destroy();
         modelLoadError = 'unavailable';
         hideStartupLoader();
         updateModelHud();

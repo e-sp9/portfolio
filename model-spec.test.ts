@@ -415,11 +415,18 @@ test('no spec while the first model loads, when it fails, when a switch fails (t
         await page.locator('#model-retry').click();
         await page.locator('#model-label').filter({ hasText: MODELS[0]!.label }).waitFor();
         expect(await spec(page)).toMatchObject({ visible: true, text: line(0) });
-        // A switch that fails: the new model's line at once, then the shown one's again
-        await page.route('**' + MODELS[1]!.path, route => route.abort(), { times: 1 });
+        // A switch that fails: the new model's line at once, then the shown one's again. The
+        // request fails only once the line is read: failing at once, it could beat the read.
+        let failSwitch!: () => void;
+        const switchFailing = new Promise<void>((resolve) => { failSwitch = resolve; });
+        await page.route('**' + MODELS[1]!.path, async (route) => {
+            await switchFailing;
+            await route.abort();
+        }, { times: 1 });
         const failure = page.waitForEvent('requestfailed', request => request.url().endsWith(MODELS[1]!.path));
         await page.locator('#model-next').click();
         expect((await spec(page)).text).toBe(line(1));
+        failSwitch();
         await failure;
         await page.waitForFunction(() => !document.getElementById('model-label')!.classList.contains('loading'));
         expect(await spec(page)).toMatchObject({ visible: true, text: line(0), offset: 0 });
