@@ -14,7 +14,8 @@ const test = base.extend<{ home: string }>({
     baseURL: async ({ home }, use) => use(home),
 });
 
-const initialModelPath = MODELS[0]!.path;
+const initialModel = MODELS[0]!;
+const initialModelPath = initialModel.path;
 
 test('header navigation works while the first model is pending', async ({ page }) => {
     let release!: () => void;
@@ -67,7 +68,7 @@ test('the first model can be retried without blocking the rest of the site', asy
     const retryResponse = page.waitForResponse(response => response.url().endsWith(initialModelPath));
     await retry.click();
     expect((await retryResponse).ok()).toBe(true);
-    await expect(page.locator('#model-label')).toHaveText('GAME BOY COLOR');
+    await expect(page.locator('#model-label')).toHaveText(initialModel.label);
     await expect(page.locator('#model-count')).toHaveText(/^1\/\d+$/);
     await expect(page.locator('#loader')).toBeHidden();
     await expect(retry).toBeHidden();
@@ -79,7 +80,7 @@ test('the first model can be retried without blocking the rest of the site', asy
 test('normal startup dismisses the loader after loading the default model', async ({ page }) => {
     await page.goto('/');
     await expect(page.locator('#loader')).toBeHidden();
-    await expect(page.locator('#model-label')).toHaveText('GAME BOY COLOR');
+    await expect(page.locator('#model-label')).toHaveText(initialModel.label);
     await expect(page.getByRole('button', { name: 'Retry model load' })).toBeHidden();
 });
 

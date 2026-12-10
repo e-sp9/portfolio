@@ -11,16 +11,17 @@ export interface ModelDef {
     /** Label shown in the footer model selector */
     label: string;
     /**
-     * Year and hardware, read in the spec window under the selector (marquee.ts):
-     * the year it came out (Japan), the CPU at its top clock, the screen and one
-     * feature, true of every revision of the model
+     * Year and three facts, read in the spec window under the selector (marquee.ts).
+     * A console: the year it came out (Japan), the CPU at its top clock, the screen
+     * and one feature, true of every revision of the model. What I make myself:
+     * the year I designed it, and what sets it apart.
      */
-    spec: readonly [year: string, cpu: string, screen: string, feature: string];
+    spec: readonly [year: string, first: string, second: string, third: string];
     /** Y-axis correction so the model faces the camera (radians) */
     rotationY?: number;
     /** Normalized size on screen — largest dimension in world units (default 1.5) */
     fit?: number;
-    /** How far below the default angle the camera looks up at the model (radians, default 0) */
+    /** How far below the default angle the camera looks up at the model (radians, default 0); negative looks down on it */
     lookUp?: number;
     /**
      * How far below the usual height the model floats (world units, default 0).
@@ -33,8 +34,20 @@ export interface ModelDef {
 /** Open clamshells: from a little below, so the upper screen faces the camera too */
 const CLAMSHELL_LOOK_UP = 12 * Math.PI / 180;
 
-// In the order I played them. The sinks center each clamshell's whole turn in the frame at 1440×900.
+/**
+ * The keyboard, from above: its key planes lean 50 degrees away from each
+ * other, so from the default angle they are seen edge on. 17 degrees down puts
+ * the camera 23 degrees up, where the design's own pictures are taken from.
+ */
+const KEYBOARD_LOOK_DOWN = 17 * Math.PI / 180;
+
+// What I am making first, then the consoles in the order I played them.
+// The sinks center each clamshell's whole turn in the frame at 1440×900.
 export const MODELS: ModelDef[] = [
+    {
+        path: '/models/meshopt/omnis.glb', label: 'OMNIS KEYBOARD', fit: 1.35, lookUp: -KEYBOARD_LOOK_DOWN,
+        spec: ['2026', '37 KEYS', '50 DEG TENT', '55MM TRACKBALL'],
+    },
     {
         path: '/models/meshopt/gbc.glb', label: 'GAME BOY COLOR', fit: 1.35,
         spec: ['1998', 'SHARP SM83 8.4MHz', '160x144 TFT', '56 COLORS'],

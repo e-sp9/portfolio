@@ -52,13 +52,25 @@ Required secrets, the microCMS webhook, and token permissions are described in
 ## 3D models
 
 Models are not sculpted in a DCC tool — each one is built in code with three.js math,
-using proportions measured from reference photos of the real hardware, then exported
-to `.glb` with glTF Transform:
+then exported to `.glb` with glTF Transform. The consoles use proportions measured from
+reference photos of the real hardware. The first model, the Omnis keyboard I am making,
+is built from the dimensions of its own design
+([e-sp9/omnis-keyboard](https://github.com/e-sp9/omnis-keyboard), version A-5.5.0-35deg),
+read off its printable parts into [scripts/omnis-a550.json](scripts/omnis-a550.json):
 
 ```bash
+bun scripts/generate-omnis.ts # -> public/models/meshopt/omnis.glb
 bun scripts/generate-gbc.ts   # -> public/models/meshopt/gbc.glb
 bun scripts/generate-gbasp.ts # -> public/models/meshopt/gbasp.glb
 bun scripts/generate-ds.ts   # -> public/models/meshopt/ds.glb
+```
+
+When the keyboard's design changes, read the dimensions again from a checkout of it
+(the script checks every STL against the hashes the design records, and stops if the
+parts no longer fit together the way the model expects):
+
+```bash
+bun scripts/extract-omnis.ts <path to omnis-keyboard>/case/a <commit>
 ```
 
 The viewer ([main.ts](main.ts)) replaces the materials in the `.glb` and draws edge
@@ -75,7 +87,8 @@ entry to [models.ts](models.ts) — it joins the rotation and the footer model s
 in list order (the first entry is shown on load). `lookUp` lowers the camera for that
 model, so it is seen from a little below, and `sink` lowers the model so its whole turn
 stays inside the frame (the open clamshells use both; [view.test.ts](view.test.ts) checks
-every model through a full turn).
+every model through a full turn). A negative `lookUp` raises the camera: the keyboard is
+seen from above, where its tented key planes show.
 
 ## Things
 

@@ -1,6 +1,7 @@
 import { expect, test } from 'bun:test';
 import { chromium, type Browser, type BrowserContextOptions, type Page } from '@playwright/test';
 import { instrumentHomeScript, startHomeTestServer } from './home-test-server';
+import { MODELS } from './models';
 import { FLOAT, POLAR, SPEC_GAP } from './view';
 
 /** What the page draws, read back from the canvas in CSS px from the canvas's top left */
@@ -138,6 +139,14 @@ async function next(page: Page) {
     await page.waitForFunction((last) => !['LOADING...', last].includes(document.getElementById('model-label')!.textContent!), label);
 }
 
+/** Steps from the first model to the one named `label` */
+async function show(page: Page, label: string) {
+    const steps = MODELS.findIndex((def) => def.label === label);
+    expect(steps).toBeGreaterThanOrEqual(0);
+    for (let k = 0; k < steps; k++) await next(page);
+    expect(await page.locator('#model-label').textContent()).toBe(label);
+}
+
 // At 1x, which software WebGL draws in a fraction of the time
 const phone = { isMobile: true, hasTouch: true };
 
@@ -181,6 +190,9 @@ test('the model is drawn for the canvas as shown, whatever the height of the win
 
 test('crossing between 768px and 769px frames the view for the layout, and back as it was', async () => {
     await withPage({ width: 768, height: 1024 }, {}, async (page) => {
+        // A model narrow enough to stand between the sidebars at 769px, where the desktop
+        // layout frames a model by the height alone and the wide ones reach under them
+        await show(page, 'GAME BOY COLOR');
         const mobile = await framing(page);
         expect(mobile.offsetY).not.toBeNull();
         expectInRoom(mobile);
@@ -207,8 +219,9 @@ test('crossing between 768px and 769px frames the view for the layout, and back 
 
 test('held sideways, wider than 768px, a phone shows every model between the header, the spec window over the model name and the sidebars, turned and tilted', async () => {
     await withPage({ width: 844, height: 390 }, phone, async (page) => {
-        for (let k = 0; k < 6; k++) {
+        for (let k = 0; k < MODELS.length; k++) {
             if (k > 0) await next(page);
+            expect(await page.locator('#model-label').textContent()).toBe(MODELS[k]!.label);
             const shown = await framing(page);
             expect(shown.offsetY).not.toBeNull();
             expectInRoom(shown);
@@ -225,8 +238,7 @@ test('held sideways, wider than 768px, a phone shows every model between the hea
 
 test('at 2x, turned 60° to 90° either way and tilted as far as it goes, the 3DS keeps 1px clear of the header and the bottom edge at either end of its bob', async () => {
     await withPage({ width: 375, height: 667 }, { ...phone, deviceScaleFactor: 2 }, async (page) => {
-        for (let k = 0; k < 4; k++) await next(page);
-        expect(await page.locator('#model-label').textContent()).toBe('NINTENDO 3DS');
+        await show(page, 'NINTENDO 3DS');
         await framing(page);
         // Looking up at the top of the bob, where its near top corners rise most (75° in review),
         // and looking down at the bottom of it

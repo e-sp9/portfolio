@@ -1,9 +1,11 @@
 import { expect, test } from 'bun:test';
 import { chromium, type Page } from 'playwright';
 import index from './index.html';
+import { MODELS } from './models';
 
 async function modelBrightness(page: Page) {
-    const screenshot = await page.screenshot({ clip: { x: 260, y: 45, width: 380, height: 500 }, timeout: 60_000 });
+    // Where the first model, the keyboard, is drawn at 900×600
+    const screenshot = await page.screenshot({ clip: { x: 240, y: 150, width: 420, height: 220 }, timeout: 60_000 });
     return page.evaluate(async (png) => {
         const image = await createImageBitmap(await (await fetch(`data:image/png;base64,${png}`)).blob());
         const canvas = new OffscreenCanvas(image.width, image.height);
@@ -41,7 +43,7 @@ test('home model reflections recover after WebGL context restoration', async () 
             await page.route('https://**/*', route => route.abort());
             await page.addInitScript(() => localStorage.setItem('portfolio-theme', 'dark'));
             await page.goto(server.url.href);
-            await page.getByText('GAME BOY COLOR', { exact: true }).waitFor();
+            await page.getByText(MODELS[0]!.label, { exact: true }).waitFor();
             await page.locator('#loader').waitFor({ state: 'hidden' });
             await page.evaluate(async () => {
                 for (let frame = 0; frame < 60; frame++) await new Promise(requestAnimationFrame);

@@ -1,6 +1,6 @@
 /**
- * Geometry helpers shared by the handheld model generators
- * (generate-gbc.ts, generate-gbasp.ts, generate-ds.ts).
+ * Geometry helpers shared by the model generators
+ * (generate-gbc.ts, generate-gbasp.ts, generate-ds.ts and the others).
  *
  * The portfolio viewer (main.ts) replaces the materials and draws
  * EdgesGeometry lines with an 8-degree threshold, so:
@@ -215,6 +215,52 @@ export function polygon(
     const v = to3d(p); positions.push(v.x, v.y, v.z); normals.push(normal.x, normal.y, normal.z);
   }
   return indexedGeometry(positions, normals, faces.flat());
+}
+
+/**
+ * Flat face over a loop of corners in space, counterclockwise seen from
+ * `normal`, with optional holes. The corners are used as given, so faces
+ * built from the same ones join edge to edge (a polyhedron's faces, a wall
+ * around a hole).
+ */
+export function planarFace(loop: THREE.Vector3[], normal: THREE.Vector3, holes: THREE.Vector3[][] = []): THREE.BufferGeometry {
+  const ex = new THREE.Vector3().crossVectors(normal, Math.abs(normal.z) < 0.9 ? new THREE.Vector3(0, 0, 1) : new THREE.Vector3(1, 0, 0)).normalize();
+  const ey = new THREE.Vector3().crossVectors(normal, ex);
+  const flat = (p: THREE.Vector3) => new THREE.Vector2(p.dot(ex), p.dot(ey));
+  const faces = THREE.ShapeUtils.triangulateShape(loop.map(flat), holes.map(h => h.map(flat)));
+  const points = [...loop, ...holes.flat()];
+  return indexedGeometry(points.flatMap(p => [p.x, p.y, p.z]), points.flatMap(() => [normal.x, normal.y, normal.z]), faces.flat());
+}
+
+/**
+ * Flat quads from loop `a` to loop `b` (as many points, closed unless
+ * `open`), each with its own normal, so every fold between them draws. With
+ * `a` counterclockwise seen from `b`'s side the quads face outward; `inward`
+ * turns them to face in (the wall of a hole).
+ */
+export function band(a: THREE.Vector3[], b: THREE.Vector3[], { open = false, inward = false } = {}): THREE.BufferGeometry {
+  const positions: number[] = [], normals: number[] = [], indices: number[] = [];
+  for (let i = 0; i < (open ? a.length - 1 : a.length); i++) {
+    const j = (i + 1) % a.length;
+    const n = new THREE.Vector3().subVectors(a[j]!, a[i]!).cross(new THREE.Vector3().subVectors(b[i]!, a[i]!)).normalize();
+    if (inward) n.negate();
+    const at = positions.length / 3;
+    for (const p of [a[i]!, a[j]!, b[j]!, b[i]!]) { positions.push(p.x, p.y, p.z); normals.push(n.x, n.y, n.z); }
+    indices.push(at, at + 1, at + 2, at, at + 2, at + 3);
+  }
+  return indexedGeometry(positions, normals, indices);
+}
+
+/** The mirror image in x: a left part made into the right one. */
+export function mirroredX(g: THREE.BufferGeometry): THREE.BufferGeometry {
+  const m = g.clone();
+  for (const name of ['position', 'normal']) {
+    const attr = m.getAttribute(name);
+    for (let i = 0; i < attr.count; i++) attr.setX(i, -attr.getX(i));
+  }
+  const idx = m.index!;
+  for (let i = 0; i < idx.count; i += 3) { const b = idx.getX(i + 1); idx.setX(i + 1, idx.getX(i + 2)); idx.setX(i + 2, b); }
+  return m;
 }
 
 /** Flat cap: a fan when the outline is convex and whole, earcut otherwise. */

@@ -76,6 +76,9 @@ async function withHome(options: BrowserContextOptions, run: (page: Page) => Pro
     }
 }
 
+/** The camera angles of the first two models: the keyboard is seen from above, the next model from the default angle */
+const [firstLookUp, secondLookUp] = MODELS.map(def => def.lookUp ?? 0) as [number, number, ...number[]];
+
 const waitForModel = (page: Page, index: number) =>
     page.locator('#model-label').filter({ hasText: MODELS[index]!.label }).waitFor({ timeout: 15_000 });
 const sample = (page: Page, time: number) =>
@@ -97,7 +100,9 @@ test('next and previous replace the visible model with a centered 350ms EaseOutQ
         const midpoint = await sample(page, 1 + elapsed);
         expect(midpoint.poses).toEqual({ [second]: expect.objectContaining({ x: 0, z: 0 }) });
         expect(midpoint.poses[second]!.scale).toBeCloseTo(0.85 + 0.15 * eased, 12);
-        expect(midpoint.lookUp).toBeCloseTo(MODELS[1]!.lookUp! * eased, 12);
+        // From the first model's angle toward the second's, with the scale
+        expect(firstLookUp).not.toBe(secondLookUp);
+        expect(midpoint.lookUp).toBeCloseTo(firstLookUp + (secondLookUp - firstLookUp) * eased, 12);
 
         await press(page, 'prev');
         await waitForModel(page, 0);
@@ -107,7 +112,7 @@ test('next and previous replace the visible model with a centered 350ms EaseOutQ
         const reversing = await sample(page, 1.14);
         expect(reversing.poses).toEqual({ [first]: expect.objectContaining({ x: 0, z: 0, id: initial.id }) });
         expect(reversing.poses[first]!.scale).toBeCloseTo(0.85 + 0.15 * eased, 12);
-        expect(reversing.lookUp).toBeCloseTo(midpoint.lookUp * (1 - eased), 12);
+        expect(reversing.lookUp).toBeCloseTo(midpoint.lookUp + (firstLookUp - midpoint.lookUp) * eased, 12);
         expect((await sample(page, 1.40)).poses[first]!.scale).toBeLessThan(1);
         expect((await sample(page, 1.43)).poses).toEqual({ [first]: initial });
         expect((await sample(page, 1.80)).poses).toEqual({ [first]: initial });
@@ -160,7 +165,7 @@ test('pending model loads can be overtaken and reused without another request', 
             await waitForModel(page, 1);
             const loaded = await sample(page, 3);
             expect(loaded.poses[second]).toMatchObject({ x: 0, scale: 1, edge: 0x222222 });
-            expect(loaded.lookUp).toBe(MODELS[1]!.lookUp!);
+            expect(loaded.lookUp).toBe(secondLookUp);
             expect(loaded.renders).toBe(settled.renders + 1);
             expect((await sample(page, 4)).renders).toBe(loaded.renders);
             await press(page, 'prev');
@@ -188,9 +193,10 @@ test('pending model loads can be overtaken and reused without another request', 
 
 test('mobile framing eases from the current projection and lands at the new model’s fit', async () => {
     await withHome({ viewport: { width: 375, height: 812 }, reducedMotion: 'no-preference' }, async page => {
+        // The keyboard, wide and low, then the Game Boy Color, narrow and tall
         const first = (await sample(page, 0)).framing;
-        expect(first.zoom).toBeCloseTo(1.387, 2);
-        expect(first.offsetY).toBeCloseTo(-44.8, 0);
+        expect(first.zoom).toBeCloseTo(0.970, 2);
+        expect(first.offsetY).toBeCloseTo(-14.6, 0);
         expect((await sample(page, 0.36)).framing).toEqual(first);
 
         await press(page, 'next');
@@ -210,8 +216,8 @@ test('mobile framing eases from the current projection and lands at the new mode
         expect((await sample(page, 2)).framing).toEqual(first);
         expect((await sample(page, 2.07)).framing.zoom).toBeCloseTo(middle.zoom, 12);
         const settled = (await sample(page, 2.36)).framing;
-        expect(settled.zoom).toBeCloseTo(1.306, 2);
-        expect(settled.offsetY).toBeCloseTo(-21.5, 0);
+        expect(settled.zoom).toBeCloseTo(1.387, 2);
+        expect(settled.offsetY).toBeCloseTo(-44.8, 0);
         expect(middle.zoom).toBeCloseTo(first.zoom + (settled.zoom - first.zoom) * eased, 12);
         expect(middle.offsetY).toBeCloseTo(first.offsetY! + (settled.offsetY! - first.offsetY!) * eased, 12);
 
