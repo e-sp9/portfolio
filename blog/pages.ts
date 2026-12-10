@@ -198,6 +198,13 @@ const WORK_AND_HIRE = `<nav class="article-more" aria-label="Work and hire">
             </a>
         </nav>`;
 
+/**
+ * Back to the list, above the post and again below the older and newer posts, where a reader who has
+ * finished it looks for the way on. A plain link in the same tab, without rel="noreferrer", so the move
+ * is counted as one within the site. The arrow and its space are not read: the link is "ALL POSTS".
+ */
+const BACK_TO_LIST = '<a class="blog-link blog-back" href="/blog"><span aria-hidden="true">&#x2190; </span>ALL POSTS</a>';
+
 /** The ID of every post with its title, which links between posts are resolved by */
 export function postTitles(posts: Post[]): Map<string, string> {
     return new Map(posts.map((p) => [p.id, p.title]));
@@ -246,7 +253,7 @@ export async function renderPost(posts: Post[], index: number, previews: Readonl
     })}`,
         image: shared ? { ...shared, alt: post.title } : undefined,
         main: `        <div class="blog-head">
-            <a class="blog-link" href="/blog">&#x2190; ALL POSTS</a>
+            ${BACK_TO_LIST}
             <div class="blog-sub">
                 <span class="blog-count">POST ${pad(posts.length - index)} / ${pad(posts.length)}</span>
             </div>
@@ -269,6 +276,10 @@ ${body}
             ${neighbour(posts[index + 1], 'prev')}
             ${neighbour(posts[index - 1], 'next')}
         </nav>
+
+        <div class="article-back">
+            ${BACK_TO_LIST}
+        </div>
 
         ${WORK_AND_HIRE}`,
     }));

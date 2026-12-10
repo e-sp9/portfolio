@@ -195,6 +195,7 @@ describe.each(themes)('%s theme', (theme) => {
                     scrollWidth: document.documentElement.scrollWidth,
                     clientWidth: document.documentElement.clientWidth,
                     nav: box('.article-nav').toJSON() as DOMRect,
+                    back: box('.article-back').toJSON() as DOMRect,
                     more: box('.article-more').toJSON() as DOMRect,
                     footer: box('#exp-footer').toJSON() as DOMRect,
                     links: links.map(link => ({
@@ -206,10 +207,11 @@ describe.each(themes)('%s theme', (theme) => {
                 };
             });
             expect(layout.scrollWidth).toBe(layout.clientWidth);
-            // As wide as the older and newer posts, 28px below them, and above the footer
+            // As wide as the older and newer posts, 28px below them and the way back to the list (← ALL POSTS), and above the footer
             expect(layout.more.left).toBeCloseTo(layout.nav.left, 1);
             expect(layout.more.right).toBeCloseTo(layout.nav.right, 1);
-            expect(Math.round(layout.more.top - layout.nav.bottom)).toBe(28);
+            expect(layout.back.top).toBeGreaterThan(layout.nav.bottom);
+            expect(Math.round(layout.more.top - layout.back.bottom)).toBe(28);
             expect(layout.footer.top).toBeGreaterThan(layout.more.bottom);
             const [work, hire] = layout.links;
             expect(layout.links.map(link => link.text)).toEqual(['WORK → 仕事の事例', 'HIRE → 仕事の依頼窓口']);
