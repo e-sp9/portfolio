@@ -121,6 +121,10 @@ const FEEDBACK: Record<string, Feedback[]> = {
         { hover: '.blog-pagination a', property: 'color, border-color', rest: '0.3s, 0.3s', hovered: '0.04s, 0.04s' },
         { hover: '.blog-link', property: 'color', rest: '0.3s', hovered: '0.04s' },
     ],
+    '/blog/post-1': [
+        { hover: '.blog-head .blog-back', property: 'color', rest: '0.3s', hovered: '0.04s' },
+        { hover: '.article-back .blog-back', property: 'color', rest: '0.3s', hovered: '0.04s' },
+    ],
     '/work': [
         { hover: '.case', target: '.case-link', property: 'color', rest: '0.3s', hovered: '0.04s' },
         { hover: '.case', target: '.title-arrow', pseudo: '::after', property: 'transform', rest: '0.3s', hovered: '0.12s' },

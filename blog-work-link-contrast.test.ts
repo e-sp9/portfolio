@@ -16,9 +16,12 @@ const workPath = '/work/staffing-db';
 const links = [
     [postPath, '.article-body a'],
     ['/blog', '.blog-link'],
-    [postPath, '.blog-link'],
+    [postPath, '.blog-head .blog-back'],
+    [postPath, '.article-back .blog-back'],
     [workPath, '.work-link'],
 ] as const;
+/** ← ALL POSTS keeps its colour on hover in the dark theme too, and underlines (blog.css .blog-back) */
+const holdsColour = (selector: string) => selector.endsWith('.blog-back');
 const states = ['rest', 'hover', 'focus'] as const;
 const html = (content: string) => new Response(content, { headers: { 'Content-Type': 'text/html; charset=utf-8' } });
 const serveWork = (request: Request) => workResponse(request, async () => SEED.works);
@@ -133,14 +136,14 @@ for (const [path, selector] of links) {
                         await Promise.all(el.getAnimations().map(animation => animation.finished));
                     });
                     const contrast = await minimumContrast(page, link, selector);
-                    if (theme === 'light' || state !== 'hover' || selector === '.article-body a') {
+                    if (theme === 'light' || state !== 'hover' || selector === '.article-body a' || holdsColour(selector)) {
                         expect(contrast).toBeGreaterThanOrEqual(4.5);
                     }
-                    if (theme === 'light' && state === 'hover') {
+                    if ((theme === 'light' || holdsColour(selector)) && state === 'hover') {
                         expect(await link.evaluate(el => getComputedStyle(el).textDecorationLine)).toBe('underline');
                     }
                     if (theme === 'dark') {
-                        const expected = state === 'hover' ? 'rgb(59, 130, 246)' : 'rgb(96, 165, 250)';
+                        const expected = state === 'hover' && !holdsColour(selector) ? 'rgb(59, 130, 246)' : 'rgb(96, 165, 250)';
                         expect(await link.evaluate(el => getComputedStyle(el).color)).toBe(expected);
                     }
                 } finally {
