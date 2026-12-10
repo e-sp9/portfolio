@@ -330,13 +330,85 @@ describe('the wash on the top page', () => {
         }
     }, 120_000);
 
+    test.each([
+        { width: 1280, height: 800 },
+        { width: 900, height: 700 },
+    ])('lies under the spec window (PR #158), which stays readable over the wash of every model in both themes at $width × $height', async ({ width, height }) => {
+        const { page, errors, close } = await openHome({ width, height, reducedMotion: 'reduce' });
+        try {
+            // Above the wash, in the same part of the frame: the wash is still there under it, faint
+            const stack = await page.evaluate(() => {
+                const spec = document.getElementById('model-spec')!.getBoundingClientRect();
+                const wash = document.getElementById('calm-bg')!.getBoundingClientRect();
+                return {
+                    inside: spec.left >= wash.left && spec.right <= wash.right && spec.top >= wash.top && spec.bottom <= wash.bottom,
+                    order: [getComputedStyle(document.getElementById('calm-bg')!).zIndex, getComputedStyle(document.getElementById('model-spec')!).zIndex],
+                    ground: getComputedStyle(document.getElementById('model-spec')!).backgroundColor,
+                };
+            });
+            expect(stack).toEqual({ inside: true, order: ['0', '9'], ground: 'rgb(255, 255, 255)' });
+            for (const dark of [false, true]) {
+                if (dark) {
+                    await page.locator('#theme-toggle').click();
+                    await page.locator('#calm-bg[data-fade="theme"]').waitFor({ state: 'attached' });
+                }
+                for (let step = 0; step < MODELS.length; step++) {
+                    // Round the rotation: from the last model in the light, the first in the dark
+                    const index = (dark ? step : step + 1) % MODELS.length;
+                    if (!(dark && step === 0)) await page.locator('#model-next').click();
+                    await page.locator('#model-label').filter({ hasText: new RegExp(`^${MODELS[index]!.label}$`) }).waitFor();
+                    await page.locator(`#calm-bg[data-palette="${paletteOf(index)}"]`).waitFor({ state: 'attached' });
+                    await page.locator('#model-spec:not(.off)').waitFor();
+                    const measured = await textContrasts(page, { within: '#model-spec' });
+                    const kinds = [...measured.keys()].join(' | ');
+                    expect(kinds).toContain('spec-tag');
+                    expect(kinds).toContain('spec-item');
+                    for (const [key, { contrast }] of measured) {
+                        const at = `${dark ? 'dark' : 'light'} ${paletteOf(index)}: ${key}`;
+                        expect({ at, readable: contrast >= 4.5, contrast }).toEqual({ at, readable: true, contrast });
+                    }
+                }
+            }
+            expect(errors).toEqual([]);
+        } finally {
+            await close();
+        }
+    }, 180_000);
+
+    test('quick presses with the keyboard and the pointer end with the model, its spec (PR #158) and its wash together', async () => {
+        const { page, errors, close } = await openHome();
+        try {
+            const next = page.locator('#model-next');
+            await next.focus();
+            // Two with Enter, one click forward and one back, while the models are still loading
+            await page.keyboard.press('Enter');
+            await page.keyboard.press('Enter');
+            await next.click();
+            await page.locator('#model-prev').click();
+            await page.locator('#model-label').filter({ hasText: new RegExp(`^${MODELS[2]!.label}$`) }).waitFor();
+            await page.locator(`#calm-bg[data-palette="${paletteOf(2)}"]`).waitFor({ state: 'attached' });
+            await page.locator('#model-spec:not(.off) .spec-item').first().filter({ hasText: MODELS[2]!.spec[0] }).waitFor();
+            // Nothing that came back late changes any of them
+            await page.waitForTimeout(800);
+            await settle(page);
+            expect(await page.locator('#model-label').textContent()).toBe(MODELS[2]!.label);
+            expect(await page.locator('#calm-bg').getAttribute('data-palette')).toBe(paletteOf(2));
+            expect(await page.locator('.spec-item').allTextContents()).toEqual([...MODELS[2]!.spec]);
+            expectColour((await look(page)).top, expectedMean(2, false));
+            expect(errors).toEqual([]);
+        } finally {
+            await close();
+        }
+    }, 120_000);
+
     test('goes while the WebGL context is lost, and comes back with the model', async () => {
         const { page, errors, close } = await openHome({ reducedMotion: 'reduce' });
         try {
             const shown = () => page.locator('#calm-bg').evaluate((root) => getComputedStyle(root).visibility);
             expect(await shown()).toBe('visible');
             const seen = await page.locator('#three-canvas').evaluate(async (canvas) => {
-                const visibility = () => getComputedStyle(document.getElementById('calm-bg')!).visibility;
+                // The wash, and the spec window (PR #158), which the loss leaves as it is
+                const visibility = () => [getComputedStyle(document.getElementById('calm-bg')!).visibility, getComputedStyle(document.getElementById('model-spec')!).visibility].join(' ');
                 const extension = (canvas as HTMLCanvasElement).getContext('webgl2')!.getExtension('WEBGL_lose_context')!;
                 const lost = new Promise((resolve) => canvas.addEventListener('webglcontextlost', resolve, { once: true }));
                 extension.loseContext();
@@ -350,7 +422,7 @@ describe('the wash on the top page', () => {
                 await restored;
                 return { whileLost, stillLost, restored: visibility() };
             });
-            expect(seen).toEqual({ whileLost: 'hidden', stillLost: 'hidden', restored: 'visible' });
+            expect(seen).toEqual({ whileLost: 'hidden visible', stillLost: 'hidden visible', restored: 'visible visible' });
             // The same picture as before
             expect(await page.locator('#calm-bg').getAttribute('data-palette')).toBe(paletteOf(0));
             expectColour((await look(page)).top, expectedMean(0, false));
@@ -614,17 +686,19 @@ interface Measured {
 }
 
 /**
- * The lowest contrast of each run of text in the sidebars, or in `within` alone, against what
- * is behind it: the panel, and through it the wash. By the kind of text (its class), its colour
- * and its size. The ink is hidden without moving anything, the page is captured, and every pixel
- * under the text is compared. Only what shows is measured: the sidebars scroll.
+ * The lowest contrast of each run of text in the sidebars, or in `within` alone (in them, or the
+ * spec window under the model), against what is behind it: the panel, and through it the wash.
+ * By the kind of text (its class), its colour and its size. The ink is hidden without moving
+ * anything, the page is captured, and every pixel under the text is compared. Only what shows is
+ * measured: the sidebars scroll.
  */
 async function textContrasts(page: Page, { within, style = '' }: { within?: string; style?: string } = {}): Promise<Map<string, Measured>> {
     const { runs, clip } = await page.evaluate((within) => {
         const runs: { key: string; ink: string; large: boolean; boxes: { x: number; y: number; right: number; bottom: number }[] }[] = [];
         const roots = within ? [document.querySelector(within)!] : ['sidebar-l', 'sidebar-r'].map((id) => document.getElementById(id)!);
         for (const root of roots) {
-            const sidebar = root.closest('#sidebar-l, #sidebar-r')!;
+            // What the text shows through: its sidebar, which scrolls, or the element itself
+            const sidebar = root.closest('#sidebar-l, #sidebar-r') ?? root;
             const frame = sidebar.getBoundingClientRect();
             const texts = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
             for (let node = texts.nextNode(); node; node = texts.nextNode()) {
@@ -648,7 +722,7 @@ async function textContrasts(page: Page, { within, style = '' }: { within?: stri
         return { runs, clip };
     }, within);
     if (runs.length === 0) throw new Error(`No text shows ${within ? `in ${within}` : 'in the sidebars'}`);
-    const backdrop = await page.screenshot({ animations: 'disabled', clip: clip ?? undefined, style: `#sidebar-l *, #sidebar-r * { color: transparent !important; } ${style}` });
+    const backdrop = await page.screenshot({ animations: 'disabled', clip: clip ?? undefined, style: `#sidebar-l *, #sidebar-r *, #model-spec * { color: transparent !important; } ${style}` });
     const lowest = await page.evaluate(async ({ png, runs, origin }) => {
         const image = await createImageBitmap(new Blob([Uint8Array.from(atob(png), (char) => char.charCodeAt(0))], { type: 'image/png' }));
         const context = new OffscreenCanvas(image.width, image.height).getContext('2d')!;
