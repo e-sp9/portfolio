@@ -10,6 +10,12 @@ export interface ModelDef {
     path: string;
     /** Label shown in the footer model selector */
     label: string;
+    /**
+     * Year and hardware, read in the spec window under the selector (marquee.ts):
+     * the year it came out (Japan), the CPU at its top clock, the screen and one
+     * feature, true of every revision of the model
+     */
+    spec: readonly [year: string, cpu: string, screen: string, feature: string];
     /** Y-axis correction so the model faces the camera (radians) */
     rotationY?: number;
     /** Normalized size on screen — largest dimension in world units (default 1.5) */
@@ -29,10 +35,28 @@ const CLAMSHELL_LOOK_UP = 12 * Math.PI / 180;
 
 // In the order I played them. The sinks center each clamshell's whole turn in the frame at 1440×900.
 export const MODELS: ModelDef[] = [
-    { path: '/models/meshopt/gbc.glb', label: 'GAME BOY COLOR', fit: 1.35 },
-    { path: '/models/meshopt/gbasp.glb', label: 'GAME BOY ADVANCE SP', fit: 1.4, lookUp: CLAMSHELL_LOOK_UP, sink: 0.076 },
-    { path: '/models/meshopt/ds.glb', label: 'NINTENDO DS', fit: 1.34, lookUp: CLAMSHELL_LOOK_UP, sink: 0.098 },
-    { path: '/models/meshopt/dsi.glb', label: 'NINTENDO DSi', fit: 1.25, lookUp: CLAMSHELL_LOOK_UP, sink: 0.098 },
-    { path: '/models/meshopt/3ds.glb', label: 'NINTENDO 3DS', fit: 1.22, lookUp: CLAMSHELL_LOOK_UP, sink: 0.098 },
-    { path: '/models/meshopt/psp.glb', label: 'PSP', fit: 1.45 },
+    {
+        path: '/models/meshopt/gbc.glb', label: 'GAME BOY COLOR', fit: 1.35,
+        spec: ['1998', 'SHARP SM83 8.4MHz', '160x144 TFT', '56 COLORS'],
+    },
+    {
+        path: '/models/meshopt/gbasp.glb', label: 'GAME BOY ADVANCE SP', fit: 1.4, lookUp: CLAMSHELL_LOOK_UP, sink: 0.076,
+        spec: ['2003', 'ARM7TDMI 16.78MHz', '240x160 TFT', 'CLAMSHELL'],
+    },
+    {
+        path: '/models/meshopt/ds.glb', label: 'NINTENDO DS', fit: 1.34, lookUp: CLAMSHELL_LOOK_UP, sink: 0.098,
+        spec: ['2004', 'ARM9 67MHz', 'DUAL 256x192 TFT', 'TOUCHSCREEN'],
+    },
+    {
+        path: '/models/meshopt/dsi.glb', label: 'NINTENDO DSi', fit: 1.25, lookUp: CLAMSHELL_LOOK_UP, sink: 0.098,
+        spec: ['2008', 'ARM9 134MHz', 'DUAL 256x192 TFT', '2 CAMERAS'],
+    },
+    {
+        path: '/models/meshopt/3ds.glb', label: 'NINTENDO 3DS', fit: 1.22, lookUp: CLAMSHELL_LOOK_UP, sink: 0.098,
+        spec: ['2011', 'DUAL ARM11 268MHz', '800x240 3D', 'CIRCLE PAD'],
+    },
+    {
+        path: '/models/meshopt/psp.glb', label: 'PSP', fit: 1.45,
+        spec: ['2004', 'MIPS R4000 333MHz', '480x272 TFT', 'UMD DRIVE'],
+    },
 ];

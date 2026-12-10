@@ -107,6 +107,13 @@
             <button class="model-btn" id="model-next" aria-label="Next model">&#9654;</button>
         </div>
 
+        <!-- Model Spec: the selected model's year and hardware (models.ts), one line moved as a
+             marquee where it does not fit (marquee.ts). main.ts fills it and shows it. -->
+        <div id="model-spec" hidden>
+            <span class="spec-tag">Spec</span>
+            <span class="spec-window"><span class="spec-text"></span></span>
+        </div>
+
         <!-- Mobile Content Area (wraps sidebars for mobile stacking) -->
         <div class="mobile-content">
             <!-- Left Sidebar -->

@@ -1,7 +1,7 @@
 import { expect, test } from 'bun:test';
 import { chromium, type Browser, type BrowserContextOptions, type Page } from '@playwright/test';
 import { instrumentHomeScript, startHomeTestServer } from './home-test-server';
-import { FLOAT, POLAR } from './view';
+import { FLOAT, POLAR, SPEC_GAP } from './view';
 
 /** What the page draws, read back from the canvas in CSS px from the canvas's top left */
 interface Framing {
@@ -12,8 +12,10 @@ interface Framing {
     offsetY: number | null;
     /** Where any pixel of the model is drawn, or null without one */
     drawn: { left: number; right: number; top: number; bottom: number } | null;
-    /** The room around the model on the canvas: below the header, above the model selector, between the sidebars */
+    /** The room around the model on the canvas: below the header, above the model selector and the spec window, between the sidebars */
     room: { top: number; bottom: number; left: number; right: number };
+    /** Where the spec window starts, from the canvas's top */
+    specTop: number;
 }
 
 // Exposes main.ts's renderer and camera: finishes the drag's inertia as animate() would;
@@ -59,8 +61,10 @@ window.__framing = (bob = 0) => {
         box: { width: box.width, height: box.height }, buffer: [c.width, c.height], zoom: camera.zoom,
         offsetY: camera.view && camera.view.enabled ? camera.view.offsetY : null,
         drawn: x1 < 0 ? null : { left: x0 * sx, right: (x1 + 1) * sx, top: y0 * sy, bottom: (y1 + 1) * sy },
+        specTop: rect('model-spec').top - box.top,
         room: {
-            top: document.getElementById('exp-header').offsetHeight, bottom: Math.min(box.height, rect('model-selector').top - box.top),
+            top: document.getElementById('exp-header').offsetHeight,
+            bottom: Math.min(box.height, rect('model-selector').top - box.top, rect('model-spec').top - box.top),
             left: Math.max(0, ...bars.filter((r) => r.right <= box.width / 2).map((r) => r.right - box.left)),
             right: Math.min(box.width, ...bars.filter((r) => r.left >= box.width / 2).map((r) => r.left - box.left)),
         },
@@ -183,10 +187,15 @@ test('crossing between 768px and 769px frames the view for the layout, and back 
         await page.setViewportSize({ width: 769, height: 1024 });
         await page.waitForTimeout(300);
         const desktop = await framing(page);
-        // Framed by frameZoom for the virtual screen, which leaves a screen this tall as it is
-        expect(desktop.offsetY).toBeNull();
+        // Framed by frameView for the virtual screen above the spec window, which stands in it
+        // over the 40px band: the view rises by half of what the window takes, unzoomed on a
+        // screen this tall, and the model keeps clear of the window
+        expect(desktop.offsetY).toBeGreaterThan(0);
+        expect(desktop.offsetY!).toBeCloseTo((desktop.box.height - 40 - (desktop.specTop - SPEC_GAP)) / 2, 6);
         expect(desktop.zoom).toBe(1);
         expect(desktop.box.height).toBe(1024);
+        expectInRoom(desktop);
+        expect(desktop.drawn!.bottom).toBeLessThanOrEqual(desktop.specTop - SPEC_GAP);
         await page.setViewportSize({ width: 768, height: 1024 });
         await page.waitForTimeout(300);
         const back = await framing(page);
@@ -196,7 +205,7 @@ test('crossing between 768px and 769px frames the view for the layout, and back 
     });
 }, 60_000);
 
-test('held sideways, wider than 768px, a phone shows every model between the header, the model name and the sidebars, turned and tilted', async () => {
+test('held sideways, wider than 768px, a phone shows every model between the header, the spec window over the model name and the sidebars, turned and tilted', async () => {
     await withPage({ width: 844, height: 390 }, phone, async (page) => {
         for (let k = 0; k < 6; k++) {
             if (k > 0) await next(page);
