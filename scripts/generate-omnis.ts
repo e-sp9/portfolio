@@ -20,8 +20,9 @@
  *     1.75u click keys, and the voice key beside the upper one, 2 mm lower;
  *   - the fixing pins' heads and the cable opening at the back.
  * The case is hollow and clear in the viewer, so nothing inside is built and
- * no two faces share a plane: the case is open under the plate and onto the
- * base, and the window and the wells are holes in its faces.
+ * no two faces share a plane: the case is open under the plate and where it
+ * stands on the base (its underside shows only past the base's top), and the
+ * window and the wells are holes in its faces.
  *
  * Built in mm for the left hand in the design's desk coordinates (x toward
  * the other hand, y away from the user, z up); the right hand is the mirror
@@ -118,9 +119,22 @@ function buildCase() {
     .filter((f) => f.name !== 'seam' && f.name !== 'bottom')
     .map((f) => planarFace(f.loop.map((i) => corners[i]!), v3(f.normal),
       f.name === 'facet' ? [windowLoop] : f.name === 'back' ? [usbLoop(usb.y)] : []));
-  add('case', 'case', merged([...faces, band(usbLoop(usb.y - usb.depth), usbLoop(usb.y), { inward: true })]), 'both');
+  // Its underside shows where it reaches past the base's top: along the outer side and the back
+  const below = outside(caseFoot(), baseTop());
+  const down = new THREE.Vector3(0, 0, -1), at = (loop: THREE.Vector2[]) => loop.map((p) => new THREE.Vector3(p.x, p.y, design.base.height));
+  const underside = below.loops.map((loop) => planarFace(at(loop), down, below.hole ? [at(below.hole)] : []));
+  add('case', 'case', merged([...faces, ...underside, band(usbLoop(usb.y - usb.depth), usbLoop(usb.y), { inward: true })]), 'both');
   add('usb_ports', 'dark', planarFace(usbLoop(usb.y - usb.depth), new THREE.Vector3(0, 1, 0)), 'joined');
 }
+
+/** Where the case stands on the base: the outline of its bottom face, counterclockwise seen from above. */
+function caseFoot(): THREE.Vector2[] {
+  const corners = design.case.vertices;
+  return design.case.faces.find((f) => f.name === 'bottom')!.loop.map((i) => v2(corners[i]![0], corners[i]![1])).reverse();
+}
+
+/** The outline of the base's flat top, inside its bevel. */
+const baseTop = () => insetOutline(design.base.outline.map(([x, y]) => v2(x, y)), design.base.bevel);
 
 /** The outline of rectangles that overlap, sides along the axes: one loop, counterclockwise. */
 function unionOutline(rects: { x0: number; x1: number; y0: number; y1: number }[]): THREE.Vector2[] {
@@ -267,11 +281,9 @@ function buildBase() {
   const { height, bevel } = design.base;
   const outline = design.base.outline.map(([x, y]) => v2(x, y));
   const at = (pts: THREE.Vector2[], z: number) => pts.map((p) => new THREE.Vector3(p.x, p.y, z));
-  const foot = at(outline, 0), shoulder = at(outline, height - bevel), top = insetOutline(outline, bevel);
+  const foot = at(outline, 0), shoulder = at(outline, height - bevel), top = baseTop();
   // Its top shows where the case does not stand on it: in front and toward the other hand
-  const corners = design.case.vertices;
-  const stands = design.case.faces.find((f) => f.name === 'bottom')!.loop.map((i) => v2(corners[i]![0], corners[i]![1])).reverse();
-  const shown = outside(top, stands);
+  const shown = outside(top, caseFoot());
   const up = new THREE.Vector3(0, 0, 1);
   add('base', 'base', merged([
     planarFace(foot, new THREE.Vector3(0, 0, -1)), band(foot, shoulder), band(shoulder, at(top, height)),
@@ -342,9 +354,11 @@ function buildKeys() {
 // ─── The corners ─────────────────────────────────────────────────────────────
 
 /**
- * The dial: a disc lying level, knurled with saw teeth. Each tooth draws one
- * line, where its flank ends and the next begins: 48 lines stay apart on
- * screen, where the two folds of a V-shaped tooth would run into a dark band.
+ * The dial: a disc lying level, knurled with saw teeth. A tooth's two folds,
+ * at its tip and at its root, stand at one bearing, where its flank ends and
+ * the next begins: 48 teeth draw 96 upright lines in 48 pairs, which stay
+ * apart on screen, where the folds of V-shaped teeth, every other one at a
+ * tip and a root round the rim, would run into a dark band.
  */
 function buildDial() {
   const d = design.dial;
@@ -516,14 +530,17 @@ function pose(list: Piece[]): Part[] {
   });
 }
 
-/** Colors (silver case, black base, keys and ball) are for other glTF viewers; the portfolio uses `role`. */
+/**
+ * Colors (silver case, black base, keys and ball) are for other glTF viewers;
+ * the portfolio uses `role`. Grays only, red, green and blue alike.
+ */
 const MATERIALS: MaterialDefs = {
-  case: { color: srgb(0xbdbbb8), metallic: 0.80, roughness: 0.60, role: 'shell' },   // the case and the plate
+  case: { color: srgb(0xbbbbbb), metallic: 0.80, roughness: 0.60, role: 'shell' },   // the case and the plate
   base: { color: srgb(0x161616), metallic: 0.00, roughness: 0.90, role: 'rubber' },
-  caps: { color: srgb(0x262627), metallic: 0.00, roughness: 0.55, role: 'button' },
-  ball: { color: srgb(0x202021), metallic: 0.00, roughness: 0.40, role: 'lens' },
-  trim: { color: srgb(0x262627), metallic: 0.00, roughness: 0.55, role: 'button' },  // the cup, the left panel, the dial, the pins
-  dark: { color: srgb(0x0e0e10), metallic: 0.05, roughness: 0.60, role: 'cavity' },
+  caps: { color: srgb(0x262626), metallic: 0.00, roughness: 0.55, role: 'button' },
+  ball: { color: srgb(0x202020), metallic: 0.00, roughness: 0.40, role: 'lens' },
+  trim: { color: srgb(0x262626), metallic: 0.00, roughness: 0.55, role: 'button' },  // the cup, the left panel, the dial, the pins
+  dark: { color: srgb(0x0e0e0e), metallic: 0.05, roughness: 0.60, role: 'cavity' },
 };
 
 if (import.meta.main) {

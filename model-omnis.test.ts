@@ -14,8 +14,8 @@ const design = await Bun.file('scripts/omnis-a550.json').json() as {
     source: { repository: string; commit: string; model: string; fingerprint: string; files: number };
     size: { width: number; depth: number; height: number; depthWithPins: number };
     deck: { tilt: number; slope: number };
-    case: { vertices: V3[] };
-    base: { outline: [number, number][] };
+    case: { vertices: V3[]; faces: { name: string; loop: number[] }[] };
+    base: { height: number; outline: [number, number][] };
     keys: { plate: { name: string }[]; corner: { name: string; kind: string; x: number; y: number; width: number; depth: number }[] };
     facet: { yaw: number; elevation: number; origin: V3; x: V3; y: V3; z: V3 };
     ball: { diameter: number; centre: V3; protrusion: number; cupOpening: number };
@@ -369,6 +369,83 @@ describe('Omnis keyboard (A-5.5.0-35deg)', () => {
         }
     });
 
+    test('every material is a gray, its red, green and blue alike', async () => {
+        const glb = await Bun.file(PATH).arrayBuffer();
+        const json = JSON.parse(new TextDecoder().decode(new Uint8Array(glb, 20, new DataView(glb).getUint32(12, true)))) as {
+            materials: { name: string; pbrMetallicRoughness: { baseColorFactor: number[] } }[];
+        };
+        expect(json.materials.map((m) => m.name).sort()).toEqual(['ball', 'base', 'caps', 'case', 'dark', 'trim']);
+        for (const { name, pbrMetallicRoughness: { baseColorFactor: [r, g, b] } } of json.materials) {
+            expect([name, Math.abs(r! - g!) < 1e-9, Math.abs(g! - b!) < 1e-9]).toEqual([name, true, true]);
+        }
+    });
+
+    test('from below, the case\'s underside shows where it reaches past the base, 5.6 mm above the desk, and nothing is open', () => {
+        for (const m of model.meshes) (m.material as THREE.Material).side = THREE.DoubleSide;
+        const ray = new THREE.Raycaster();
+        const desk = bounds('base_l').min.y;
+        /** What a line straight up from under the desk at (x, y) of the left hand's desk coordinates meets first, and how high */
+        const fromBelow = (x: number, y: number, mirror = false) => {
+            ray.set(stands([x, y, -20], mirror).divideScalar(MM), new THREE.Vector3(0, 1, 0));
+            const hit = ray.intersectObjects(model.meshes, false)[0];
+            return hit && { name: hit.object.name, height: Number((hit.point.y * MM - desk).toFixed(3)) };
+        };
+        // Along the outer side and the back, the case reaches 1.5 mm past the base's top
+        for (const [hand, mirror] of [['l', false], ['r', true]] as const) {
+            for (const [x, y] of [[0, 0], [20, 44]]) {
+                expect([hand, x, y, fromBelow(x!, y!, mirror)]).toEqual([hand, x, y, { name: `case_${hand}`, height: design.base.height }]);
+            }
+            // Under the base, the base's foot
+            expect(fromBelow(50, 0, mirror)).toEqual({ name: `base_${hand}`, height: 0 });
+        }
+        // Everywhere under the case or the base, a line up meets one of them first
+        const foot = design.case.faces.find((f) => f.name === 'bottom')!.loop.map((i) => design.case.vertices[i]!);
+        const within = (loop: readonly (readonly number[])[], x: number, y: number) => {
+            const sense = Math.sign(loop.reduce((sum, p, i) => sum + p[0]! * loop[(i + 1) % loop.length]![1]! - loop[(i + 1) % loop.length]![0]! * p[1]!, 0));
+            return loop.every((p, i) => {
+                const q = loop[(i + 1) % loop.length]!, length = Math.hypot(q[0]! - p[0]!, q[1]! - p[1]!);
+                return sense * ((q[0]! - p[0]!) * (y - p[1]!) - (q[1]! - p[1]!) * (x - p[0]!)) / length > 0.2;
+            });
+        };
+        let checked = 0;
+        const open: string[] = [];
+        for (let x = -2; x <= 110; x += 2) for (let y = -56; y <= 46; y += 2) {
+            if (!within(foot, x, y) && !within(design.base.outline, x, y)) continue;
+            const hit = fromBelow(x, y);
+            if (!hit || !['case_l', 'base_l'].includes(hit.name)) open.push(`${x},${y}: ${hit?.name}`);
+            checked++;
+        }
+        expect(open).toEqual([]);
+        expect(checked).toBeGreaterThan(2000);
+        // The underside and the base's top lie in one plane, side by side
+        const underside = triangles(part('case_l')).filter(({ t, n }) => n.z === 0 && n.y < -1 + 1e-9 && Math.abs(t.a.y - desk - design.base.height) < 1e-3);
+        expect(underside.reduce((sum, { area }) => sum + area, 0)).toBeGreaterThan(100);
+        expect(coplanarOverlaps(model.scene)).toEqual([]);
+    });
+
+    test('no triangle is flat to a line or a point, and every normal is a unit vector, on flat parts the face\'s own', () => {
+        // The plate is left out: a few of its sides, read off the printed part, fold by up to about 2 degrees across their corners
+        const flat = new Set(['pins', 'usb_ports', 'cup', 'corner_panel', 'dial', 'corner_switches', ...HANDS.flatMap((h) => ['case', 'base', 'wells'].map((n) => `${n}_${h}`))]);
+        const out: string[] = [];
+        for (const mesh of model.meshes) {
+            const position = mesh.geometry.getAttribute('position'), normal = mesh.geometry.getAttribute('normal'), idx = mesh.geometry.index!;
+            const corner = (i: number) => new THREE.Vector3().fromBufferAttribute(position, i).multiplyScalar(MM);
+            const n = (i: number) => new THREE.Vector3().fromBufferAttribute(normal, i);
+            for (let i = 0; i < normal.count; i++) {
+                if (Math.abs(n(i).length() - 1) > 1e-4) out.push(`${mesh.name}: normal ${i} is ${n(i).length()} long`);
+            }
+            for (let i = 0; i < idx.count; i += 3) {
+                const t = new THREE.Triangle(corner(idx.getX(i)), corner(idx.getX(i + 1)), corner(idx.getX(i + 2)));
+                if (t.getArea() < 1e-3) out.push(`${mesh.name}: triangle ${i / 3} of ${t.getArea()} mm²`);
+                else if (flat.has(mesh.name)) {
+                    const face = t.getNormal(new THREE.Vector3());
+                    for (let k = 0; k < 3; k++) if (n(idx.getX(i + k)).dot(face) < 1 - 1e-4) out.push(`${mesh.name}: triangle ${i / 3} faces away from its normals`);
+                }
+            }
+        }
+        expect(out).toEqual([]);
+    });
+
     test('no two faces lie in one plane over each other', () => {
         expect(coplanarOverlaps(model.scene)).toEqual([]);
     });
@@ -385,7 +462,7 @@ describe('Omnis keyboard (A-5.5.0-35deg)', () => {
         expect(lines('key_click1')).toBe(4 * ring);
         expect(lines('key_voice')).toBe(3 * ring);
         expect(lines('keys_c0_l')).toBe(3 * 4 * ring);
-        // The dial: the rims of its two faces, and a line down each of its 48 teeth, where a flank ends and the next begins
+        // The dial: the rims of its two faces, and two lines down each of its 48 teeth, at its tip and at its root, both where a flank ends and the next begins
         const dial = new THREE.EdgesGeometry(part('dial').geometry, 8).getAttribute('position');
         let upright = 0;
         for (let i = 0; i < dial.count; i += 2) if (Math.abs(dial.getY(i) - dial.getY(i + 1)) * MM > 5) upright++;

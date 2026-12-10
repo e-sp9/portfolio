@@ -470,7 +470,7 @@ test('with reduced motion the line stands still and reads whole, also when the s
             lines: Math.round(view.clientHeight / parseFloat(getComputedStyle(view).lineHeight)),
         }));
         const page = await open(browser, origin, { reducedMotion: 'reduce' });
-        for (const index of [0, 1, 2, 3, 4, 5]) {
+        for (const index of MODELS.keys()) {
             if (index) await page.locator('#model-next').click();
             await page.waitForTimeout(MARQUEE.startDelay * 1000 + 400);
             const s = await spec(page);
@@ -505,7 +505,7 @@ test('with reduced motion the line stands still and reads whole, also when the s
 
         // On a phone the same
         const phone = await open(browser, origin, { viewport: { width: 375, height: 667 }, reducedMotion: 'reduce' });
-        for (const index of [0, 1, 2, 3, 4, 5]) {
+        for (const index of MODELS.keys()) {
             if (index) await phone.locator('#model-next').click();
             await phone.locator('#model-label').filter({ hasText: MODELS[index]!.label }).waitFor({ timeout: 30_000 });
             expect(await whole(phone)).toEqual({ width: true, height: true, lines: 2 });

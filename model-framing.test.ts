@@ -1,8 +1,9 @@
 import { expect, test } from 'bun:test';
 import { chromium, type Browser, type BrowserContextOptions, type Page } from '@playwright/test';
 import { instrumentHomeScript, startHomeTestServer } from './home-test-server';
+import * as THREE from 'three';
 import { MODELS } from './models';
-import { FLOAT, POLAR, SPEC_GAP } from './view';
+import { CAMERA, FLOAT, POLAR, ROOM, SPEC_GAP, frameView } from './view';
 
 /** What the page draws, read back from the canvas in CSS px from the canvas's top left */
 interface Framing {
@@ -216,6 +217,66 @@ test('crossing between 768px and 769px frames the view for the layout, and back 
         expectSameDrawing(mobile, back);
     });
 }, 60_000);
+
+test('on the desktop layout the keyboard keeps clear of the sidebars where they leave it little room, and back as it was across 768px; with room enough, the height alone frames it', async () => {
+    await withPage({ width: 768, height: 1024 }, {}, async (page) => {
+        expect(await page.locator('#model-label').textContent()).toBe('OMNIS KEYBOARD');
+        const mobile = await framing(page);
+        expect(mobile.offsetY).not.toBeNull();
+        expectInRoom(mobile);
+        /** The view the virtual screen's frame alone gives (frameView, as for the consoles) */
+        const byHeight = (f: Framing) => frameView(f.box.height, f.room.top, f.specTop - SPEC_GAP);
+        // The user's own polar angle, before the keyboard's lookUp: as the camera stands, not dragged
+        const own = new THREE.Spherical().setFromVector3(new THREE.Vector3(...CAMERA.desktop.position)).phi;
+        for (const [width, height] of [[769, 1024], [768, 1024], [769, 800], [1001, 700]] as const) {
+            await page.setViewportSize({ width, height });
+            await page.waitForTimeout(300);
+            const shown = await framing(page);
+            expectInRoom(shown);
+            if (width === 768) {
+                // Back as it was before 769px
+                expect(shown.zoom).toBeCloseTo(mobile.zoom, 6);
+                expect(shown.offsetY!).toBeCloseTo(mobile.offsetY!, 6);
+                expectSameDrawing(mobile, shown);
+                continue;
+            }
+            // Smaller than the height alone would make it, in the same place: the view centered on the frame above the spec window
+            const frame = byHeight(shown);
+            expect(shown.zoom).toBeLessThan(frame.zoom - 0.05);
+            expect(shown.offsetY!).toBeCloseTo(-frame.shift, 6);
+            // Through a whole turn as shown, ROOM.gap clear of the sidebars, and turned up or down as far as it goes,
+            // ROOM.edge, give or take the pixel of the edge lines and their antialiasing past the vertices
+            const views = Array.from({ length: 24 }, (_, k) => k * 15 * Math.PI / 180).flatMap((theta, k) => [
+                { theta, phi: own, gap: ROOM.gap - 1 },
+                ...(k % 2 ? [] : [{ theta, phi: POLAR.min, gap: ROOM.edge - 1 }, { theta, phi: POLAR.max, gap: ROOM.edge - 1 }]),
+            ]);
+            const shots = await page.evaluate((views) => views.map(({ theta, phi }) => {
+                const probe = window as unknown as { __orbit(theta: number, phi: number): void; __framing(): Framing };
+                probe.__orbit(theta, phi);
+                return probe.__framing();
+            }), views);
+            const near = shots.flatMap(({ drawn, room }, k) => {
+                const sides = { left: drawn!.left - room.left, right: room.right - drawn!.right };
+                return Object.entries(sides).filter(([, gap]) => gap < views[k]!.gap).map(([side, gap]) => `${width}×${height} at ${views[k]!.theta.toFixed(2)}, ${views[k]!.phi.toFixed(2)}: ${side} ${gap}px clear`);
+            });
+            expect(near).toEqual([]);
+            // As large as the sidebars let it be: its widest turn as shown comes within a few px of ROOM.gap
+            const closest = Math.min(...shots.filter((_, k) => views[k]!.phi === own).flatMap(({ drawn, room }) => [drawn!.left - room.left, room.right - drawn!.right]));
+            expect(closest).toBeLessThan(ROOM.gap + 4);
+            await page.evaluate((own) => (window as unknown as { __orbit(theta: number, phi: number): void }).__orbit(0, own), own);
+        }
+        // Where the sidebars leave it room, as large as before: the frame alone frames it
+        for (const [width, height] of [[1280, 720], [1440, 900], [1920, 1080], [2560, 1600]] as const) {
+            await page.setViewportSize({ width, height });
+            await page.waitForTimeout(300);
+            const wide = await framing(page);
+            expectInRoom(wide);
+            const frame = byHeight(wide);
+            expect([width, height, wide.zoom]).toEqual([width, height, expect.closeTo(frame.zoom, 6)]);
+            expect(wide.offsetY!).toBeCloseTo(-frame.shift, 6);
+        }
+    });
+}, 240_000);
 
 test('held sideways, wider than 768px, a phone shows every model between the header, the spec window over the model name and the sidebars, turned and tilted', async () => {
     await withPage({ width: 844, height: 390 }, phone, async (page) => {

@@ -207,6 +207,18 @@ export function fitToRoom({ shown, tilted }: ModelReach, height: number, fov: nu
     return { zoom, shift: THREE.MathUtils.clamp(centered, lowest, highest) };
 }
 
+/**
+ * The largest camera zoom at which a model of `reach` keeps clear of the
+ * sidebars on a desktop canvas `height` px tall seen through `fov`, the
+ * sidebars `side` px either way of its middle: as shown, its whole turn
+ * ROOM.gap from them, and turned up or down as far as it goes, ROOM.edge
+ * (for a model with clearSidebars).
+ */
+export function sidebarZoom({ shown, tilted }: ModelReach, height: number, fov: number, side: number) {
+    const focal = height / 2 / Math.tan(THREE.MathUtils.degToRad(fov / 2));
+    return Math.min((side - ROOM.gap) / (focal * shown.side), (side - ROOM.edge) / (focal * tilted.side));
+}
+
 /** Centers `model` on the turntable and faces it to the camera. Returns the scale that gives it its fit. */
 export function placeModel(model: THREE.Object3D, def: ModelDef) {
     const box = new THREE.Box3().setFromObject(model);

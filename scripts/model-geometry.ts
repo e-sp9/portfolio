@@ -236,17 +236,25 @@ export function planarFace(loop: THREE.Vector3[], normal: THREE.Vector3, holes: 
  * Flat quads from loop `a` to loop `b` (as many points, closed unless
  * `open`), each with its own normal, so every fold between them draws. With
  * `a` counterclockwise seen from `b`'s side the quads face outward; `inward`
- * turns them to face in (the wall of a hole).
+ * turns them to face in (the wall of a hole). Where the loops meet at a
+ * point, the quad on either side of it is a triangle, and one between two
+ * such points is left out.
  */
 export function band(a: THREE.Vector3[], b: THREE.Vector3[], { open = false, inward = false } = {}): THREE.BufferGeometry {
   const positions: number[] = [], normals: number[] = [], indices: number[] = [];
   for (let i = 0; i < (open ? a.length - 1 : a.length); i++) {
     const j = (i + 1) % a.length;
-    const n = new THREE.Vector3().subVectors(a[j]!, a[i]!).cross(new THREE.Vector3().subVectors(b[i]!, a[i]!)).normalize();
+    const corners = [a[i]!, a[j]!, b[j]!, b[i]!].filter((p, k, all) => p.distanceToSquared(all[(k + 3) % 4]!) > 1e-18);
+    if (corners.length < 3) continue;
+    const [p, q] = corners as [THREE.Vector3, THREE.Vector3];
+    const n = new THREE.Vector3().subVectors(q, p).cross(new THREE.Vector3().subVectors(corners.at(-1)!, p));
+    if (n.lengthSq() < 1e-24) continue;
+    n.normalize();
     if (inward) n.negate();
     const at = positions.length / 3;
-    for (const p of [a[i]!, a[j]!, b[j]!, b[i]!]) { positions.push(p.x, p.y, p.z); normals.push(n.x, n.y, n.z); }
-    indices.push(at, at + 1, at + 2, at, at + 2, at + 3);
+    for (const c of corners) { positions.push(c.x, c.y, c.z); normals.push(n.x, n.y, n.z); }
+    indices.push(at, at + 1, at + 2);
+    if (corners.length === 4) indices.push(at, at + 2, at + 3);
   }
   return indexedGeometry(positions, normals, indices);
 }

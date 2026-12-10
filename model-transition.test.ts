@@ -251,3 +251,30 @@ test('mobile framing eases from the current projection and lands at the new mode
         expect(lowMiddle.offsetY).toBeCloseTo(resized.offsetY! + (lowSettled.offsetY! - resized.offsetY!) * eased, 12);
     });
 }, 60_000);
+
+test('on a narrow desktop screen the zoom eases between the keyboard, kept clear of the sidebars, and the next model, framed by the height', async () => {
+    await withHome({ viewport: { width: 769, height: 1024 }, reducedMotion: 'no-preference' }, async page => {
+        const first = (await sample(page, 0)).framing;
+        expect((await sample(page, 0.36)).framing).toEqual(first);
+        // Smaller than the screen's frame alone would make it (zoom 1 at 1024px tall)
+        expect(first.zoom).toBeLessThan(0.7);
+        expect(first.offsetY).not.toBeNull();
+
+        await press(page, 'next');
+        await waitForModel(page, 1);
+        expect((await sample(page, 1)).framing).toEqual(first);
+        const middle = (await sample(page, 1.07)).framing;
+        const settled = (await sample(page, 1.36)).framing;
+        const eased = 1 - (1 - 0.07 / 0.35) ** 5;
+        // The frame stays where it is; only the size changes
+        expect(settled).toEqual({ zoom: 1, offsetY: first.offsetY });
+        expect(middle.zoom).toBeCloseTo(first.zoom + (settled.zoom - first.zoom) * eased, 12);
+        expect(middle.offsetY).toBe(first.offsetY);
+
+        await press(page, 'prev');
+        await waitForModel(page, 0);
+        expect((await sample(page, 2)).framing).toEqual(settled);
+        expect((await sample(page, 2.07)).framing.zoom).toBeCloseTo(settled.zoom + (first.zoom - settled.zoom) * eased, 12);
+        expect((await sample(page, 2.36)).framing).toEqual(first);
+    });
+}, 60_000);

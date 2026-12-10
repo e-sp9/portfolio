@@ -1,6 +1,6 @@
 // Bun Snapshot v1, https://bun.sh/docs/test/snapshots
 
-exports[`OMNIS KEYBOARD shares only identical vertex accessors and decodes like the unshared export 1`] = `"cf2546de5d6a0f9480158dd59a31c61788f276b894e98def12069a36b5ee0931"`;
+exports[`OMNIS KEYBOARD shares only identical vertex accessors and decodes like the unshared export 1`] = `"54ac3caab3b62fe25b9481c75712d0a783998d3a98ae07bb5512f2226eb2fa0d"`;
 
 exports[`GAME BOY COLOR shares only identical vertex accessors and decodes like the unshared export 1`] = `"6621962831dcc26f20dac26a6b35abefdd14e7d294c2508cb8693774789a3535"`;
 

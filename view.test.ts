@@ -4,7 +4,7 @@ import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
 import { ConvexHull } from 'three/examples/jsm/math/ConvexHull.js';
 import { MODELS } from './models';
-import { CAMERA, FLOAT, FRAME_SHARE, LOW_HEIGHT, MOBILE_BP, POLAR, ROOM, SPEC_GAP, fitToRoom, frameView, frameZoom, placeModel, turnProfile, turnReach, type Room } from './view';
+import { CAMERA, FLOAT, FRAME_SHARE, LOW_HEIGHT, MOBILE_BP, POLAR, ROOM, SPEC_GAP, fitToRoom, frameView, frameZoom, placeModel, sidebarZoom, turnProfile, turnReach, type Room } from './view';
 
 type View = (typeof CAMERA)[keyof typeof CAMERA];
 
@@ -13,9 +13,10 @@ type View = (typeof CAMERA)[keyof typeof CAMERA];
  * where the model must stay on it, in px from the canvas's top: on desktop,
  * inside the virtual screen's band (style.css --vs-top / --vs-bottom), above
  * the spec window (bottomBand); on mobile and low screens, in the room main.ts
- * measures from the page.
+ * measures from the page. `sidebars`: on desktop, how far the sidebars leave
+ * the middle free either way, which keeps a model with clearSidebars smaller.
  */
-interface Screen { w: number; h: number; canvasH: number; view: View; band?: [number, number]; room?: Room }
+interface Screen { w: number; h: number; canvasH: number; view: View; band?: [number, number]; room?: Room; sidebars?: number }
 
 /** The canvas's height on mobile (style.css): 70svh held upright, 60vh sideways */
 const mobileCanvas = (w: number, h: number) => h * (h >= w ? 0.7 : 0.6);
@@ -147,8 +148,11 @@ type Placed = (typeof placed)[number];
 
 /** The camera main.ts frames for `model` on `screen` */
 function frame(model: Placed, screen: Screen) {
-    const { w, canvasH, view, band, room } = screen;
-    const { zoom, shift } = room ? fitToRoom(model.seen.get(view)!.reach, canvasH, view.fov, room) : frameView(canvasH, band![0], band![1]);
+    const { w, canvasH, view, band, room, sidebars } = screen;
+    const reach = model.seen.get(view)!.reach;
+    const framed = room ? fitToRoom(reach, canvasH, view.fov, room) : frameView(canvasH, band![0], band![1]);
+    const shift = framed.shift;
+    const zoom = !room && sidebars && model.def.clearSidebars ? Math.min(framed.zoom, sidebarZoom(reach, canvasH, view.fov, sidebars)) : framed.zoom;
     const focal = canvasH / 2 / Math.tan(THREE.MathUtils.degToRad(view.fov / 2)) * zoom;
     return { w, canvasH, view, zoom, shift, focal };
 }
@@ -271,6 +275,47 @@ test('the camera, zoomed and shifted as main.ts does, puts the model where the f
         }
     }
     expect(out).toEqual([]);
+});
+
+/**
+ * Desktop screens framed by frameView, with how far the sidebars leave the middle free
+ * either way, measured in headless Chromium: 142px in from the sides at 1000px and
+ * below, 300px up to 1440px, and wider, 84vh between them (style.css --model-clear)
+ */
+const BETWEEN_SIDEBARS: Screen[] = [
+    [769, 1024, 40, 242.5], [769, 800, 40, 242.5], [1000, 700, 40, 358], [1001, 700, 72, 200.5], [1280, 720, 72, 340], [1366, 768, 72, 383],
+    [1440, 900, 72, 420], [1920, 1080, 72, 453.6], [1920, 1200, 72, 504], [2560, 1440, 72, 604.8], [2560, 1600, 72, 672],
+].map(([w, h, band, sidebars]) => ({ w: w!, h: h!, canvasH: h!, view: CAMERA.desktop, band: [band!, h! - bottomBand(w!, h!, band!)], sidebars }));
+
+test('on the desktop layout the keyboard keeps its whole turn ROOM.gap clear of the sidebars, ROOM.edge turned up or down, smaller only where they hold it', () => {
+    const keyboards = placed.filter((model) => model.def.clearSidebars);
+    expect(keyboards.map((model) => model.def.label)).toEqual(['OMNIS KEYBOARD']);
+    const out: string[] = [];
+    const held: string[] = [];
+    for (const model of keyboards) {
+        for (const screen of BETWEEN_SIDEBARS) {
+            const { w, canvasH, band, sidebars } = screen;
+            const f = frame(model, screen);
+            // The sweeps of the hull, not turnReach
+            const shown = onCanvas(model.seen.get(CAMERA.desktop)!.shown, f);
+            const tilted = onCanvas(model.seen.get(CAMERA.desktop)!.tilted, f);
+            const [gapL, gapR, edgeL, edgeR] = [w / 2 - sidebars! + ROOM.gap, w / 2 + sidebars! - ROOM.gap, w / 2 - sidebars! + ROOM.edge, w / 2 + sidebars! - ROOM.edge];
+            if (!within(shown.left, gapL, w / 2) || !within(shown.right, w / 2, gapR) || !within(tilted.left, edgeL, w / 2) || !within(tilted.right, w / 2, edgeR)) {
+                out.push(`${name(model, screen)}: ${span(shown)} as shown, ${span(tilted)} tilted, sidebars ${w / 2 - sidebars!}..${w / 2 + sidebars!}`);
+            }
+            const byHeight = frameView(canvasH, band![0], band![1]).zoom;
+            if (f.zoom < byHeight) {
+                held.push(`${w}×${screen.h}`);
+                // Held by the sidebars: as large as they let it be, a limit touched give or take the steps of the sweeps
+                if (Math.min(shown.left - gapL, gapR - shown.right) > 1 && Math.min(tilted.left - edgeL, edgeR - tilted.right) > 1) {
+                    out.push(`${name(model, screen)}: zoom ${f.zoom.toFixed(3)}, smaller than the sidebars make it`);
+                }
+            } else if (f.zoom !== byHeight) out.push(`${name(model, screen)}: zoom ${f.zoom}, not the frame's ${byHeight}`);
+        }
+    }
+    expect(out).toEqual([]);
+    // Only the narrow screens hold it; from 1280px wide it is framed as the consoles are
+    expect(held).toEqual(['769×1024', '769×800', '1001×700']);
 });
 
 test('on a screen too short for the gaps, every model still shows, smaller, in what room there is', () => {

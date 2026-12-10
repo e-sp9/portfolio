@@ -29,6 +29,14 @@ export interface ModelDef {
      * this keeps the whole turn inside the frame (view.test.ts)
      */
     sink?: number;
+    /**
+     * Keeps the model's whole turn clear of the sidebars on the desktop layout
+     * too, smaller where a narrow screen leaves it less room between them
+     * (view.ts sidebarZoom). The consoles are framed by the height alone there,
+     * and the wide ones reach under the sidebars at the narrowest widths; the
+     * keyboard, wider still, would hide both its ends.
+     */
+    clearSidebars?: boolean;
 }
 
 /** Open clamshells: from a little below, so the upper screen faces the camera too */
@@ -45,7 +53,7 @@ const KEYBOARD_LOOK_DOWN = 17 * Math.PI / 180;
 // The sinks center each clamshell's whole turn in the frame at 1440×900.
 export const MODELS: ModelDef[] = [
     {
-        path: '/models/meshopt/omnis.glb', label: 'OMNIS KEYBOARD', fit: 1.35, lookUp: -KEYBOARD_LOOK_DOWN,
+        path: '/models/meshopt/omnis.glb', label: 'OMNIS KEYBOARD', fit: 1.35, lookUp: -KEYBOARD_LOOK_DOWN, clearSidebars: true,
         spec: ['2026', '37 KEYS', '50 DEG TENT', '55MM TRACKBALL'],
     },
     {
