@@ -5,20 +5,30 @@ test('every model in the manifest has its .glb in public/', async () => {
     for (const m of MODELS) expect([m.path, await Bun.file(`public${m.path}`).exists()]).toEqual([m.path, true]);
 });
 
-test('the lineup runs in the order the consoles were played, and only the clamshells are seen from below', () => {
-    expect(MODELS.map((m) => [m.label, (m.lookUp ?? 0) > 0])).toEqual([
-        ['GAME BOY COLOR', false],
-        ['GAME BOY ADVANCE SP', true],
-        ['NINTENDO DS', true],
-        ['NINTENDO DSi', true],
-        ['NINTENDO 3DS', true],
-        ['PSP', false],
+test('the lineup opens with the keyboard I am making, then runs in the order the consoles were played', () => {
+    expect(MODELS.map((m) => m.label)).toEqual([
+        'OMNIS KEYBOARD',
+        'GAME BOY COLOR',
+        'GAME BOY ADVANCE SP',
+        'NINTENDO DS',
+        'NINTENDO DSi',
+        'NINTENDO 3DS',
+        'PSP',
     ]);
 });
 
-test('every model has its year and hardware on one line of the spec window', () => {
+test('only the clamshells are seen from below, and only the keyboard from above', () => {
+    const angle = (m: (typeof MODELS)[number]) => Math.sign(m.lookUp ?? 0);
+    expect(MODELS.filter((m) => angle(m) > 0).map((m) => m.label)).toEqual(['GAME BOY ADVANCE SP', 'NINTENDO DS', 'NINTENDO DSi', 'NINTENDO 3DS']);
+    expect(MODELS.filter((m) => angle(m) < 0).map((m) => m.label)).toEqual(['OMNIS KEYBOARD']);
+    // 17 degrees down: with the camera's own 6 degrees, the 23 degrees the keyboard's design is pictured from
+    expect(MODELS[0]!.lookUp! * 180 / Math.PI).toBeCloseTo(-17, 10);
+});
+
+test('every model has its year and three facts on one line of the spec window', () => {
     // The line as main.ts writes it, items between dots
     expect(MODELS.map((m) => [m.label, m.spec.join(' · ')])).toEqual([
+        ['OMNIS KEYBOARD', '2026 · 37 KEYS · 50 DEG TENT · 55MM TRACKBALL'],
         ['GAME BOY COLOR', '1998 · SHARP SM83 8.4MHz · 160x144 TFT · 56 COLORS'],
         ['GAME BOY ADVANCE SP', '2003 · ARM7TDMI 16.78MHz · 240x160 TFT · CLAMSHELL'],
         ['NINTENDO DS', '2004 · ARM9 67MHz · DUAL 256x192 TFT · TOUCHSCREEN'],

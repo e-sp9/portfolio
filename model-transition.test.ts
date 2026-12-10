@@ -2,6 +2,7 @@ import { expect, test } from 'bun:test';
 import { chromium, type BrowserContextOptions, type Page } from '@playwright/test';
 import { instrumentHomeScript, startHomeTestServer } from './home-test-server';
 import { MODELS } from './models';
+import { ROOM } from './view';
 
 interface Pose {
     x: number;
@@ -14,6 +15,12 @@ interface Framing {
     zoom: number;
     offsetY: number | null;
 }
+/** The frame's framing, and the model's drawn width and how far it keeps from either sidebar, in CSS px */
+interface Drawn extends Framing {
+    width: number;
+    left: number;
+    right: number;
+}
 interface MotionProbe {
     sample(time: number): {
         poses: Record<string, Pose>;
@@ -21,6 +28,7 @@ interface MotionProbe {
         renders: number;
         lookUp: number;
     };
+    drawn(time: number): Drawn;
     cached(label: string): boolean;
     framing(): Framing;
     reducesMotion(): boolean;
@@ -45,6 +53,28 @@ window.__motion = {
             framing: window.__motion.framing(),
             renders: window.__renders || 0,
             lookUp,
+        };
+    },
+    drawn: time => {
+        animate(time, 0);
+        // Read back in the same task as the frame was drawn
+        const c = renderer.domElement, box = c.getBoundingClientRect();
+        const o = document.createElement('canvas');
+        o.width = c.width;
+        o.height = c.height;
+        const g = o.getContext('2d');
+        g.drawImage(c, 0, 0);
+        const d = g.getImageData(0, 0, c.width, c.height).data;
+        let x0 = c.width, x1 = -1;
+        for (let y = 0; y < c.height; y++) for (let x = 0; x < c.width; x++) {
+            if (d[(y * c.width + x) * 4 + 3] > 0) { if (x < x0) x0 = x; if (x > x1) x1 = x; }
+        }
+        const px = box.width / c.width, edge = id => document.getElementById(id).getBoundingClientRect();
+        return {
+            ...window.__motion.framing(),
+            width: (x1 + 1 - x0) * px,
+            left: box.left + x0 * px - edge('sidebar-l').right,
+            right: edge('sidebar-r').left - box.left - (x1 + 1) * px,
         };
     },
     cached: label => Array.from(modelCache.keys()).some(def => def.label === label),
@@ -76,6 +106,9 @@ async function withHome(options: BrowserContextOptions, run: (page: Page) => Pro
     }
 }
 
+/** The camera angles of the first two models: the keyboard is seen from above, the next model from the default angle */
+const [firstLookUp, secondLookUp] = MODELS.map(def => def.lookUp ?? 0) as [number, number, ...number[]];
+
 const waitForModel = (page: Page, index: number) =>
     page.locator('#model-label').filter({ hasText: MODELS[index]!.label }).waitFor({ timeout: 15_000 });
 const sample = (page: Page, time: number) =>
@@ -97,7 +130,9 @@ test('next and previous replace the visible model with a centered 350ms EaseOutQ
         const midpoint = await sample(page, 1 + elapsed);
         expect(midpoint.poses).toEqual({ [second]: expect.objectContaining({ x: 0, z: 0 }) });
         expect(midpoint.poses[second]!.scale).toBeCloseTo(0.85 + 0.15 * eased, 12);
-        expect(midpoint.lookUp).toBeCloseTo(MODELS[1]!.lookUp! * eased, 12);
+        // From the first model's angle toward the second's, with the scale
+        expect(firstLookUp).not.toBe(secondLookUp);
+        expect(midpoint.lookUp).toBeCloseTo(firstLookUp + (secondLookUp - firstLookUp) * eased, 12);
 
         await press(page, 'prev');
         await waitForModel(page, 0);
@@ -107,7 +142,7 @@ test('next and previous replace the visible model with a centered 350ms EaseOutQ
         const reversing = await sample(page, 1.14);
         expect(reversing.poses).toEqual({ [first]: expect.objectContaining({ x: 0, z: 0, id: initial.id }) });
         expect(reversing.poses[first]!.scale).toBeCloseTo(0.85 + 0.15 * eased, 12);
-        expect(reversing.lookUp).toBeCloseTo(midpoint.lookUp * (1 - eased), 12);
+        expect(reversing.lookUp).toBeCloseTo(midpoint.lookUp + (firstLookUp - midpoint.lookUp) * eased, 12);
         expect((await sample(page, 1.40)).poses[first]!.scale).toBeLessThan(1);
         expect((await sample(page, 1.43)).poses).toEqual({ [first]: initial });
         expect((await sample(page, 1.80)).poses).toEqual({ [first]: initial });
@@ -160,7 +195,7 @@ test('pending model loads can be overtaken and reused without another request', 
             await waitForModel(page, 1);
             const loaded = await sample(page, 3);
             expect(loaded.poses[second]).toMatchObject({ x: 0, scale: 1, edge: 0x222222 });
-            expect(loaded.lookUp).toBe(MODELS[1]!.lookUp!);
+            expect(loaded.lookUp).toBe(secondLookUp);
             expect(loaded.renders).toBe(settled.renders + 1);
             expect((await sample(page, 4)).renders).toBe(loaded.renders);
             await press(page, 'prev');
@@ -188,9 +223,10 @@ test('pending model loads can be overtaken and reused without another request', 
 
 test('mobile framing eases from the current projection and lands at the new model’s fit', async () => {
     await withHome({ viewport: { width: 375, height: 812 }, reducedMotion: 'no-preference' }, async page => {
+        // The keyboard, wide and low, then the Game Boy Color, narrow and tall
         const first = (await sample(page, 0)).framing;
-        expect(first.zoom).toBeCloseTo(1.387, 2);
-        expect(first.offsetY).toBeCloseTo(-44.8, 0);
+        expect(first.zoom).toBeCloseTo(0.970, 2);
+        expect(first.offsetY).toBeCloseTo(-14.6, 0);
         expect((await sample(page, 0.36)).framing).toEqual(first);
 
         await press(page, 'next');
@@ -210,8 +246,8 @@ test('mobile framing eases from the current projection and lands at the new mode
         expect((await sample(page, 2)).framing).toEqual(first);
         expect((await sample(page, 2.07)).framing.zoom).toBeCloseTo(middle.zoom, 12);
         const settled = (await sample(page, 2.36)).framing;
-        expect(settled.zoom).toBeCloseTo(1.306, 2);
-        expect(settled.offsetY).toBeCloseTo(-21.5, 0);
+        expect(settled.zoom).toBeCloseTo(1.387, 2);
+        expect(settled.offsetY).toBeCloseTo(-44.8, 0);
         expect(middle.zoom).toBeCloseTo(first.zoom + (settled.zoom - first.zoom) * eased, 12);
         expect(middle.offsetY).toBeCloseTo(first.offsetY! + (settled.offsetY! - first.offsetY!) * eased, 12);
 
@@ -245,3 +281,48 @@ test('mobile framing eases from the current projection and lands at the new mode
         expect(lowMiddle.offsetY).toBeCloseTo(resized.offsetY! + (lowSettled.offsetY! - resized.offsetY!) * eased, 12);
     });
 }, 60_000);
+
+test('on narrow desktop screens the keyboard comes in at its own zoom, clear of the sidebars from its first frame, and the next model eases to the zoom the height gives it', async () => {
+    await withHome({ viewport: { width: 769, height: 1024 }, reducedMotion: 'no-preference' }, async page => {
+        const eased = 1 - (1 - 0.07 / 0.35) ** 5;
+        let t = 0;
+        for (const [width, height] of [[769, 1024], [769, 800], [1001, 700]] as const) {
+            if (t) {
+                const before = (await sample(page, t)).framing;
+                await page.setViewportSize({ width, height });
+                await page.waitForFunction(previous =>
+                    (window as unknown as { __motion: MotionProbe }).__motion.framing().zoom !== previous.zoom, before);
+            }
+            const first = (await sample(page, t)).framing;
+            expect(first.offsetY).not.toBeNull();
+
+            // To the Game Boy Color: from the keyboard's zoom up to the one the frame's height gives it
+            await press(page, 'next');
+            await waitForModel(page, 1);
+            expect((await sample(page, t + 1)).framing).toEqual(first);
+            const middle = (await sample(page, t + 1.07)).framing;
+            const settled = (await sample(page, t + 1.36)).framing;
+            expect(settled.zoom).toBeGreaterThan(first.zoom);
+            // The frame stays where it is; only the size changes
+            expect(settled.offsetY).toBe(first.offsetY);
+            expect(middle.zoom).toBeCloseTo(first.zoom + (settled.zoom - first.zoom) * eased, 12);
+            expect(middle.offsetY).toBe(first.offsetY);
+
+            // Back to the keyboard: at its own zoom from the first frame, growing from 85% to its full
+            // size as every model comes in, ROOM.gap clear of either sidebar all the way
+            await press(page, 'prev');
+            await waitForModel(page, 0);
+            const frames: Drawn[] = [];
+            for (const ms of [0, 70, 175, 350]) frames.push(await page.evaluate(time =>
+                (window as unknown as { __motion: MotionProbe }).__motion.drawn(time), t + 2 + ms / 1000));
+            const size = `${width}×${height}`;
+            for (const [k, frame] of frames.entries()) {
+                expect([size, k, frame.zoom, frame.offsetY]).toEqual([size, k, first.zoom, first.offsetY]);
+                expect([size, k, frame.left >= ROOM.gap - 1, frame.right >= ROOM.gap - 1]).toEqual([size, k, true, true]);
+                if (k) expect([size, k, frame.width > frames[k - 1]!.width]).toEqual([size, k, true]);
+            }
+            expect(frames[0]!.width).toBeLessThan(0.9 * frames[3]!.width);
+            t += 3;
+        }
+    });
+}, 90_000);

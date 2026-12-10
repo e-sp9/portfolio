@@ -9,7 +9,7 @@ import { LineMaterial } from 'three/examples/jsm/lines/LineMaterial.js';
 import { MODELS, type ModelDef } from './models';
 import { initThemeController } from './theme-controller';
 import { applyMaterialTheme, assignMaterials, type ModelMaterials } from './model-materials';
-import { CAMERA, LOW_HEIGHT, MOBILE_BP, POLAR, SPEC_GAP, fitToRoom, floatHeight, frameView, placeModel, turnProfile, turnReach, type ModelReach, type Room } from './view';
+import { CAMERA, LOW_HEIGHT, MOBILE_BP, POLAR, SPEC_GAP, fitToRoom, floatHeight, frameView, placeModel, sidebarZoom, turnProfile, turnReach, type ModelReach, type Room } from './view';
 import { configureOrbitMotion, idleMotion } from './idle-motion';
 import { MODEL_ENTER_SCALE, modelTransitionProgress } from './model-transition';
 import { createRenderLoop } from './render-loop';
@@ -51,6 +51,11 @@ interface ViewOffset {
 interface ViewFraming {
     zoom: number;
     offset: ViewOffset | null;
+    /**
+     * The most the camera may zoom on the shown model, through its entrance
+     * too: on desktop, as far as the sidebars let a model with clearSidebars be
+     */
+    limit?: number;
 }
 
 interface ModelTransition {
@@ -247,7 +252,9 @@ function showModel(next: CachedModel) {
             applyFraming(target.zoom, target.offset);
         } else {
             framing = {
-                fromZoom: camera.zoom,
+                // A model kept clear of the sidebars comes in no larger than they let it be,
+                // from its first frame: the last model's zoom may be larger than its own
+                fromZoom: Math.min(camera.zoom, target.limit ?? Infinity),
                 fromOffsetY: camera.view?.enabled ? camera.view.offsetY : 0,
                 targetZoom: target.zoom,
                 targetOffset: target.offset,
@@ -417,7 +424,8 @@ function handleResize() {
 
 /**
  * Fits the view: on mobile and on low screens, to the shown model's whole turn
- * in the room it has on the canvas; on desktop, to the virtual screen between its bands.
+ * in the room it has on the canvas; on desktop, to the virtual screen between
+ * its bands, and for a model with clearSidebars, no larger than the sidebars let it be.
  */
 function measureFraming(): ViewFraming | undefined {
     const w = window.innerWidth;
@@ -427,16 +435,21 @@ function measureFraming(): ViewFraming | undefined {
 
     const view = w <= MOBILE_BP ? CAMERA.mobile : CAMERA.desktop;
     if ((w <= MOBILE_BP || h <= LOW_HEIGHT) && shown) {
-        const { profile, def, reaches } = shown;
-        let reach = reaches.get(view);
-        if (!reach) reaches.set(view, reach = turnReach(profile, def, view.position));
-        const { zoom, shift } = fitToRoom(reach, box.height, view.fov, room(box));
+        const { zoom, shift } = fitToRoom(reachOf(shown, view), box.height, view.fov, room(box));
         return { zoom, offset: { y: -shift, width: box.width, height: box.height } };
     }
     if (w <= MOBILE_BP) return { zoom: 1, offset: null };
     const { top, bottom } = frameBands();
     const { zoom, shift } = frameView(box.height, top, Math.min(box.height - bottom, specTop(box) - SPEC_GAP));
-    return { zoom, offset: shift ? { y: -shift, width: box.width, height: box.height } : null };
+    const limit = shown?.def.clearSidebars ? sidebarZoom(reachOf(shown, view), box.height, view.fov, room(box).side) : Infinity;
+    return { zoom: Math.min(zoom, limit), offset: shift ? { y: -shift, width: box.width, height: box.height } : null, limit };
+}
+
+/** The model's reach through its turn seen through `view`, found once */
+function reachOf({ profile, def, reaches }: CachedModel, view: (typeof CAMERA)[keyof typeof CAMERA]) {
+    let reach = reaches.get(view);
+    if (!reach) reaches.set(view, reach = turnReach(profile, def, view.position));
+    return reach;
 }
 
 function applyFraming(zoom: number, offset: ViewOffset | null) {
