@@ -573,6 +573,114 @@ body.dark-mode #theme-toggle .ts-visual::after {
 }
 
 /* ═══════════════════════════════════════════════════════════════════════════════
+   MODEL SPEC WINDOW
+   The selected model's year and hardware on one line, a quiet readout above the
+   selector (main.ts fills it; marquee.ts moves the line where it is cut). On the
+   desktop layout it stands inside the frame, just above its bottom line, and the
+   models keep clear of it (main.ts, view.ts SPEC_GAP); the band below keeps the
+   credit, the selector and the copyright as they were. On mobile it is in the page
+   under the selector (RESPONSIVE).
+
+   It takes no taps of its own (no click listener), so Chromium's touch adjustment
+   would hand a tap near its edge to the selector's buttons nearby, whose tap areas
+   reach 7px past their frames on touch screens (44px). It keeps more than a
+   fingertip (12px) away from them: 26px above them from 1001px, 16px from 769 to
+   1000px (where the band is 40px and the areas reach 4px above it), 15px below them
+   on mobile (model-spec.test.ts taps its corners).
+   ═══════════════════════════════════════════════════════════════════════════════ */
+
+/* The edges fade where more of the line lies beyond them, in and out over --motion-out */
+@property --fade-start {
+    syntax: '<length>';
+    inherits: false;
+    initial-value: 0px;
+}
+
+@property --fade-end {
+    syntax: '<length>';
+    inherits: false;
+    initial-value: 0px;
+}
+
+#model-spec {
+    /* Its height, and its distance above the frame's bottom line (20px from 769 to 1000px) */
+    --spec-h: calc(18 * var(--text-u));
+    --spec-bottom: 12px;
+    position: fixed;
+    left: 50%;
+    bottom: calc(var(--vs-bottom) + var(--spec-bottom));
+    transform: translateX(-50%);
+    z-index: 9;
+    display: flex;
+    width: calc(290 * var(--text-u));
+    /* Within the strip between the sidebars, 12px clear of each */
+    max-width: calc(100vw - 2 * (var(--vs-left) + 6 * var(--space-u) + var(--sidebar-w) + 12px));
+    height: var(--spec-h);
+    font-family: var(--fp);
+    font-size: calc(11 * var(--text-u));
+    line-height: calc(var(--spec-h) - 2px);
+    letter-spacing: calc(1 * var(--text-u));
+    color: var(--txt);
+    background: var(--surface);
+    border: 1px solid var(--border);
+    pointer-events: auto;
+    /* The theme changes it at once, its text and ground together, as the selector's buttons */
+}
+
+/* Without scripts it is not shown (index.html) */
+#model-spec[hidden] {
+    display: none;
+}
+
+/* Out of use (loading the first model, no model, no 3D): kept in the layout, so nothing moves when it shows */
+#model-spec.off {
+    visibility: hidden;
+}
+
+.spec-tag {
+    flex: none;
+    padding: 0 calc(6 * var(--text-u));
+    text-transform: uppercase;
+    background: var(--bg);
+    border-right: 1px solid var(--border);
+}
+
+.spec-window {
+    flex: 1;
+    min-width: 0;
+    overflow: hidden;
+    white-space: nowrap;
+    -webkit-mask-image: linear-gradient(to right, transparent 0, #000 var(--fade-start), #000 calc(100% - var(--fade-end)), transparent 100%);
+    mask-image: linear-gradient(to right, transparent 0, #000 var(--fade-start), #000 calc(100% - var(--fade-end)), transparent 100%);
+    transition:
+        --fade-start var(--motion-out) var(--ease-out-quint),
+        --fade-end var(--motion-out) var(--ease-out-quint);
+}
+
+.spec-window.fade-start {
+    --fade-start: calc(14 * var(--text-u));
+}
+
+.spec-window.fade-end {
+    --fade-end: calc(14 * var(--text-u));
+}
+
+.spec-text {
+    display: inline-block;
+    padding: 0 calc(8 * var(--text-u));
+    will-change: transform;
+}
+
+.spec-item {
+    white-space: nowrap;
+}
+
+#model-spec:focus-visible {
+    outline: 1px solid var(--accent);
+    outline-offset: 2px;
+}
+
+/* ═══════════════════════════════════════════════════════════════════════════════
    MOBILE CONTENT WRAPPER (transparent on desktop)
    ═══════════════════════════════════════════════════════════════════════════════ */
 
@@ -1120,6 +1228,17 @@ body.dark-mode .panel:hover {
     #model-label.loading {
         animation: none;
     }
+
+    /* No marquee (marquee.ts): the line wraps in the window, two lines for each model
+       (models.test.ts), the window as wide as with motion. On the desktop layout it
+       grows up, and the models keep clear of it (main.ts measures it). */
+    #model-spec {
+        height: auto;
+    }
+
+    .spec-window {
+        white-space: normal;
+    }
 }
 
 /* ═══════════════════════════════════════════════════════════════════════════════
@@ -1252,6 +1371,13 @@ body.dark-mode .panel:hover {
 
     #sidebar-r {
         width: calc(120px + var(--scrollbar-w));
+    }
+
+    /* Higher above the band, whose buttons' tap areas reach 4px above it on touch
+       screens; between the sidebars (120px, 6px in from the frame) */
+    #model-spec {
+        --spec-bottom: 20px;
+        max-width: calc(100vw - 2 * (var(--vs-left) + 6px + 120px + 12px));
     }
 
     .ph {
@@ -1426,6 +1552,15 @@ body.dark-mode .panel:hover {
 
     #model-label {
         font-size: 13px;
+    }
+
+    /* --- Spec window: in the page below the selector, 15px clear of the buttons' 44px
+       tap areas (they reach 5px past the selector) --- */
+    #model-spec {
+        position: static;
+        transform: none;
+        margin: 20px auto 0;
+        max-width: calc(100% - 32px);
     }
 
     /* --- Sidebars: use display:contents so children flow into grid --- */
