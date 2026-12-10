@@ -5,7 +5,9 @@ Source of **[e-sp9.dev](https://e-sp9.dev)** — my personal portfolio.
 A CRT-monitor-styled single page: procedurally generated 3D models of the handhelds I've
 played, in the order I played them (Game Boy Color, Game Boy Advance SP, Nintendo DS,
 Nintendo 3DS, PSP), float and slowly rotate at the center,
-rendered as translucent glass with crisp feature edges, framed by status panels.
+rendered as translucent glass with crisp feature edges over a dot grid. A one-line LCD shows
+each handheld's specs. The side panels use earth-tone accents, and WRITING shows blog picks
+as cards.
 
 ## Stack
 

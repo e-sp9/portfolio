@@ -52,19 +52,21 @@ test('home model reflections recover after WebGL context restoration', async () 
             const status = await page.locator('#three-canvas').evaluate(async (canvas) => {
                 const gl = (canvas as HTMLCanvasElement).getContext('webgl2')!;
                 const extension = gl.getExtension('WEBGL_lose_context')!;
+                const specVisibility = () => getComputedStyle(document.getElementById('model-spec')!).visibility;
                 const lost = new Promise<Event>(resolve =>
                     canvas.addEventListener('webglcontextlost', resolve, { once: true }));
                 extension.loseContext();
                 const lossPrevented = (await lost).defaultPrevented && gl.isContextLost();
+                const specWhileLost = specVisibility();
                 const restored = new Promise(resolve =>
                     canvas.addEventListener('webglcontextrestored', resolve, { once: true }));
                 await new Promise(resolve => setTimeout(resolve, 500));
                 extension.restoreContext();
                 await restored;
                 await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
-                return { lossPrevented, restored: !gl.isContextLost() };
+                return { lossPrevented, restored: !gl.isContextLost(), specWhileLost, specRestored: specVisibility() };
             });
-            expect(status).toEqual({ lossPrevented: true, restored: true });
+            expect(status).toEqual({ lossPrevented: true, restored: true, specWhileLost: 'visible', specRestored: 'visible' });
             expect(await modelBrightness(page) / before).toBeCloseTo(1, 1);
             // The model came from this server, once: the restore does not fetch it again
             expect(modelRequests).toBe(1);
