@@ -51,6 +51,11 @@ interface ViewOffset {
 interface ViewFraming {
     zoom: number;
     offset: ViewOffset | null;
+    /**
+     * The most the camera may zoom on the shown model, through its entrance
+     * too: on desktop, as far as the sidebars let a model with clearSidebars be
+     */
+    limit?: number;
 }
 
 interface ModelTransition {
@@ -247,7 +252,9 @@ function showModel(next: CachedModel) {
             applyFraming(target.zoom, target.offset);
         } else {
             framing = {
-                fromZoom: camera.zoom,
+                // A model kept clear of the sidebars comes in no larger than they let it be,
+                // from its first frame: the last model's zoom may be larger than its own
+                fromZoom: Math.min(camera.zoom, target.limit ?? Infinity),
                 fromOffsetY: camera.view?.enabled ? camera.view.offsetY : 0,
                 targetZoom: target.zoom,
                 targetOffset: target.offset,
@@ -434,8 +441,8 @@ function measureFraming(): ViewFraming | undefined {
     if (w <= MOBILE_BP) return { zoom: 1, offset: null };
     const { top, bottom } = frameBands();
     const { zoom, shift } = frameView(box.height, top, Math.min(box.height - bottom, specTop(box) - SPEC_GAP));
-    const clear = shown?.def.clearSidebars ? sidebarZoom(reachOf(shown, view), box.height, view.fov, room(box).side) : Infinity;
-    return { zoom: Math.min(zoom, clear), offset: shift ? { y: -shift, width: box.width, height: box.height } : null };
+    const limit = shown?.def.clearSidebars ? sidebarZoom(reachOf(shown, view), box.height, view.fov, room(box).side) : Infinity;
+    return { zoom: Math.min(zoom, limit), offset: shift ? { y: -shift, width: box.width, height: box.height } : null, limit };
 }
 
 /** The model's reach through its turn seen through `view`, found once */

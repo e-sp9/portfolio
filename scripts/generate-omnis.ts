@@ -20,9 +20,10 @@
  *     1.75u click keys, and the voice key beside the upper one, 2 mm lower;
  *   - the fixing pins' heads and the cable opening at the back.
  * The case is hollow and clear in the viewer, so nothing inside is built and
- * no two faces share a plane: the case is open under the plate and where it
- * stands on the base (its underside shows only past the base's top), and the
- * window and the wells are holes in its faces.
+ * no two faces in one plane overlap in area: the case is open under the plate
+ * and where it stands on the base (its underside, in the plane of the base's
+ * top 5.6 mm up, shows only past the base's top, beside it), and the window
+ * and the wells are holes in its faces.
  *
  * Built in mm for the left hand in the design's desk coordinates (x toward
  * the other hand, y away from the user, z up); the right hand is the mirror

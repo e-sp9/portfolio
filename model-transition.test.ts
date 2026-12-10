@@ -2,6 +2,7 @@ import { expect, test } from 'bun:test';
 import { chromium, type BrowserContextOptions, type Page } from '@playwright/test';
 import { instrumentHomeScript, startHomeTestServer } from './home-test-server';
 import { MODELS } from './models';
+import { ROOM } from './view';
 
 interface Pose {
     x: number;
@@ -14,6 +15,12 @@ interface Framing {
     zoom: number;
     offsetY: number | null;
 }
+/** The frame's framing, and the model's drawn width and how far it keeps from either sidebar, in CSS px */
+interface Drawn extends Framing {
+    width: number;
+    left: number;
+    right: number;
+}
 interface MotionProbe {
     sample(time: number): {
         poses: Record<string, Pose>;
@@ -21,6 +28,7 @@ interface MotionProbe {
         renders: number;
         lookUp: number;
     };
+    drawn(time: number): Drawn;
     cached(label: string): boolean;
     framing(): Framing;
     reducesMotion(): boolean;
@@ -45,6 +53,28 @@ window.__motion = {
             framing: window.__motion.framing(),
             renders: window.__renders || 0,
             lookUp,
+        };
+    },
+    drawn: time => {
+        animate(time, 0);
+        // Read back in the same task as the frame was drawn
+        const c = renderer.domElement, box = c.getBoundingClientRect();
+        const o = document.createElement('canvas');
+        o.width = c.width;
+        o.height = c.height;
+        const g = o.getContext('2d');
+        g.drawImage(c, 0, 0);
+        const d = g.getImageData(0, 0, c.width, c.height).data;
+        let x0 = c.width, x1 = -1;
+        for (let y = 0; y < c.height; y++) for (let x = 0; x < c.width; x++) {
+            if (d[(y * c.width + x) * 4 + 3] > 0) { if (x < x0) x0 = x; if (x > x1) x1 = x; }
+        }
+        const px = box.width / c.width, edge = id => document.getElementById(id).getBoundingClientRect();
+        return {
+            ...window.__motion.framing(),
+            width: (x1 + 1 - x0) * px,
+            left: box.left + x0 * px - edge('sidebar-l').right,
+            right: edge('sidebar-r').left - box.left - (x1 + 1) * px,
         };
     },
     cached: label => Array.from(modelCache.keys()).some(def => def.label === label),
@@ -252,29 +282,47 @@ test('mobile framing eases from the current projection and lands at the new mode
     });
 }, 60_000);
 
-test('on a narrow desktop screen the zoom eases between the keyboard, kept clear of the sidebars, and the next model, framed by the height', async () => {
+test('on narrow desktop screens the keyboard comes in at its own zoom, clear of the sidebars from its first frame, and the next model eases to the zoom the height gives it', async () => {
     await withHome({ viewport: { width: 769, height: 1024 }, reducedMotion: 'no-preference' }, async page => {
-        const first = (await sample(page, 0)).framing;
-        expect((await sample(page, 0.36)).framing).toEqual(first);
-        // Smaller than the screen's frame alone would make it (zoom 1 at 1024px tall)
-        expect(first.zoom).toBeLessThan(0.7);
-        expect(first.offsetY).not.toBeNull();
-
-        await press(page, 'next');
-        await waitForModel(page, 1);
-        expect((await sample(page, 1)).framing).toEqual(first);
-        const middle = (await sample(page, 1.07)).framing;
-        const settled = (await sample(page, 1.36)).framing;
         const eased = 1 - (1 - 0.07 / 0.35) ** 5;
-        // The frame stays where it is; only the size changes
-        expect(settled).toEqual({ zoom: 1, offsetY: first.offsetY });
-        expect(middle.zoom).toBeCloseTo(first.zoom + (settled.zoom - first.zoom) * eased, 12);
-        expect(middle.offsetY).toBe(first.offsetY);
+        let t = 0;
+        for (const [width, height] of [[769, 1024], [769, 800], [1001, 700]] as const) {
+            if (t) {
+                const before = (await sample(page, t)).framing;
+                await page.setViewportSize({ width, height });
+                await page.waitForFunction(previous =>
+                    (window as unknown as { __motion: MotionProbe }).__motion.framing().zoom !== previous.zoom, before);
+            }
+            const first = (await sample(page, t)).framing;
+            expect(first.offsetY).not.toBeNull();
 
-        await press(page, 'prev');
-        await waitForModel(page, 0);
-        expect((await sample(page, 2)).framing).toEqual(settled);
-        expect((await sample(page, 2.07)).framing.zoom).toBeCloseTo(settled.zoom + (first.zoom - settled.zoom) * eased, 12);
-        expect((await sample(page, 2.36)).framing).toEqual(first);
+            // To the Game Boy Color: from the keyboard's zoom up to the one the frame's height gives it
+            await press(page, 'next');
+            await waitForModel(page, 1);
+            expect((await sample(page, t + 1)).framing).toEqual(first);
+            const middle = (await sample(page, t + 1.07)).framing;
+            const settled = (await sample(page, t + 1.36)).framing;
+            expect(settled.zoom).toBeGreaterThan(first.zoom);
+            // The frame stays where it is; only the size changes
+            expect(settled.offsetY).toBe(first.offsetY);
+            expect(middle.zoom).toBeCloseTo(first.zoom + (settled.zoom - first.zoom) * eased, 12);
+            expect(middle.offsetY).toBe(first.offsetY);
+
+            // Back to the keyboard: at its own zoom from the first frame, growing from 85% to its full
+            // size as every model comes in, ROOM.gap clear of either sidebar all the way
+            await press(page, 'prev');
+            await waitForModel(page, 0);
+            const frames: Drawn[] = [];
+            for (const ms of [0, 70, 175, 350]) frames.push(await page.evaluate(time =>
+                (window as unknown as { __motion: MotionProbe }).__motion.drawn(time), t + 2 + ms / 1000));
+            const size = `${width}×${height}`;
+            for (const [k, frame] of frames.entries()) {
+                expect([size, k, frame.zoom, frame.offsetY]).toEqual([size, k, first.zoom, first.offsetY]);
+                expect([size, k, frame.left >= ROOM.gap - 1, frame.right >= ROOM.gap - 1]).toEqual([size, k, true, true]);
+                if (k) expect([size, k, frame.width > frames[k - 1]!.width]).toEqual([size, k, true]);
+            }
+            expect(frames[0]!.width).toBeLessThan(0.9 * frames[3]!.width);
+            t += 3;
+        }
     });
-}, 60_000);
+}, 90_000);
