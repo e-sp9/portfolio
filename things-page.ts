@@ -41,7 +41,7 @@ function renderCard(thing: Thing, index: number): HTMLElement {
                 <span class="thing-cat">${esc(thing.category.toUpperCase())}</span>
                 <span class="thing-id">#${id}</span>
             </div>
-            <h2 class="thing-title"><a class="thing-name" href="${link}" target="_blank" rel="noopener">${esc(thing.name)}</a></h2>
+            <h2 class="thing-title"><a class="thing-name" href="${link}" target="_blank" rel="noopener">${esc(thing.name)}<span class="thing-name-arrow" aria-hidden="true"></span></a></h2>
             <p class="thing-note" lang="ja">${esc(thing.note)}</p>
             <div class="thing-link link-row">
                 <span class="link-icon">&#9654;</span>

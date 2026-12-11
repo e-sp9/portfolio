@@ -1,5 +1,6 @@
 import { expect, test } from 'bun:test';
 import { chromium } from '@playwright/test';
+import { startHomeTestServer } from './home-test-server';
 import { THINGS } from './things';
 
 const PORT = 3196;
@@ -94,3 +95,46 @@ test('/things exposes photo alt text and gives each card one link and one Tab st
         server.kill();
     }
 }, 60_000);
+
+for (const [width, height] of [[390, 844], [1440, 900]] as const) {
+    test(`/things exposes product link names without decorative arrows at ${width}px`, async () => {
+        const server = startHomeTestServer();
+        try {
+            const browser = await chromium.launch();
+            try {
+                const page = await browser.newPage({ viewport: { width, height }, reducedMotion: 'reduce' });
+                await page.route(url => url.origin !== server.url.origin, route => route.abort());
+                await page.goto(new URL('/things', server.url).href);
+                await page.locator('.thing-name').last().waitFor();
+
+                const cdp = await page.context().newCDPSession(page);
+                const { root } = await cdp.send('DOM.getDocument');
+                const { nodeIds } = await cdp.send('DOM.querySelectorAll', {
+                    nodeId: root.nodeId,
+                    selector: '.thing-name',
+                });
+                const backendIds = await Promise.all(nodeIds.map(async nodeId =>
+                    (await cdp.send('DOM.describeNode', { nodeId })).node.backendNodeId,
+                ));
+
+                const { nodes } = await cdp.send('Accessibility.getFullAXTree');
+                const links = backendIds.map(backendId => nodes.find(node =>
+                    !node.ignored && node.role?.value === 'link' && node.backendDOMNodeId === backendId,
+                ));
+                const names = THINGS.map(thing => thing.name);
+                expect(links.map(link => link?.name?.value)).toEqual(names);
+
+                const byId = new Map(nodes.map(node => [node.nodeId, node]));
+                function exposedText(node: (typeof nodes)[number]): string[] {
+                    if (!node.ignored && node.role?.value === 'StaticText') return [String(node.name?.value ?? '')];
+                    return (node.childIds ?? []).flatMap(id => exposedText(byId.get(id)!));
+                }
+                expect(links.map(link => exposedText(link!))).toEqual(names.map(name => [name]));
+            } finally {
+                await browser.close();
+            }
+        } finally {
+            await server.stop(true);
+        }
+    }, 30_000);
+}

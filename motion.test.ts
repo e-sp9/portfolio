@@ -137,7 +137,7 @@ const FEEDBACK: Record<string, Feedback[]> = {
         // A picture's zoom eases both ways: one that jumped would flash
         { hover: '.thing', target: '.thing-photo img', property: 'transform', rest: '0.35s', hovered: '0.35s' },
         { hover: '.thing-name', property: 'color', rest: '0.3s', hovered: '0.04s' },
-        { hover: '.thing-name', pseudo: '::after', property: 'transform', rest: '0.3s', hovered: '0.12s' },
+        { hover: '.thing-name', target: '.thing-name-arrow', pseudo: '::after', property: 'transform', rest: '0.3s', hovered: '0.12s' },
         { hover: '.thing', target: '.thing-link', property: 'color', rest: '0.3s', hovered: '0.04s' },
         { hover: '.thing', target: '.thing-link .link-arrow', property: 'opacity, transform', rest: '0.3s, 0.3s', hovered: '0.04s, 0.12s' },
     ],
@@ -167,7 +167,7 @@ const REDUCED: Record<string, Feedback[]> = {
     ],
     '/things': [
         { hover: '.thing', target: '.thing-photo img', property: 'transform', rest: '0s', hovered: '0s' },
-        { hover: '.thing-name', pseudo: '::after', property: 'transform', rest: '0s', hovered: '0s' },
+        { hover: '.thing-name', target: '.thing-name-arrow', pseudo: '::after', property: 'transform', rest: '0s', hovered: '0s' },
     ],
 };
 

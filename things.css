@@ -236,7 +236,7 @@ body.things-page .exp-label:hover {
     }
 }
 
-.thing-name::after {
+.thing-name-arrow::after {
     content: '\2192';
     display: inline-block;
     margin-left: 0.3em;
@@ -258,7 +258,7 @@ body.things-page .exp-label:hover {
     transition-duration: var(--motion-in);
 }
 
-.thing-name:hover::after {
+.thing-name:hover .thing-name-arrow::after {
     transform: translateX(4px);
     transition-duration: var(--motion-move-in);
 }
