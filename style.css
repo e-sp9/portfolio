@@ -1213,6 +1213,11 @@ body.dark-mode #sidebar-r {
     margin-bottom: calc(8 * var(--space-u));
 }
 
+.writing-elsewhere .writing-title,
+.writing-elsewhere .writing-meta {
+    overflow-wrap: anywhere;
+}
+
 .writing-entry:last-child {
     margin-bottom: 0;
 }
