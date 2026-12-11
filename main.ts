@@ -3,8 +3,7 @@ import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
-import { LineSegments2 } from 'three/examples/jsm/lines/LineSegments2.js';
-import { LineSegmentsGeometry } from 'three/examples/jsm/lines/LineSegmentsGeometry.js';
+import { addModelOutlines } from './model-outlines';
 import { LineMaterial } from 'three/examples/jsm/lines/LineMaterial.js';
 import { MODELS, type ModelDef } from './models';
 import { initThemeController } from './theme-controller';
@@ -204,22 +203,7 @@ function prepareModel(root: THREE.Object3D, def: ModelDef): CachedModel {
         worldUnits: false,
     });
     const materials = assignMaterials(root);
-    const meshes: THREE.Mesh[] = [];
-    root.traverse(child => {
-        if (child instanceof THREE.Mesh) meshes.push(child);
-    });
-    for (const mesh of meshes) {
-        const edges = new THREE.EdgesGeometry(mesh.geometry, 8);
-        const geometry = new LineSegmentsGeometry().fromEdgesGeometry(edges);
-        edges.dispose();
-        const line = new LineSegments2(geometry, edgeMaterial);
-        line.position.copy(mesh.position);
-        line.quaternion.copy(mesh.quaternion);
-        line.scale.copy(mesh.scale);
-        line.renderOrder = 3;
-        line.computeLineDistances();
-        mesh.parent!.add(line);
-    }
+    addModelOutlines(root, edgeMaterial);
     return { def, root, scale, edgeMaterial, materials, profile, reaches: new Map() };
 }
 
@@ -266,6 +250,34 @@ function showModel(next: CachedModel) {
     applyTheme();
 }
 
+// Use the actual screen programs (including transparent back/front passes) and
+// upload the buffers before the first entrance. A one-pixel scissor leaves the
+// canvas clear while the GPU processes the draw.
+async function warmFirstModel(root: THREE.Object3D, id: number) {
+    const gl = renderer.getContext() as WebGL2RenderingContext;
+    if (gl.isContextLost()) return;
+    scene.add(root);
+    renderer.setScissor(0, 0, 1, 1);
+    renderer.setScissorTest(true);
+    try {
+        renderer.render(scene, camera);
+    } finally {
+        renderer.setScissorTest(false);
+        root.removeFromParent();
+    }
+
+    const fence = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0);
+    if (!fence) return;
+    gl.flush();
+    try {
+        while (id === requestId && gl.isSync(fence) && gl.clientWaitSync(fence, 0, 0) === gl.TIMEOUT_EXPIRED) {
+            await new Promise(resolve => setTimeout(resolve, 16));
+        }
+    } finally {
+        if (gl.isSync(fence)) gl.deleteSync(fence);
+    }
+}
+
 async function selectModel(index: number, initial = false) {
     const id = ++requestId;
     selectedIndex = index;
@@ -285,6 +297,10 @@ async function selectModel(index: number, initial = false) {
             }
         });
         if (id !== requestId) return;
+        if (!shown && !reducedMotion) {
+            await warmFirstModel(next.root, id);
+            if (id !== requestId) return;
+        }
         shownIndex = index;
         showModel(next);
         modelLoadError = null;

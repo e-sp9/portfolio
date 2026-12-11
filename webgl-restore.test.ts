@@ -1,6 +1,6 @@
 import { expect, test } from 'bun:test';
 import { chromium, type Page } from 'playwright';
-import index from './index.html';
+import { instrumentHomeScript, startHomeTestServer } from './home-test-server';
 import { MODELS } from './models';
 
 async function modelBrightness(page: Page) {
@@ -21,25 +21,20 @@ async function modelBrightness(page: Page) {
 }
 
 test('home model reflections recover after WebGL context restoration', async () => {
-    // This checkout's home page on a free port the OS picks, so the browser cannot reach
-    // a server another checkout left on a fixed port
+    const server = startHomeTestServer();
     let modelRequests = 0;
-    const server = Bun.serve({
-        hostname: '127.0.0.1',
-        port: 0,
-        routes: {
-            '/': index,
-            '/models/*': (request) => {
-                modelRequests++;
-                return new Response(Bun.file(`${import.meta.dir}/public${new URL(request.url).pathname}`));
-            },
-        },
-        fetch: () => new Response(null, { status: 404 }),
-    });
     try {
         const browser = await chromium.launch({ args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
         try {
             const page = await browser.newPage({ viewport: { width: 900, height: 600 }, reducedMotion: 'reduce' });
+            page.on('request', request => {
+                if (new URL(request.url()).pathname === MODELS[0]!.path) modelRequests++;
+            });
+            await instrumentHomeScript(page, server.url.origin, script => script.replace(
+                '\n  renderer.render(scene, camera);',
+                '\n  renderer.render(scene, camera); if (shown) window.modelDraws = renderer.info.render.calls;',
+            ));
+            const draws = () => page.evaluate(() => (window as unknown as { modelDraws: number }).modelDraws);
             await page.route('https://**/*', route => route.abort());
             await page.addInitScript(() => localStorage.setItem('portfolio-theme', 'dark'));
             await page.goto(server.url.href);
@@ -50,6 +45,9 @@ test('home model reflections recover after WebGL context restoration', async () 
             });
             const before = await modelBrightness(page);
             expect(before).toBeGreaterThan(30);
+            const beforeDraws = await draws();
+            expect(beforeDraws).toBeGreaterThan(0);
+            expect(beforeDraws).toBeLessThanOrEqual(81); // Keyboard surfaces and batched outlines
 
             const status = await page.locator('#three-canvas').evaluate(async (canvas) => {
                 const gl = (canvas as HTMLCanvasElement).getContext('webgl2')!;
@@ -69,6 +67,7 @@ test('home model reflections recover after WebGL context restoration', async () 
                 return { lossPrevented, restored: !gl.isContextLost(), specWhileLost, specRestored: specVisibility() };
             });
             expect(status).toEqual({ lossPrevented: true, restored: true, specWhileLost: 'visible', specRestored: 'visible' });
+            expect(await draws()).toBe(beforeDraws);
             expect(await modelBrightness(page) / before).toBeCloseTo(1, 1);
             // The model came from this server, once: the restore does not fetch it again
             expect(modelRequests).toBe(1);
