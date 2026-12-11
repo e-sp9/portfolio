@@ -324,10 +324,13 @@ function updateModelHud() {
         : MODELS[shownIndex]!.label;
     modelLabel.classList.toggle('loading', isLoadingModel);
     modelCount.textContent = `${shownIndex + 1}/${MODELS.length}`;
-    modelCount.hidden = modelPrev.hidden = modelNext.hidden = modelLoadError !== null;
+    // The arrows and the count only with another model to switch to (index.html starts them hidden)
+    modelCount.hidden = modelPrev.hidden = modelNext.hidden = MODELS.length < 2 || modelLoadError !== null;
     modelRetry.hidden = modelLoadError !== 'load';
     modelRetry.setAttribute('aria-disabled', String(isLoadingModel));
-    if (restoreFocus) modelNext.focus({ preventScroll: true });
+    // RETRY goes once the model is back: the focus moves on to the next arrow, or without
+    // the arrows to the label, which now names the model
+    if (restoreFocus) (modelNext.hidden ? modelLabel : modelNext).focus({ preventScroll: true });
     updateSpec();
 }
 
@@ -378,7 +381,7 @@ function updateSpec() {
 }
 
 function switchModel(dir: 1 | -1) {
-    if (modelLoadError) return;
+    if (MODELS.length < 2 || modelLoadError) return;
     const nextIndex = (selectedIndex + dir + MODELS.length) % MODELS.length;
     void selectModel(nextIndex);
 }

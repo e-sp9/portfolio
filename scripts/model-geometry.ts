@@ -1,6 +1,5 @@
 /**
- * Geometry helpers shared by the model generators
- * (generate-gbc.ts, generate-gbasp.ts, generate-ds.ts and the others).
+ * Geometry and export helpers for procedural models.
  *
  * The portfolio viewer (main.ts) replaces the materials and draws
  * EdgesGeometry lines with an 8-degree threshold, so:

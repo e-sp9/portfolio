@@ -4,7 +4,7 @@ import * as THREE from 'three';
 // Surface materials for the 3D models.
 //
 // A model can name the finish of each part with a glTF material extra
-// `{ "role": "<role>" }` (scripts/generate-gbc.ts writes them). Parts without
+// `{ "role": "<role>" }` (scripts/generate-omnis.ts writes them). Parts without
 // a role get the generic treatment: the mesh named "screen" gets the screen
 // material, the rest one of three translucent tiers by bounding-box volume
 // rank. Every model in models.ts names a role for each of its parts.

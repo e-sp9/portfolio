@@ -314,7 +314,7 @@ test('on the desktop layout the keyboard keeps its whole turn ROOM.gap clear of 
         }
     }
     expect(out).toEqual([]);
-    // Only the narrow screens hold it; from 1280px wide it is framed as the consoles are
+    // Only the narrow screens constrain it; from 1280px wide the frame height determines the zoom
     expect(held).toEqual(['769×1024', '769×800', '1001×700']);
 });
 

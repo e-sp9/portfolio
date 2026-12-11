@@ -4,8 +4,7 @@
  * trackball in the right hand's corner and a dial, two wide click keys and a
  * small voice key in the left hand's.
  *
- * Built like the consoles (three.js math, exported via @gltf-transform,
- * helpers shared in model-geometry.ts), but not from drawings: every
+ * Built with the geometry and export helpers in model-geometry.ts. Every
  * dimension comes from scripts/omnis-a550.json, which scripts/extract-omnis.ts
  * reads off the design's printable parts (github.com/e-sp9/omnis-keyboard).
  *

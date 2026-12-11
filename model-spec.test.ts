@@ -1,14 +1,13 @@
 import { expect, setDefaultTimeout, test } from 'bun:test';
 import { chromium, type Browser, type BrowserContextOptions, type Page } from '@playwright/test';
-import { instrumentHomeScript, startHomeTestServer } from './home-test-server';
+import { LINEUP, instrumentHomeScript, startHomeTestServer } from './home-test-server';
 import { MARQUEE, STALL_GAP, marqueeCycle } from './marquee';
-import { MODELS } from './models';
 import { SPEC_GAP } from './view';
 
 setDefaultTimeout(240_000);
 
 /** The spec line as the page writes it, items between dots */
-const line = (index: number) => MODELS[index]!.spec.join(' · ');
+const line = (index: number) => LINEUP[index]!.spec.join(' · ');
 
 // The page's own helpers: where the line stands, and a record of every place it is
 // drawn at, with the time, from the style the marquee writes each frame
@@ -67,10 +66,10 @@ async function open(browser: Browser, origin: string, options: BrowserContextOpt
         ['const setRunning = createRenderLoop((_, delta) => {', '$& window.__frames = (window.__frames || 0) + 1;'],
         ['    paint();\n  }, requestFrame, cancelFrame);',
             '    paint(); if (window.__ticks) window.__ticks.push([window.__frameNow, delta, elapsed, marqueeOffset(elapsed, overflow, timing)]);\n  }, requestFrame, cancelFrame);'],
-    ]));
+    ]), LINEUP);
     await page.addInitScript(HELPERS);
     await page.goto(origin);
-    await page.locator('#model-label').filter({ hasText: MODELS[0]!.label }).waitFor({ timeout: 30_000 });
+    await page.locator('#model-label').filter({ hasText: LINEUP[0]!.label }).waitFor({ timeout: 30_000 });
     return page;
 }
 
@@ -134,9 +133,9 @@ for (const throttle of [1, 30]) test(`a cut line waits about 1.1s, moves at 40px
         expect(first.overflow).toBeGreaterThan(40);
         // The next model loaded first: parsing a model holds up the page's frames for a moment
         await page.locator('#model-next').click();
-        await page.locator('#model-label').filter({ hasText: MODELS[1]!.label }).waitFor({ timeout: 30_000 });
+        await page.locator('#model-label').filter({ hasText: LINEUP[1]!.label }).waitFor({ timeout: 30_000 });
         await page.locator('#model-prev').click();
-        await page.locator('#model-label').filter({ hasText: MODELS[0]!.label }).waitFor();
+        await page.locator('#model-label').filter({ hasText: LINEUP[0]!.label }).waitFor();
         // A new line, from the frame before it came in: the marquee counts from that frame's time
         const base = await page.evaluate(() => {
             (window as unknown as { __ticks: unknown[] }).__ticks = [];
@@ -400,7 +399,8 @@ test('no spec while the first model loads, when it fails, when a switch fails (t
         await page.addInitScript(HELPERS);
         let fail!: () => void;
         const failing = new Promise<void>((resolve) => { fail = resolve; });
-        await page.route('**' + MODELS[0]!.path, async (route) => {
+        await instrumentHomeScript(page, origin, script => script, LINEUP);
+        await page.route('**' + LINEUP[0]!.path, async (route) => {
             await failing;
             await route.abort();
         }, { times: 1 });
@@ -413,17 +413,17 @@ test('no spec while the first model loads, when it fails, when a switch fails (t
         expect((await spec(page)).visible).toBe(false);
         // Retried: shown
         await page.locator('#model-retry').click();
-        await page.locator('#model-label').filter({ hasText: MODELS[0]!.label }).waitFor();
+        await page.locator('#model-label').filter({ hasText: LINEUP[0]!.label }).waitFor();
         expect(await spec(page)).toMatchObject({ visible: true, text: line(0) });
         // A switch that fails: the new model's line at once, then the shown one's again. The
         // request fails only once the line is read: failing at once, it could beat the read.
         let failSwitch!: () => void;
         const switchFailing = new Promise<void>((resolve) => { failSwitch = resolve; });
-        await page.route('**' + MODELS[1]!.path, async (route) => {
+        await page.route('**' + LINEUP[1]!.path, async (route) => {
             await switchFailing;
             await route.abort();
         }, { times: 1 });
-        const failure = page.waitForEvent('requestfailed', request => request.url().endsWith(MODELS[1]!.path));
+        const failure = page.waitForEvent('requestfailed', request => request.url().endsWith(LINEUP[1]!.path));
         await page.locator('#model-next').click();
         expect((await spec(page)).text).toBe(line(1));
         failSwitch();
@@ -434,7 +434,7 @@ test('no spec while the first model loads, when it fails, when a switch fails (t
         expect(await page.getByRole('status').count()).toBe(1);
         expect(await page.locator('#model-spec, #model-spec *').evaluateAll((all) => all.filter((e) => e.hasAttribute('aria-live') || e.getAttribute('role')).length)).toBe(0);
         // Read as "Spec", the items, no dots
-        expect(await page.locator('#model-spec').ariaSnapshot()).toBe(`- text: Spec ${MODELS[0]!.spec.join(' ')}`);
+        expect(await page.locator('#model-spec').ariaSnapshot()).toBe(`- text: Spec ${LINEUP[0]!.spec.join(' ')}`);
         await page.close();
 
         // Without WebGL
@@ -470,7 +470,7 @@ test('with reduced motion the line stands still and reads whole, also when the s
             lines: Math.round(view.clientHeight / parseFloat(getComputedStyle(view).lineHeight)),
         }));
         const page = await open(browser, origin, { reducedMotion: 'reduce' });
-        for (const index of MODELS.keys()) {
+        for (const index of LINEUP.keys()) {
             if (index) await page.locator('#model-next').click();
             await page.waitForTimeout(MARQUEE.startDelay * 1000 + 400);
             const s = await spec(page);
@@ -505,9 +505,9 @@ test('with reduced motion the line stands still and reads whole, also when the s
 
         // On a phone the same
         const phone = await open(browser, origin, { viewport: { width: 375, height: 667 }, reducedMotion: 'reduce' });
-        for (const index of MODELS.keys()) {
+        for (const index of LINEUP.keys()) {
             if (index) await phone.locator('#model-next').click();
-            await phone.locator('#model-label').filter({ hasText: MODELS[index]!.label }).waitFor({ timeout: 30_000 });
+            await phone.locator('#model-label').filter({ hasText: LINEUP[index]!.label }).waitFor({ timeout: 30_000 });
             expect(await whole(phone)).toEqual({ width: true, height: true, lines: 2 });
             expect((await spec(phone)).offset).toBe(0);
         }
@@ -527,15 +527,15 @@ test('on touch screens a tap anywhere on the window never reaches the selector\'
                 await page.route(url => url.origin !== origin, route => route.abort());
                 await page.route('**/*.css', route => route.fulfill({ contentType: 'text/css', body: css }));
                 // The scene not drawn: what is measured is the page around it
-                await instrumentHomeScript(page, origin, script => script.replace('createRenderLoop(animate)', 'createRenderLoop(() => {})'));
+                await instrumentHomeScript(page, origin, script => script.replace('createRenderLoop(animate)', 'createRenderLoop(() => {})'), LINEUP);
                 await page.goto(origin);
                 expect(await page.evaluate(() => matchMedia('(pointer: coarse)').matches)).toBe(true);
                 const cdp = await page.context().newCDPSession(page);
-                for (let index = 0; index < MODELS.length; index++) {
+                for (let index = 0; index < LINEUP.length; index++) {
                     if (index) await page.locator('#model-next').dispatchEvent('click');
-                    await page.locator('#model-label').filter({ hasText: MODELS[index]!.label }).waitFor({ timeout: 30_000 });
+                    await page.locator('#model-label').filter({ hasText: LINEUP[index]!.label }).waitFor({ timeout: 30_000 });
                     await page.locator('#model-spec:not(.off)').waitFor();
-                    const where = `${width}x${height} ${reducedMotion} ${MODELS[index]!.label}`;
+                    const where = `${width}x${height} ${reducedMotion} ${LINEUP[index]!.label}`;
                     const m = await page.evaluate(() => {
                         const spec = document.getElementById('model-spec')!;
                         const r = spec.getBoundingClientRect();
@@ -576,7 +576,7 @@ test('on touch screens a tap anywhere on the window never reaches the selector\'
                         await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
                         await page.waitForTimeout(100);
                         const label = await page.locator('#model-label').textContent();
-                        expect([where, x, y, label]).toEqual([where, x, y, MODELS[index]!.label]);
+                        expect([where, x, y, label]).toEqual([where, x, y, LINEUP[index]!.label]);
                     }
                 }
                 await cdp.detach();
@@ -628,16 +628,16 @@ test('at every width, in both themes and both motion settings, the window keeps 
             const page = await browser.newPage({ viewport: { width, height }, reducedMotion: 'reduce' });
             await page.route(url => url.origin !== origin, route => route.abort());
             await page.route('**/*.css', route => route.fulfill({ contentType: 'text/css', body: css }));
-            await instrumentHomeScript(page, origin, script => script.replace('function handleResize() {', DRAWN));
+            await instrumentHomeScript(page, origin, script => script.replace('function handleResize() {', DRAWN), LINEUP);
             await page.goto(origin);
             await page.locator('#loader.hidden').waitFor({ state: 'attached' });
             const at = `${width}x${height}`;
             const check = async (state: string, models: boolean) => {
-                for (let index = 0; index < (models ? MODELS.length : 1); index++) {
+                for (let index = 0; index < (models ? LINEUP.length : 1); index++) {
                     if (models && index) await page.locator('#model-next').click();
-                    if (models) await page.locator('#model-label').filter({ hasText: MODELS[index]!.label }).waitFor({ timeout: 30_000 });
+                    if (models) await page.locator('#model-label').filter({ hasText: LINEUP[index]!.label }).waitFor({ timeout: 30_000 });
                     await page.waitForFunction(() => !document.getElementById('model-label')!.classList.contains('loading'));
-                    const where = `${at} ${state} ${models ? MODELS[index]!.label : ''}`;
+                    const where = `${at} ${state} ${models ? LINEUP[index]!.label : ''}`;
                     const m = await page.evaluate(() => {
                         const rect = (e: Element | null) => {
                             if (!e) return null;

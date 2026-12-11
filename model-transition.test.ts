@@ -1,7 +1,6 @@
 import { expect, test } from 'bun:test';
 import { chromium, type BrowserContextOptions, type Page } from '@playwright/test';
-import { instrumentHomeScript, startHomeTestServer } from './home-test-server';
-import { MODELS } from './models';
+import { LINEUP, instrumentHomeScript, startHomeTestServer } from './home-test-server';
 import { ROOM } from './view';
 
 interface Pose {
@@ -97,7 +96,7 @@ async function withHome(options: BrowserContextOptions, run: (page: Page) => Pro
             .replace('function animate(t, delta) {', probe)
             .replace('createRenderLoop(animate)', 'createRenderLoop(() => {})')
             .replace('\n  renderer.render(scene, camera);',
-                '\n  window.__renders = (window.__renders || 0) + 1; renderer.render(scene, camera);'));
+                '\n  window.__renders = (window.__renders || 0) + 1; renderer.render(scene, camera);'), LINEUP);
         await page.goto(server.url.href);
         await waitForModel(page, 0);
         await run(page);
@@ -106,24 +105,25 @@ async function withHome(options: BrowserContextOptions, run: (page: Page) => Pro
     }
 }
 
-/** The camera angles of the first two models: the keyboard is seen from above, the next model from the default angle */
-const [firstLookUp, secondLookUp] = MODELS.map(def => def.lookUp ?? 0) as [number, number, ...number[]];
+/** The camera angles of the first two models: the keyboard is seen from above, the next from below */
+const [firstLookUp, secondLookUp] = LINEUP.map(def => def.lookUp ?? 0) as [number, number, ...number[]];
 
 const waitForModel = (page: Page, index: number) =>
-    page.locator('#model-label').filter({ hasText: MODELS[index]!.label }).waitFor({ timeout: 15_000 });
+    page.locator('#model-label').filter({ hasText: LINEUP[index]!.label }).waitFor({ timeout: 15_000 });
 const sample = (page: Page, time: number) =>
     page.evaluate(time => (window as unknown as { __motion: MotionProbe }).__motion.sample(time), time);
 const press = (page: Page, direction: 'prev' | 'next') => page.locator(`#model-${direction}`).dispatchEvent('click');
 
 test('next and previous replace the visible model with a centered 350ms EaseOutQuint entrance', async () => {
     await withHome({ reducedMotion: 'no-preference' }, async page => {
-        const [first, second] = MODELS.map(def => def.label) as [string, string, ...string[]];
+        const [first, second] = LINEUP.map(def => def.label) as [string, string, ...string[]];
         expect((await sample(page, 0)).poses[first]).toMatchObject({ x: 0, z: 0, scale: 0.85 });
         const initial = (await sample(page, 0.36)).poses[first]!;
         await press(page, 'next');
         await waitForModel(page, 1);
         const start = await sample(page, 1);
-        expect(start.poses).toEqual({ [second]: expect.objectContaining({ x: 0, z: 0, scale: 0.85 }) });
+        // The stand-ins' scales come out within a rounding of 85% and 100%
+        expect(start.poses).toEqual({ [second]: expect.objectContaining({ x: 0, z: 0, scale: expect.closeTo(0.85, 12) }) });
 
         const elapsed = 0.07;
         const eased = 1 - (1 - elapsed / 0.35) ** 5;
@@ -148,27 +148,27 @@ test('next and previous replace the visible model with a centered 350ms EaseOutQ
         expect((await sample(page, 1.80)).poses).toEqual({ [first]: initial });
 
         await press(page, 'prev');
-        await waitForModel(page, MODELS.length - 1);
-        const previous = MODELS.at(-1)!.label;
-        expect((await sample(page, 2)).poses[previous]).toMatchObject({ x: 0, z: 0, scale: 0.85 });
-        expect((await sample(page, 2.35)).poses[previous]).toMatchObject({ x: 0, z: 0, scale: 1 });
+        await waitForModel(page, LINEUP.length - 1);
+        const previous = LINEUP.at(-1)!.label;
+        expect((await sample(page, 2)).poses[previous]).toMatchObject({ x: 0, z: 0, scale: expect.closeTo(0.85, 12) });
+        expect((await sample(page, 2.35)).poses[previous]).toMatchObject({ x: 0, z: 0, scale: expect.closeTo(1, 12) });
     });
 }, 60_000);
 
 test('pending model loads can be overtaken and reused without another request', async () => {
     await withHome({ reducedMotion: 'reduce' }, async page => {
-        const first = MODELS[0]!.label;
-        const second = MODELS[1]!.label;
-        const third = MODELS[2]!.label;
+        const first = LINEUP[0]!.label;
+        const second = LINEUP[1]!.label;
+        const third = LINEUP[2]!.label;
         const requests: string[] = [];
         page.on('request', req => {
-            const path = new URL(req.url()).pathname;
-            if (path.endsWith('.glb')) requests.push(path);
+            const { pathname, search } = new URL(req.url());
+            if (pathname.endsWith('.glb')) requests.push(pathname + search);
         });
 
         const gate = Promise.withResolvers<void>();
-        const loading = page.waitForRequest('**' + MODELS[1]!.path);
-        await page.route('**' + MODELS[1]!.path, async route => {
+        const loading = page.waitForRequest('**' + LINEUP[1]!.path);
+        await page.route('**' + LINEUP[1]!.path, async route => {
             await gate.promise;
             await route.continue();
         });
@@ -203,14 +203,14 @@ test('pending model loads can be overtaken and reused without another request', 
             await page.locator('#theme-toggle').dispatchEvent('click');
             await press(page, 'next');
             expect((await sample(page, 6)).poses[second]).toMatchObject({ ...loaded.poses[second], edge: 0xaaaaaa });
-            expect(requests).toEqual([MODELS[1]!.path, MODELS[2]!.path]);
-            for (let index = 2; index < MODELS.length; index++) {
+            expect(requests).toEqual([LINEUP[1]!.path, LINEUP[2]!.path]);
+            for (let index = 2; index < LINEUP.length; index++) {
                 await press(page, 'next');
                 await waitForModel(page, index);
             }
-            const expectedRequests = MODELS.slice(1).map(def => def.path);
+            const expectedRequests = LINEUP.slice(1).map(def => def.path);
             expect(requests).toEqual(expectedRequests);
-            for (let index = 0; index < MODELS.length; index++) {
+            for (let index = 0; index < LINEUP.length; index++) {
                 await press(page, 'next');
                 await waitForModel(page, index);
             }
@@ -223,7 +223,7 @@ test('pending model loads can be overtaken and reused without another request', 
 
 test('mobile framing eases from the current projection and lands at the new model’s fit', async () => {
     await withHome({ viewport: { width: 375, height: 812 }, reducedMotion: 'no-preference' }, async page => {
-        // The keyboard, wide and low, then the Game Boy Color, narrow and tall
+        // The keyboard, then a model with a smaller fit and a different camera angle
         const first = (await sample(page, 0)).framing;
         expect(first.zoom).toBeCloseTo(0.970, 2);
         expect(first.offsetY).toBeCloseTo(-14.6, 0);
@@ -245,9 +245,10 @@ test('mobile framing eases from the current projection and lands at the new mode
         await press(page, 'next');
         expect((await sample(page, 2)).framing).toEqual(first);
         expect((await sample(page, 2.07)).framing.zoom).toBeCloseTo(middle.zoom, 12);
+        // The second model's own framing, as when the page opens on it
         const settled = (await sample(page, 2.36)).framing;
-        expect(settled.zoom).toBeCloseTo(1.387, 2);
-        expect(settled.offsetY).toBeCloseTo(-44.8, 0);
+        expect(settled.zoom).toBeCloseTo(1.628, 2);
+        expect(settled.offsetY).toBeCloseTo(-44.9, 0);
         expect(middle.zoom).toBeCloseTo(first.zoom + (settled.zoom - first.zoom) * eased, 12);
         expect(middle.offsetY).toBeCloseTo(first.offsetY! + (settled.offsetY! - first.offsetY!) * eased, 12);
 
@@ -296,7 +297,7 @@ test('on narrow desktop screens the keyboard comes in at its own zoom, clear of 
             const first = (await sample(page, t)).framing;
             expect(first.offsetY).not.toBeNull();
 
-            // To the Game Boy Color: from the keyboard's zoom up to the one the frame's height gives it
+            // From the keyboard's zoom up to the one the frame's height gives the next model
             await press(page, 'next');
             await waitForModel(page, 1);
             expect((await sample(page, t + 1)).framing).toEqual(first);

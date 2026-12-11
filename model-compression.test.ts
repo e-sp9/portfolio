@@ -95,11 +95,7 @@ test('compressed models fail explicitly without the meshopt decoder', async () =
     await expect(new GLTFLoader().parseAsync(bytes, '')).rejects.toThrow('setMeshoptDecoder');
 });
 
-test('tabs opened before compression can still load their original model URLs', async () => {
-    const loader = new GLTFLoader();
-    for (const model of ['gbc', 'gbasp', 'ds', 'dsi', '3ds', 'psp']) {
-        const bytes = await Bun.file(`public/models/${model}.glb`).arrayBuffer();
-        const gltf = await loader.parseAsync(bytes, '');
-        expect(gltf.scene.children.length).toBeGreaterThan(0);
-    }
+test('public/models serves only the compressed assets in the model manifest', async () => {
+    const assets = await Array.fromAsync(new Bun.Glob('**/*.glb').scan('public/models'));
+    expect(assets.sort()).toEqual(MODELS.map(def => def.path.replace('/models/', '')).sort());
 });
