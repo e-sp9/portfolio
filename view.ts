@@ -66,12 +66,12 @@ export const FLOAT = { height: 0.05, bob: 0.025, speed: 0.7 };
 export const POLAR = { min: Math.PI * 0.3, max: Math.PI * 0.62 };
 
 /**
- * A model's vertices as the turn sweeps them, placed by placeModel and at its
- * full scale: distance from the y axis and height above the target at its
- * float height, one pair after another. The edge lines are not in it.
+ * Widest swept radius at each vertex height, placed by placeModel at full
+ * scale. Each pair is a distance from the y axis and a height above the
+ * target at float height. The edge lines are not in it.
  */
 export function turnProfile(model: THREE.Object3D, def: ModelDef): Float32Array {
-    const pairs: number[] = [];
+    const radii = new Map<number, number>();
     const v = new THREE.Vector3();
     model.updateMatrixWorld(true);
     model.traverse((o) => {
@@ -80,10 +80,20 @@ export function turnProfile(model: THREE.Object3D, def: ModelDef): Float32Array 
         const p = o.geometry.getAttribute('position');
         for (let i = 0; i < p.count; i++) {
             v.fromBufferAttribute(p, i).applyMatrix4(o.matrixWorld);
-            pairs.push(Math.hypot(v.x, v.z), v.y - model.position.y + FLOAT.height - (def.sink ?? 0));
+            // At a given height the largest swept circle encloses all the others.
+            // Compare at the same Float32 precision used by the framing profile.
+            const y = Math.fround(v.y - model.position.y + FLOAT.height - (def.sink ?? 0));
+            const r = Math.fround(Math.hypot(v.x, v.z));
+            if (r > (radii.get(y) ?? -Infinity)) radii.set(y, r);
         }
     });
-    return Float32Array.from(pairs);
+    const pairs = new Float32Array(radii.size * 2);
+    let i = 0;
+    for (const [y, r] of radii) {
+        pairs[i++] = r;
+        pairs[i++] = y;
+    }
+    return pairs;
 }
 
 /**
