@@ -1,7 +1,7 @@
 import { esc } from './blog/html';
 import { THEME_TOGGLE_SCRIPT } from './blog/theme-toggle';
 
-export const PAGE_ICONS = `    <meta name="theme-color" content="#f5f5f5">
+export const PAGE_ICONS = `    <meta name="theme-color" content="#f4f4f4">
     <link rel="icon" href="/favicon.ico" sizes="32x32">
     <link rel="icon" href="/favicon.svg" type="image/svg+xml">
     <link rel="icon" href="/favicon-32.png" type="image/png" sizes="32x32">
@@ -54,11 +54,11 @@ export function renderPageShell(page: PageShell): string {
             ${page.section.href ? `<a class="exp-type" href="${esc(page.section.href)}">${esc(page.section.label)}</a>` : `<span class="exp-type">${esc(page.section.label)}</span>`}
         </div>
         <nav class="exp-right" aria-label="Main">
+            <a id="home-btn" class="exp-btn" href="/"><span aria-hidden="true">&#x2190; </span>HOME</a>
+            ${page.bodyClass === 'blog-page' ? '<a id="things-btn" class="exp-btn" href="/things">THINGS</a>' : '<a id="blog-btn" class="exp-btn" href="/blog">BLOG</a>'}
             <button type="button" id="theme-toggle" class="exp-btn" role="switch" aria-checked="false" aria-label="Dark mode">
                 <span class="ts-visual"></span>
             </button>
-            <a id="home-btn" class="exp-btn" href="/"><span aria-hidden="true">&#x2190; </span>HOME</a>
-            ${page.bodyClass === 'blog-page' ? '<a id="things-btn" class="exp-btn" href="/things">THINGS</a>' : '<a id="blog-btn" class="exp-btn" href="/blog">BLOG</a>'}
         </nav>
     </header>
 

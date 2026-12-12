@@ -1799,7 +1799,7 @@ body.dark-mode .panel:hover {
         backdrop-filter:none;
     }
     #exp-header a.exp-btn:hover { color:var(--txt); text-decoration:underline; text-underline-offset:5px }
-    #exp-header #theme-toggle { filter:grayscale(1); order:1 }
+    #exp-header #theme-toggle { filter:grayscale(1) }
     #theme-toggle .ts-visual { box-shadow:0 0 0 1px var(--border-hi) }
     #exp-footer :is(.ef-copy,.ef-credit) {
         font: 12px/1 var(--mono);

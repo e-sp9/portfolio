@@ -239,6 +239,7 @@ a:is(:hover, :active, :focus-visible) :is(.link-label, .work-name, .writing-titl
         display: none;
     }
     @media (min-width: 769px) {
+        #sidebar-l:not(:focus-within),
         #sidebar-r:not(:focus-within) {
             mask-image: linear-gradient(#000 calc(100% - 30px), transparent);
         }
@@ -247,7 +248,7 @@ a:is(:hover, :active, :focus-visible) :is(.link-label, .work-name, .writing-titl
         #sidebar-r {
             top: calc(var(--vs-top) - 4px);
             bottom: calc(var(--vs-bottom) - 4px);
-            padding: 4px;
+            padding: 4px 4px 34px; /* Keep the last row above the 30px fade at the end of the scroll. */
             width: calc(var(--sidebar-w) + 8px);
         }
         #sidebar-l {
@@ -255,7 +256,6 @@ a:is(:hover, :active, :focus-visible) :is(.link-label, .work-name, .writing-titl
         }
         #sidebar-r {
             right: calc(var(--vs-right) - 4px);
-            padding-bottom: 34px;
         }
     }
     #overlay .mobile-content .panel {

@@ -21,30 +21,6 @@ export interface Thing {
 
 export const THINGS: Thing[] = [
     {
-        name: 'Studio Display',
-        category: 'WORK',
-        note: 'インテリアとしても気に入ってる仕事道具。実は音もいい。',
-        link: 'https://www.apple.com/jp/studio-display/',
-        image: '/things/studio-display.jpg',
-        alt: 'Apple Studio Display, front view',
-    },
-    {
-        name: 'Isamu Noguchi AKARI',
-        category: 'LIGHTING',
-        note: '大好きな空間を演出してくれるライト。家に大きさ違いでふたつある。',
-        link: 'https://akari-ozeki.com/lineup/#pendant',
-        image: '/things/isamu-noguchi-akari.jpg',
-        alt: 'Isamu Noguchi AKARI pendant light, a round washi paper shade, lit',
-    },
-    {
-        name: 'ZENAIM KEYBOARD',
-        category: 'GAMING',
-        note: 'ミニマルでロープロファイルなゲーミングキーボード。光らないのが好き。',
-        link: 'https://zenaim.com/products/keyboard-tkl-jis',
-        image: '/things/zenaim-keyboard.jpg',
-        alt: 'ZENAIM KEYBOARD tenkeyless gaming keyboard, carried under an arm',
-    },
-    {
         name: 'WALLHACK M-001',
         category: 'GAMING',
         note: '性能も質感もいいマウス。引き算の哲学が好き。',
@@ -61,12 +37,36 @@ export const THINGS: Thing[] = [
         alt: 'MacBook Pro laptops, open, front view',
     },
     {
+        name: 'Studio Display',
+        category: 'WORK',
+        note: 'インテリアとしても気に入ってる仕事道具。実は音もいい。',
+        link: 'https://www.apple.com/jp/studio-display/',
+        image: '/things/studio-display.jpg',
+        alt: 'Apple Studio Display, front view',
+    },
+    {
         name: 'Even Realities G2',
         category: 'WEARABLE',
         note: '散歩しながらAIエージェントと会話できる未来のメガネ。',
         link: 'https://www.evenrealities.com/smart-glasses',
         image: '/things/even-realities-g2.jpg',
         alt: 'Even Realities G2 smart glasses, folded, front view',
+    },
+    {
+        name: 'Isamu Noguchi AKARI',
+        category: 'LIGHTING',
+        note: '大好きな空間を演出してくれるライト。家に大きさ違いでふたつある。',
+        link: 'https://akari-ozeki.com/lineup/#pendant',
+        image: '/things/isamu-noguchi-akari.jpg',
+        alt: 'Isamu Noguchi AKARI pendant light, a round washi paper shade, lit',
+    },
+    {
+        name: 'ZENAIM KEYBOARD',
+        category: 'GAMING',
+        note: 'ミニマルでロープロファイルなゲーミングキーボード。光らないのが好き。',
+        link: 'https://zenaim.com/products/keyboard-tkl-jis',
+        image: '/things/zenaim-keyboard.jpg',
+        alt: 'ZENAIM KEYBOARD tenkeyless gaming keyboard, carried under an arm',
     },
     {
         name: 'FiiO K9 Pro ESS',

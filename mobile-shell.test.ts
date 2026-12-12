@@ -54,6 +54,30 @@ afterAll(async () => {
 
 const paths = ['/', '/things', '/hire', '/blog', `/blog/${post.id}`, '/work', '/work/staffing-db', '/404'];
 
+test.each(paths)('%s tabs through the header links from left to right, then the theme switch', async path => {
+    const page = await browser.newPage({ reducedMotion: 'reduce' });
+    try {
+        await page.route('https://**/*', route => route.abort());
+        await page.goto(new URL(path, server.url).href);
+        const links = await page.locator('#exp-header nav a').all();
+        expect(links).toHaveLength(2);
+        for (const width of [375, 1280]) {
+            await page.setViewportSize({ width, height: 800 });
+            await links[0]!.focus();
+            let right = await links[0]!.evaluate(el => el.getBoundingClientRect().right);
+            for (const control of [links[1]!, page.locator('#theme-toggle')]) {
+                await page.keyboard.press('Tab');
+                expect(await control.evaluate(el => el === document.activeElement)).toBe(true);
+                const box = (await control.boundingBox())!;
+                expect(box.x).toBeGreaterThan(right);
+                right = box.x + box.width;
+            }
+        }
+    } finally {
+        await page.close();
+    }
+});
+
 for (const path of paths) {
     test.each(['light', 'dark'] as const)(`${path} keeps its shell at 768px and 769px in %s mode`, async theme => {
         const page = await browser.newPage({ viewport: { width: 768, height: 900 }, reducedMotion: 'reduce' });
