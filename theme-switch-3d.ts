@@ -17,7 +17,7 @@ export const ROCKER = { width: 26, height: 38, depth: 5 };
 export const TILT = THREE.MathUtils.degToRad(13);
 
 const COLORS = {
-    light: { body: '#efece4', gap: '#8f8a7e', mark: '#bdb8ac' },
+    light: { body: '#ececec', gap: '#8a8a8a', mark: '#b8b8b8' },
     dark: { body: '#242424', gap: '#050505', mark: '#4c4c4c' },
 };
 /**

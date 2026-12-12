@@ -5,8 +5,8 @@ Source of **[e-sp9.dev](https://e-sp9.dev)** — my personal portfolio.
 A CRT-monitor-styled single page: procedurally generated 3D models of things I have
 designed and made myself (for now one, the Omnis keyboard) float and slowly rotate at the center,
 rendered as translucent glass with crisp feature edges over a dot grid. A one-line LCD shows
-each model's specs. The side panels use earth-tone accents, and WRITING shows blog picks
-as cards.
+each model's specs. The side panels use blue accents, and WRITING shows blog picks
+with their eyecatch images when available.
 
 ## Stack
 
