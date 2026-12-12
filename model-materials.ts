@@ -72,8 +72,8 @@ const SCREEN_EMISSIVE = { light: 0.15, dark: 0.4 };
 interface RoleTheme {
     opacity: number;
     /**
-     * Clear plastic (see addGloss): how much its reflected light covers what
-     * is behind (0 to 1), and the opacity it reaches at the silhouette
+     * Fractions of the remaining transparency covered by reflected light
+     * and by the rim at grazing angles (see addGloss).
      */
     gloss?: { cover: number; rim: number };
     emissiveIntensity?: number;
@@ -88,14 +88,15 @@ interface RoleDef {
 }
 
 const ROLE_DEFS: Record<Role, RoleDef> = {
-    // Molded body plastic: smoky and clear face-on, glossy, denser toward the silhouette.
+    // The acrylic case and plate share a finish. Keep the parts behind
+    // both layers visible while the rim picks up the light.
     shell: {
         params: {
             color: 0x454545, roughness: 0.23, metalness: 0,
             clearcoat: 0.65, clearcoatRoughness: 0.14,
             specularIntensity: 0.75,
         },
-        light: { opacity: 0.28, gloss: { cover: 0.7, rim: 0.7 } },
+        light: { opacity: 0.16, gloss: { cover: 0.7, rim: 0.7 } },
         dark: { opacity: 0.19, gloss: { cover: 0.9, rim: 0.7 } },
     },
     // Black trackball with a polished surface.

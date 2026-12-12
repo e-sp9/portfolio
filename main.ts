@@ -206,8 +206,8 @@ function initThree() {
 
 const modelLoader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
 
-/** A soft contact patch for each half, on one plane in the keyboard's
- * local coordinates. The front face disappears when viewed from below. */
+/** OMNIS has two bases mirrored about x = 0. Draw both patches on one
+ * plane, visible only from above. */
 function addContactShadow(root: THREE.Object3D) {
     const base = root.getObjectByName('base_r');
     if (!(base instanceof THREE.Mesh) || !base.geometry.boundingBox) return;
@@ -235,7 +235,8 @@ function addContactShadow(root: THREE.Object3D) {
     shadow.rotation.x = -Math.PI / 2;
     shadow.position.y = min.y;
     shadow.renderOrder = -1;
-    root.add(shadow);
+    // The bounds are local to base_r. Inherit its transform and its ancestors'.
+    base.add(shadow);
 }
 
 function prepareModel(root: THREE.Object3D, def: ModelDef): CachedModel {
