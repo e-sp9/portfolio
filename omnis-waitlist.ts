@@ -29,6 +29,7 @@ const NARROW_SCREEN = 380;
 interface Turnstile {
     render(container: HTMLElement, options: Record<string, unknown>): string;
     reset(widgetId: string): void;
+    remove(widgetId: string): void;
 }
 
 interface Challenge {
@@ -38,8 +39,10 @@ interface Challenge {
     token(): string | null;
     /** Turnstile could not be loaded or shown: no token will come without a reset */
     failed(): boolean;
-    /** Asks for a new token: after each submission, and to try again after a failure */
+    /** Asks for a new token: after each submission, and to try again after a failure (a script that did not load is loaded again) */
     reset(): void;
+    /** Renders the widget again in the size the width now asks for, when that changed (its token goes with it) */
+    fit(): void;
 }
 
 /**
@@ -53,68 +56,96 @@ function createChallenge(container: HTMLElement, sitekey: string, issued: () => 
     let current: string | null = null;
     let failed = false;
     let started = false;
+    let size = '';
     const fail = () => {
         current = null;
         failed = true;
         lost();
     };
+    /** compact where the normal widget would not fit: a narrow panel, or a phone this narrow */
+    const sizeNow = () => container.clientWidth < NORMAL_WIDGET || window.innerWidth <= NARROW_SCREEN ? 'compact' : 'normal';
+
+    function render() {
+        if (!api) return;
+        size = sizeNow();
+        try {
+            widget = api.render(container, {
+                sitekey,
+                action: 'waitlist',
+                appearance: 'interaction-only',
+                size,
+                theme: document.body.classList.contains('dark-mode') ? 'dark' : 'light',
+                'refresh-expired': 'auto',
+                callback: (token: string) => {
+                    current = token;
+                    failed = false;
+                    issued();
+                },
+                'expired-callback': () => {
+                    current = null;
+                    lost();
+                },
+                'timeout-callback': () => {
+                    current = null;
+                    lost();
+                },
+                'error-callback': () => {
+                    fail();
+                    // Handled here: the form says so
+                    return true;
+                },
+            });
+        } catch {
+            fail();
+        }
+    }
+
+    function start() {
+        if (started) return;
+        started = true;
+        const script = document.createElement('script');
+        script.src = TURNSTILE_SCRIPT;
+        script.async = true;
+        script.onload = () => {
+            api = (window as unknown as { turnstile?: Turnstile }).turnstile ?? null;
+            if (!api) return fail();
+            render();
+        };
+        script.onerror = () => {
+            // Gone, so that the next try loads it again
+            script.remove();
+            started = false;
+            fail();
+        };
+        document.head.append(script);
+    }
 
     return {
-        start() {
-            if (started) return;
-            started = true;
-            const script = document.createElement('script');
-            script.src = TURNSTILE_SCRIPT;
-            script.async = true;
-            script.onload = () => {
-                api = (window as unknown as { turnstile?: Turnstile }).turnstile ?? null;
-                if (!api) return fail();
-                const narrow = container.clientWidth < NORMAL_WIDGET || window.innerWidth <= NARROW_SCREEN;
-                try {
-                    widget = api.render(container, {
-                        sitekey,
-                        action: 'waitlist',
-                        appearance: 'interaction-only',
-                        size: narrow ? 'compact' : 'normal',
-                        theme: document.body.classList.contains('dark-mode') ? 'dark' : 'light',
-                        'refresh-expired': 'auto',
-                        callback: (token: string) => {
-                            current = token;
-                            failed = false;
-                            issued();
-                        },
-                        'expired-callback': () => {
-                            current = null;
-                            lost();
-                        },
-                        'timeout-callback': () => {
-                            current = null;
-                            lost();
-                        },
-                        'error-callback': () => {
-                            fail();
-                            // Handled here: the form says so
-                            return true;
-                        },
-                    });
-                } catch {
-                    fail();
-                }
-            };
-            script.onerror = fail;
-            document.head.append(script);
-        },
+        start,
         token: () => current,
         failed: () => failed,
         reset() {
             current = null;
-            if (!api || widget === null) return;
             failed = false;
+            if (!api) {
+                start();
+                return;
+            }
+            if (widget === null) return;
             try {
                 api.reset(widget);
             } catch {
                 failed = true;
             }
+        },
+        fit() {
+            if (!api || widget === null || sizeNow() === size) return;
+            try {
+                api.remove(widget);
+            } catch { }
+            widget = null;
+            current = null;
+            render();
         },
     };
 }
@@ -154,6 +185,11 @@ export function mountWaitlist(form: HTMLFormElement) {
     fields.disabled = false;
 
     if (challenge) {
+        // The widget in the size the width asks for, as it crosses NARROW_SCREEN or the panel narrows;
+        // not while a submission waits for it or is sent
+        const refit = () => { if (state === 'idle') challenge.fit(); };
+        window.matchMedia(`(max-width: ${NARROW_SCREEN}px)`).addEventListener('change', refit);
+        new ResizeObserver(refit).observe(form.querySelector<HTMLElement>('#waitlist-challenge')!.parentElement!);
         // Loaded as the form comes near, or when it is used first
         const near = new IntersectionObserver(([entry]) => {
             if (!entry?.isIntersecting) return;
@@ -204,6 +240,7 @@ export function mountWaitlist(form: HTMLFormElement) {
         if (done) {
             // Registered: the fields go, the message stays where they were
             fields.hidden = true;
+            form.removeAttribute('aria-busy');
             show(message, 'done');
         } else {
             lock(false);
@@ -221,12 +258,9 @@ export function mountWaitlist(form: HTMLFormElement) {
             return;
         }
         if (challenge && !challenge.token()) {
-            // After an error, ask again; a script that never loaded cannot be asked
+            // After an error, ask again (and load a script that did not load); the wait below ends
+            // with the new token, or with another failure
             if (challenge.failed()) challenge.reset();
-            if (challenge.failed()) {
-                show(MESSAGES.challenge, 'error');
-                return;
-            }
             // Nothing is sent without a token: wait for it, without a time limit
             state = 'waiting';
             lock(true);

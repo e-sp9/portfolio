@@ -97,8 +97,8 @@ export function createStage(canvas: HTMLCanvasElement, onRestored: () => void): 
 /** The lights for the light or the dark theme */
 export function lightStage({ ambient, key, fill }: StageLights, isDarkMode: boolean) {
     ambient.intensity = isDarkMode ? 0.65 : 0.5;
-    key.intensity = isDarkMode ? 3.5 : 3;
-    fill.intensity = isDarkMode ? 1.6 : 1.2;
+    key.intensity = isDarkMode ? 5.8 : 4.5;
+    fill.intensity = isDarkMode ? 1.45 : 1.1;
 }
 
 /**
@@ -198,7 +198,7 @@ export function prepareModel(root: THREE.Object3D, def: ModelDef): PreparedModel
 
 /** The outlines and the finish for the light or the dark theme */
 export function themeModel({ edgeMaterial, materials }: PreparedModel, isDarkMode: boolean) {
-    edgeMaterial.color.set(isDarkMode ? 0xaaaaaa : 0x222222);
-    edgeMaterial.opacity = isDarkMode ? 0.32 : 0.22;
+    edgeMaterial.color.set(isDarkMode ? 0xffffff : 0x111111);
+    edgeMaterial.opacity = isDarkMode ? 0.42 : 0.25;
     applyMaterialTheme(materials, isDarkMode);
 }

@@ -75,7 +75,7 @@ test('the model turns in its box: whole, inside it, and large', async () => {
     for (const [width, height] of [[1280, 900], [375, 812]] as const) {
         const { page, errors } = await open({ width, height });
         try {
-            await status(page).filter({ hasText: 'OMNIS KEYBOARD' }).waitFor();
+            await status(page).filter({ hasText: /^OMNIS$/ }).waitFor();
             const canvas = page.locator('#omnis-canvas');
             expect(await canvas.evaluate(c => getComputedStyle(c).touchAction)).toBe('pan-y pinch-zoom');
             // The box with and without the canvas: where they differ is the model
@@ -106,7 +106,10 @@ test('the model turns in its box: whole, inside it, and large', async () => {
             expect([where, drawn.right > drawn.left]).toEqual([where, true]);
             // Clear of the box's edges, and most of its width (view.ts fitToRoom: 84% at most)
             expect([where, drawn.left > 4, drawn.top > 4, drawn.width - drawn.right > 4, drawn.height - drawn.bottom > 4]).toEqual([where, true, true, true, true]);
-            expect([where, (drawn.right - drawn.left) / box.width > 0.55]).toEqual([where, true]);
+            // Large in the photograph: most of the canvas's width or height (framed as on the top page)
+            const photo = (await canvas.boundingBox())!;
+            const large = Math.max((drawn.right - drawn.left) / photo.width, (drawn.bottom - drawn.top) / photo.height);
+            expect([where, large > 0.55]).toEqual([where, true]);
             expect(errors).toEqual([]);
         } finally {
             await page.close();
@@ -121,7 +124,9 @@ test('the model turns in its box: whole, inside it, and large', async () => {
 async function textContrast(page: Page, selector: string, measure = page) {
     const box = (await page.locator(selector).boundingBox())!;
     const ink = await page.locator(selector).evaluate(element => getComputedStyle(element).color);
-    const clip = { x: Math.floor(box.x), y: Math.floor(box.y), width: Math.ceil(box.width), height: Math.ceil(box.height) };
+    // The pixels inside its box only: a pixel half outside would be what stands beside it
+    const [left, top] = [Math.ceil(box.x), Math.ceil(box.y)];
+    const clip = { x: left, y: top, width: Math.floor(box.x + box.width) - left, height: Math.floor(box.y + box.height) - top };
     const backdrop = await page.screenshot({
         clip, animations: 'disabled',
         style: `${selector} { color: transparent !important; } *, *::before, *::after { transition: none !important; }`,
@@ -171,7 +176,7 @@ test('a model that does not load says so; RETRY keeps the focus while it loads, 
             expect(await page.evaluate(() => document.activeElement?.id)).toBe('omnis-retry');
             if (elsewhere) await page.locator('#waitlist-email').focus();
             release();
-            await status(page).filter({ hasText: 'OMNIS KEYBOARD' }).waitFor();
+            await status(page).filter({ hasText: /^OMNIS$/ }).waitFor();
             expect(await retry.isHidden()).toBe(true);
             expect(await page.evaluate(() => document.activeElement?.id)).toBe(elsewhere ? 'waitlist-email' : 'omnis-status');
             expect(await page.locator('.omnis-stage-hint').isVisible()).toBe(true);
@@ -250,6 +255,8 @@ test('the form sends the address and says it is registered, quietly, in place of
             expect(sent).toEqual([{ body: { email: 'Reader@Example.com', website: '' }, token: undefined, type: 'application/json' }]);
             expect(await page.locator('.waitlist-fields').isHidden()).toBe(true);
             expect(await page.locator('#waitlist-form').getAttribute('data-state')).toBe('done');
+            // Nothing is busy once it is done
+            expect(await page.locator('#waitlist-form').getAttribute('aria-busy')).toBeNull();
             expect(await page.locator('#waitlist-status').getAttribute('role')).toBe('status');
             // The model was kept out of this page, and it says so (omnis-view.ts)
             expect(errors.filter(error => !error.startsWith('Model load error:'))).toEqual([]);
@@ -308,14 +315,18 @@ test('a wrong address, a refusal, the limit and an outage are each told as they 
  * would abort it): `auto` issues a token 50ms after each render or reset; otherwise the test
  * issues one (window.__issue) or makes the widget fail (window.__fail(name) calls that callback).
  */
-async function standInTurnstile(page: Page, auto: boolean) {
+async function standInTurnstile(page: Page, auto: boolean, failLoads = 0) {
     const scripts: string[] = [];
     const rendered: Record<string, unknown>[] = [];
     const resets: number[] = [];
+    const removed: string[] = [];
     await page.exposeFunction('__rendered', (options: Record<string, unknown>) => rendered.push(options));
     await page.exposeFunction('__reset', () => resets.push(Date.now()));
+    await page.exposeFunction('__removed', (id: string) => removed.push(id));
     await page.route(url => url.hostname === 'challenges.cloudflare.com', route => {
         scripts.push(route.request().url());
+        // The first `failLoads` loads fail, as on a network that drops them
+        if (scripts.length <= failLoads) return route.abort('failed');
         return route.fulfill({
             contentType: 'text/javascript',
             body: `(() => {
@@ -323,14 +334,16 @@ async function standInTurnstile(page: Page, auto: boolean) {
                 window.__issue = () => options.callback('token-' + (++n));
                 window.__fail = name => options[name]();
                 const later = () => { if (${auto}) setTimeout(window.__issue, 50); };
+                let w = 0;
                 window.turnstile = {
-                    render(el, o) { options = o; const { callback, ...rest } = o; window.__rendered(rest); later(); return 'w1'; },
+                    render(el, o) { options = o; const { callback, ...rest } = o; window.__rendered(rest); later(); return 'w' + (++w); },
                     reset() { window.__reset(); later(); },
+                    remove(id) { window.__removed(id); },
                 };
             })();`,
         });
     });
-    return { scripts, rendered, resets };
+    return { scripts, rendered, resets, removed };
 }
 
 test('with a site key, Turnstile loads once, shows only when asked to, and its token goes with the address in a header', async () => {
@@ -491,7 +504,7 @@ test('without its script the form cannot be sent, so no address leaves without a
     }
 });
 
-test('the page is in the top page\'s monochrome, the renders in their own colours, the header in one row at 320px', async () => {
+test('the page is on the contact sheet: its tokens and grain, the renders in their own colours, the header in one row at 320px', async () => {
     for (const dark of [false, true]) {
         for (const width of [320, 375, 1280]) {
             const { page } = await open({ width, height: 700, dark, model: false });
@@ -502,20 +515,30 @@ test('the page is in the top page\'s monochrome, the renders in their own colour
                     const tops = Array.from(header.querySelectorAll<HTMLElement>('.exp-label, #theme-toggle, #home-btn, #blog-btn'), el => el.getBoundingClientRect())
                         .map(r => Math.round(r.top + r.height / 2));
                     return {
+                        bg: style.getPropertyValue('--bg').trim(),
                         accent: style.getPropertyValue('--accent').trim(),
+                        theme: document.querySelector('meta[name="theme-color"]')!.getAttribute('content'),
                         filters: Array.from(document.querySelectorAll('.omnis-figure img'), img => getComputedStyle(img).filter),
+                        // The model and the still in the frame are in black and white
+                        canvas: getComputedStyle(document.getElementById('omnis-canvas')!).filter,
                         oneRow: Math.max(...tops) - Math.min(...tops) <= 2,
                         overflow: document.documentElement.scrollWidth - innerWidth,
-                        grainBehind: getComputedStyle(document.getElementById('dither')!).zIndex,
+                        grain: (({ position, opacity, zIndex, backgroundImage }) => ({ position, opacity, zIndex, tile: backgroundImage.includes('/silver.png') }))(getComputedStyle(document.querySelector('.paper-grain')!)),
+                        frame: getComputedStyle(document.querySelector('.omnis-plate')!).backgroundColor,
                     };
                 });
                 const where = `${width} ${dark ? 'dark' : 'light'}`;
                 expect([where, tone]).toEqual([where, {
-                    accent: dark ? '#ddd' : '#343434',
+                    bg: dark ? '#0a0a0a' : '#f4f4f4',
+                    accent: dark ? '#f5f5f5' : '#151515',
+                    theme: '#f4f4f4',
                     filters: ['none', 'none', 'none', 'none'],
+                    canvas: 'grayscale(1)',
                     oneRow: true,
                     overflow: 0,
-                    grainBehind: '0',
+                    grain: { position: 'fixed', opacity: '0.043', zIndex: '-1', tile: true },
+                    // The frame of film is black in either theme, as on the top page
+                    frame: 'rgb(6, 6, 6)',
                 }]);
             } finally {
                 await page.close();
@@ -594,5 +617,57 @@ test('the text of the page keeps WCAG AA contrast against what is drawn behind i
                 await page.close();
             }
         }
+    }
+});
+
+test('a Turnstile script that did not load is loaded again by the next press, and the address goes with its token', async () => {
+    let stand!: Awaited<ReturnType<typeof standInTurnstile>>;
+    let sent: Awaited<ReturnType<typeof mockApi>> = [];
+    const { page } = await open({
+        model: false, sitekey: '1x00000000000000000000AA', before: async (page) => {
+            stand = await standInTurnstile(page, true, 1);
+            sent = await mockApi(page, json(200, { ok: true }));
+        },
+    });
+    try {
+        // The first load fails as the form comes into view
+        for (let wait = 0; wait < 50 && stand.scripts.length < 1; wait++) await page.waitForTimeout(100);
+        await page.waitForTimeout(200);
+        expect(await page.evaluate(() => 'turnstile' in window)).toBe(false);
+        await page.locator('#waitlist-email').fill('reader@example.com');
+        await page.locator('.waitlist-submit').click();
+        await page.locator('#waitlist-form[data-state="done"]').waitFor();
+        expect(stand.scripts).toHaveLength(2);
+        expect(sent.map(({ token, body }) => ({ token, body }))).toEqual([{ token: 'token-1', body: { email: 'reader@example.com', website: '' } }]);
+    } finally {
+        await page.close();
+    }
+});
+
+test('crossing 380px wide, Turnstile is drawn again in the size that fits, while nothing waits for it', async () => {
+    let stand!: Awaited<ReturnType<typeof standInTurnstile>>;
+    const { page } = await open({
+        width: 1280, model: false, sitekey: '1x00000000000000000000AA', before: async (page) => {
+            stand = await standInTurnstile(page, true);
+        },
+    });
+    try {
+        await page.waitForFunction(() => 'turnstile' in window);
+        expect(stand.rendered.map(options => options.size)).toEqual(['normal']);
+        await page.setViewportSize({ width: 360, height: 900 });
+        for (let wait = 0; wait < 50 && stand.rendered.length < 2; wait++) await page.waitForTimeout(100);
+        expect(stand.rendered.map(options => options.size)).toEqual(['normal', 'compact']);
+        expect(stand.removed).toEqual(['w1']);
+        // The panel has room for the compact widget
+        expect(await page.locator('#waitlist-challenge').evaluate(el => el.clientWidth)).toBeGreaterThanOrEqual(150);
+        await page.setViewportSize({ width: 1280, height: 900 });
+        for (let wait = 0; wait < 50 && stand.rendered.length < 3; wait++) await page.waitForTimeout(100);
+        expect(stand.rendered.map(options => options.size)).toEqual(['normal', 'compact', 'normal']);
+        // The same width again draws nothing more
+        await page.setViewportSize({ width: 1200, height: 900 });
+        await page.waitForTimeout(300);
+        expect(stand.rendered).toHaveLength(3);
+    } finally {
+        await page.close();
     }
 });

@@ -36,17 +36,18 @@ test('DETAILS shows beside the keyboard\'s name once it is loaded, names itself 
     for (const width of [1280, 375]) {
         const page = await open({ width });
         try {
-            await page.locator('#model-label').filter({ hasText: 'OMNIS KEYBOARD' }).waitFor();
+            await page.locator('#model-label').filter({ hasText: /^OMNIS$/ }).waitFor();
             await link(page).waitFor();
             expect(await link(page).getAttribute('href')).toBe('/omnis');
             expect(await link(page).getAttribute('target')).toBeNull();
             const snapshot = await page.locator('.model-info').ariaSnapshot();
             expect(snapshot).toContain('- link "DETAILS"');
             expect(snapshot).not.toContain('→');
-            // In the selector's row, on the label's line
-            const [label, details] = await Promise.all([page.locator('#model-label').boundingBox(), link(page).boundingBox()]);
-            expect(Math.abs((label!.y + label!.height) - (details!.y + details!.height))).toBeLessThan(4);
-            expect(details!.x).toBeGreaterThan(label!.x + label!.width);
+            // Under the name: after the kind on its line, or under the kind where the frame is narrow
+            const [label, kind, details] = await Promise.all([page.locator('#model-label').boundingBox(), page.locator('#model-kind').boundingBox(), link(page).boundingBox()]);
+            const sameLine = Math.abs((kind!.y + kind!.height / 2) - (details!.y + details!.height / 2)) < 4;
+            expect([width, sameLine ? details!.x > kind!.x + kind!.width : details!.y >= kind!.y + kind!.height - 1]).toEqual([width, true]);
+            expect(details!.y).toBeGreaterThan(label!.y + label!.height - 1);
             await link(page).click();
             await page.waitForURL(url => url.pathname === '/omnis');
             await page.locator('#omnis-status').waitFor({ state: 'attached' });
@@ -123,7 +124,7 @@ test('with models to switch between, the arrows, the name, DETAILS and the count
             await page.locator('#model-label').filter({ hasText: LINEUP[0]!.label }).waitFor();
             await link(page).waitFor();
             await page.locator('#model-count').waitFor();
-            const parts = await page.evaluate(() => ['model-prev', 'model-label', 'model-page', 'model-count', 'model-next'].map(id => {
+            const parts = await page.evaluate(() => ['model-prev', 'model-label', 'model-kind', 'model-page', 'model-count', 'model-next'].map(id => {
                 const r = document.getElementById(id)!.getBoundingClientRect();
                 return { id, left: r.left, right: r.right, top: r.top, bottom: r.bottom };
             }));
@@ -143,6 +144,36 @@ test('with models to switch between, the arrows, the name, DETAILS and the count
             }
         } finally {
             await page.close();
+        }
+    }
+});
+
+test('with DETAILS, every pixel of the top page stays without colour (R = G = B), in light and dark', async () => {
+    for (const dark of [false, true]) {
+        for (const [width, height] of [[1280, 900], [375, 812]] as const) {
+            const page = await browser.newPage({ viewport: { width, height }, reducedMotion: 'reduce' });
+            try {
+                page.setDefaultTimeout(30_000);
+                await page.route(url => url.origin !== server.url.origin, route => route.abort());
+                if (dark) await page.addInitScript(() => localStorage.setItem('portfolio-theme', 'dark'));
+                // The page as it runs, the model drawn
+                await page.goto(server.url.href);
+                await link(page).waitFor();
+                await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+                const shot = await page.screenshot({ animations: 'disabled' });
+                const coloured = await page.evaluate(async png => {
+                    const image = await createImageBitmap(new Blob([Uint8Array.from(atob(png), c => c.charCodeAt(0))], { type: 'image/png' }));
+                    const context = new OffscreenCanvas(image.width, image.height).getContext('2d')!;
+                    context.drawImage(image, 0, 0);
+                    const data = context.getImageData(0, 0, image.width, image.height).data;
+                    let count = 0;
+                    for (let i = 0; i < data.length; i += 4) if (data[i] !== data[i + 1] || data[i + 1] !== data[i + 2]) count++;
+                    return count;
+                }, shot.toString('base64'));
+                expect([width, dark ? 'dark' : 'light', coloured]).toEqual([width, dark ? 'dark' : 'light', 0]);
+            } finally {
+                await page.close();
+            }
         }
     }
 });

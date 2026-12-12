@@ -436,3 +436,18 @@ test('the Worker answers /api/waitlist with its D1 and all its keys', async () =
     const get = await worker.fetch(new Request(`${SITE}/api/waitlist`), env, { waitUntil() { } });
     expect(get.status).toBe(405);
 });
+
+test('keys set with spaces or a line break around them are read without them, and a test key so set is still refused', async () => {
+    const padded = { turnstileSiteKey: ` ${SITE_KEY}\n`, turnstileSecret: `${SECRET}\n`, ipSalt: `  ${SALT} ` };
+    expect((await send({ config: padded })).status).toBe(200);
+    expect(verified).toEqual([{ secret: SECRET, token: 'token', ip: VISITOR }]);
+    for (const config of [{ turnstileSecret: ' \n' }, { turnstileSiteKey: '   ' }, { ipSalt: '\n' },
+        { turnstileSiteKey: ` ${TEST_SITE_KEYS[0]}\n` }, { turnstileSecret: `\n${TEST_SECRETS[0]} ` }]) {
+        expect([config, (await send({ config, body: { email: 'other@example.com' } })).status]).toEqual([config, 503]);
+    }
+    expect(rows()).toHaveLength(1);
+    const at = (url: string) => new Request(url);
+    expect(siteKeyFor(at(`${SITE}/omnis`), ` ${SITE_KEY}\n`)).toBe(SITE_KEY);
+    expect(siteKeyFor(at(`${SITE}/omnis`), ` ${TEST_KEYS.site} `)).toBe('');
+    expect(siteKeyFor(at('http://127.0.0.1/omnis'), ' \n')).toBe(TEST_KEYS.site);
+});

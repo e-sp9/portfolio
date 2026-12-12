@@ -97,6 +97,14 @@
   "making": [
     {
       "fieldId": "makingItem",
+      "name": "OMNIS Keyboard",
+      "url": "https://e-sp9.dev/omnis",
+      "description": "左右分割・50° テンティングのケースに、55 mm のトラックボールと水平ダイヤル、音声入力キーを組み込んだ自作キーボード。",
+      "tech": "Python / KiCad / RMK (Rust)",
+      "repoUrl": "https://github.com/e-sp9/omnis-keyboard"
+    },
+    {
+      "fieldId": "makingItem",
       "name": "Build Guide Yokocho",
       "url": "https://yokocho.build",
       "description": "自作キーボードのビルドガイドを横断的に集めるポータル。",

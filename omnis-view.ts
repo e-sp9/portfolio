@@ -188,8 +188,8 @@ export function mountOmnisView(def: ModelDef, elements: Elements, isDarkMode: bo
     return { applyTheme };
 }
 
-/** The keyboard as a still in the box, without the canvas */
-function showStill({ canvas, stage, still }: Elements) {
+/** The keyboard as a still in the photograph, in place of the canvas (over its ground, under its caption) */
+function showStill({ canvas, still }: Elements) {
     canvas.hidden = true;
     const img = document.createElement('img');
     img.className = 'omnis-still';
@@ -198,5 +198,5 @@ function showStill({ canvas, stage, still }: Elements) {
     img.width = 1600;
     img.height = 900;
     img.decoding = 'async';
-    stage.prepend(img);
+    canvas.before(img);
 }

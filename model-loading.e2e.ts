@@ -127,7 +127,7 @@ test('unavailable WebGL does not block navigation', async ({ page }) => {
     await expect(page).toHaveURL('/things');
 });
 
-test('the keyboard\'s own page opens from beside its name and shows it turning', async ({ page }) => {
+test('the keyboard\'s own page opens from beside its kind and shows it turning', async ({ page }) => {
     await page.goto('/');
     await page.getByRole('link', { name: 'DETAILS' }).click();
     await expect(page).toHaveURL('/omnis');

@@ -82,7 +82,7 @@ for (const [path, pages] of [
                 expect(darkPixels(pdf, 1) + darkPixels(pdf, 2), '/omnis: render ink').toBeGreaterThan(50_000);
                 // The model and the form are for the screen
                 await page.emulateMedia({ media: 'print' });
-                expect(await page.locator('.omnis-stage, .omnis-notify').evaluateAll(parts =>
+                expect(await page.locator('.omnis-plate, .omnis-notify').evaluateAll(parts =>
                     parts.map(part => getComputedStyle(part).display))).toEqual(['none', 'none']);
             }
             if (path === '/things') {

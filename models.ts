@@ -11,6 +11,8 @@ export interface ModelDef {
     /** Label shown in the model selector */
     label: string;
     kind?: string;
+    /** The page about the model on this site, linked beside its kind in the selector (main.ts) */
+    page?: string;
     /**
      * Year and three facts, read in the spec window under the selector (marquee.ts):
      * the year I designed it, and what sets it apart.
@@ -41,6 +43,6 @@ const KEYBOARD_LOOK_DOWN = 27 * Math.PI / 180;
 export const MODELS: ModelDef[] = [
     {
         path: '/models/meshopt/omnis.glb', label: 'OMNIS', kind: 'SPLIT KEYBOARD', rotationY: 0.27, fit: 1.35, lookUp: -KEYBOARD_LOOK_DOWN,
-        spec: ['2026', '37 KEYS', '50 DEG TENT', '55MM TRACKBALL'],
+        spec: ['2026', '37 KEYS', '50 DEG TENT', '55MM TRACKBALL'], page: '/omnis',
     },
 ];

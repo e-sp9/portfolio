@@ -72,17 +72,21 @@ export function isLocalRequest(request: Request): boolean {
 }
 
 /** The keys to take an address with: the test keys stand in for missing ones locally; elsewhere null unless all are real */
+/** A configured value without the spaces or line break around it (a secret pasted with a newline) */
+const clean = (value?: string) => value?.trim() ?? '';
+
 function keysFor(request: Request, config: WaitlistConfig): { secret: string; salt: string; local: boolean } | null {
-    const { turnstileSiteKey: siteKey = '', turnstileSecret: secret = '', ipSalt: salt = '' } = config;
+    const [siteKey, secret, salt] = [clean(config.turnstileSiteKey), clean(config.turnstileSecret), clean(config.ipSalt)];
     if (isLocalRequest(request)) return { secret: secret || TEST_KEYS.secret, salt: salt || 'local', local: true };
     if (!siteKey || !secret || !salt || isTurnstileTestKey(siteKey) || isTurnstileTestKey(secret)) return null;
     return { secret, salt, local: false };
 }
 
 /** The Turnstile site key for the page: the test key locally where none is set; on the site only a real one */
-export function siteKeyFor(request: Request, configured = ''): string {
-    if (isLocalRequest(request)) return configured || TEST_KEYS.site;
-    return configured && !isTurnstileTestKey(configured) ? configured : '';
+export function siteKeyFor(request: Request, configured?: string): string {
+    const key = clean(configured);
+    if (isLocalRequest(request)) return key || TEST_KEYS.site;
+    return key && !isTurnstileTestKey(key) ? key : '';
 }
 
 /** What the Worker serves the site's files from (wrangler.jsonc assets) */

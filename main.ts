@@ -1,21 +1,15 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
-import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
-import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
-import { addModelOutlines } from './model-outlines';
-import { LineMaterial } from 'three/examples/jsm/lines/LineMaterial.js';
 import { MODELS, type ModelDef } from './models';
 import { initThemeController } from './theme-controller';
-import { applyMaterialTheme, assignMaterials, type ModelMaterials } from './model-materials';
-import { CAMERA, MOBILE_BP, POLAR, fitToRoom, floatHeight, placeModel, turnProfile, turnReach, type ModelReach } from './view';
+import { MAX_PIXEL_RATIO, createStage, lightStage, modelLoader, prepareModel, shareTouches, themeModel, type PreparedModel, type StageLights } from './model-scene';
+import { CAMERA, MOBILE_BP, POLAR, fitToRoom, floatHeight, turnReach, type ModelReach } from './view';
 import { configureOrbitMotion, idleMotion } from './idle-motion';
 import { MODEL_ENTER_SCALE, modelTransitionProgress } from './model-transition';
 import { createRenderLoop } from './render-loop';
 import { attachMarquee } from './marquee';
 import './theme-switch';
 import { hideInitialLoader } from './loader';
-
-const MAX_PIXEL_RATIO = 2;
 
 // ═══════════════════════════════════════════════════════════════════════════════
 // STATE
@@ -24,19 +18,11 @@ const MAX_PIXEL_RATIO = 2;
 let scene: THREE.Scene;
 let camera: THREE.PerspectiveCamera;
 let renderer: THREE.WebGLRenderer;
-let environmentTarget: THREE.WebGLRenderTarget | null = null;
 let controls: OrbitControls;
-let ambientLight: THREE.AmbientLight | null = null;
-let keyLight: THREE.DirectionalLight | null = null;
-let fillLight: THREE.DirectionalLight | null = null;
+// The renderer, the studio light and the models are set up as on /omnis (model-scene.ts)
+let lights: StageLights | null = null;
 
-interface CachedModel {
-    def: ModelDef;
-    root: THREE.Object3D;
-    scale: number;
-    edgeMaterial: LineMaterial;
-    materials: ModelMaterials;
-    profile: Float32Array;
+interface CachedModel extends PreparedModel {
     reaches: Map<(typeof CAMERA)[keyof typeof CAMERA], ModelReach>;
 }
 
@@ -91,55 +77,14 @@ reducedMotionQuery.addEventListener('change', (event) => {
 // SCENE SETUP
 // ═══════════════════════════════════════════════════════════════════════════════
 
-function createEnvironment() {
-    const pmrem = new THREE.PMREMGenerator(renderer);
-    // Bake a window high on the left and narrow rim lights once, leaving
-    // the floor dark in the trackball. No panels in the live scene.
-    const studio = new THREE.Scene();
-    const panel = new THREE.PlaneGeometry();
-    const white = new THREE.MeshBasicMaterial({ color: new THREE.Color().setScalar(10) });
-    const addPanel = (x: number, y: number, z: number, width: number, height: number) => {
-        const light = new THREE.Mesh(panel, white);
-        light.position.set(x, y, z);
-        light.scale.set(width, height, 1);
-        light.lookAt(0, 0, 0);
-        studio.add(light);
-    };
-    addPanel(-6, 6, 2, 5, 4);
-    addPanel(6, 3, -2, 1.5, 7);
-    addPanel(0, 7, -5, 10, 1.5);
-    addPanel(-4, 0, -6, 1.5, 8);
-    try {
-        environmentTarget = pmrem.fromScene(studio, 0, 0.1, 100, { size: 128 });
-        scene.environment = environmentTarget.texture;
-    } finally {
-        panel.dispose();
-        white.dispose();
-        pmrem.dispose();
-    }
-}
-
 function initThree() {
     const canvas = document.getElementById('three-canvas') as HTMLCanvasElement;
 
-    // Renderer
-    renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true });
-    renderer.toneMapping = THREE.AgXToneMapping;
-    renderer.toneMappingExposure = 1.05;
-    renderer.outputColorSpace = THREE.SRGBColorSpace;
-
-    // Scene & Environment
-    scene = new THREE.Scene();
-    createEnvironment();
-    canvas.addEventListener('webglcontextlost', () => {
-        scene.environment = null;
-        environmentTarget?.dispose();
-        environmentTarget = null;
-    });
-    canvas.addEventListener('webglcontextrestored', () => {
-        createEnvironment();
-        renderDirty = true;
-    });
+    // Renderer, scene with its baked studio light, and the lights
+    const stage = createStage(canvas, () => { renderDirty = true; });
+    renderer = stage.renderer;
+    scene = stage.scene;
+    lights = stage.lights;
 
     // Camera
     camera = new THREE.PerspectiveCamera(CAMERA.desktop.fov, 1, 0.1, 100);
@@ -154,34 +99,7 @@ function initThree() {
     controls.maxPolarAngle = POLAR.max;
     configureOrbitMotion(controls, () => !reducedMotion, () => coarsePointerQuery.matches);
 
-    const orbitControls = controls as OrbitControls & {
-        state: number;
-        _rotateUp(angle: number): void;
-    };
-    // The browser handles vertical scrolling and pinch-to-zoom. A horizontal touch
-    // drag turns the model without tilting it; the mouse can still turn and tilt.
-    canvas.style.touchAction = 'pan-y pinch-zoom';
-    // Two fingers leave the model alone. With zoom and pan off, the controls would
-    // otherwise keep turning with the first finger, and swing the model to the
-    // fingers' midpoint as a pinch starts.
-    controls.touches.TWO = null;
-    const rotateUp = orbitControls._rotateUp.bind(controls);
-    orbitControls._rotateUp = (angle) => {
-        // The controls' states from TOUCH_ROTATE (3) on are touches
-        if (orbitControls.state < 3) rotateUp(angle);
-    };
-
-    // Lighting
-    ambientLight = new THREE.AmbientLight(0xffffff);
-    scene.add(ambientLight);
-
-    keyLight = new THREE.DirectionalLight(0xffffff);
-    keyLight.position.set(-4, 8, -1);
-    scene.add(keyLight);
-
-    fillLight = new THREE.DirectionalLight(0xffffff);
-    fillLight.position.set(5, 4, -3);
-    scene.add(fillLight);
+    shareTouches(controls, canvas);
 
     handleResize();
     window.addEventListener('resize', handleResize);
@@ -197,67 +115,12 @@ function initThree() {
 // MODEL LOADING
 // ═══════════════════════════════════════════════════════════════════════════════
 
-const modelLoader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
-
-/** OMNIS has two bases mirrored about x = 0. Draw both patches on one
- * plane, visible only from above. */
-function addContactShadow(root: THREE.Object3D) {
-    const base = root.getObjectByName('base_r');
-    if (!(base instanceof THREE.Mesh) || !base.geometry.boundingBox) return;
-    const { min, max } = base.geometry.boundingBox;
-    const plane = new THREE.PlaneGeometry(max.x * 2.03, (max.z - min.z) * 1.27);
-    const shadow = new THREE.Mesh(plane, new THREE.ShaderMaterial({
-        transparent: true,
-        depthWrite: false,
-        polygonOffset: true,
-        polygonOffsetFactor: 1,
-        polygonOffsetUnits: 1,
-        vertexShader: `
-            varying vec2 foot;
-            void main() {
-                foot = uv * 2.0 - 1.0;
-                gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
-            }`,
-        fragmentShader: `
-            varying vec2 foot;
-            void main() {
-                vec2 p = vec2(abs(foot.x) * 2.0 - 1.0, foot.y);
-                // The front inside corners of the two bases are cut away.
-                float corner = max(0.0, -p.x - p.y - 0.55);
-                float fade = smoothstep(0.0, 1.0, dot(p * p, p * p) + corner * corner);
-                gl_FragColor = vec4(0.0, 0.0, 0.0, 0.38 * (1.0 - fade));
-            }`,
-    }));
-    shadow.rotation.x = -Math.PI / 2;
-    shadow.position.y = min.y;
-    shadow.renderOrder = -1;
-    // The bounds are local to base_r. Inherit its transform and its ancestors'.
-    base.add(shadow);
-}
-
-function prepareModel(root: THREE.Object3D, def: ModelDef): CachedModel {
-    const scale = placeModel(root, def);
-    root.scale.setScalar(scale);
-    const profile = turnProfile(root, def);
-    const edgeMaterial = new LineMaterial({
-        linewidth: 0.8,
-        transparent: true,
-        depthWrite: false,
-        depthTest: true,
-        worldUnits: false,
-    });
-    const materials = assignMaterials(root);
-    addModelOutlines(root, edgeMaterial);
-    addContactShadow(root);
-    return { def, root, scale, edgeMaterial, materials, profile, reaches: new Map() };
-}
-
 function getModel(def: ModelDef, onProgress?: (event: ProgressEvent) => void) {
     let pending = pendingModels.get(def);
     if (!pending) {
         pending = modelLoader.loadAsync(def.path, onProgress)
             .then(gltf => {
-                const entry = prepareModel(gltf.scene, def);
+                const entry: CachedModel = { ...prepareModel(gltf.scene, def), reaches: new Map() };
                 modelCache.set(def, entry);
                 return entry;
             })
@@ -369,6 +232,7 @@ async function selectModel(index: number, initial = false) {
 
 const modelLabel = document.getElementById('model-label')!;
 const modelKind = document.getElementById('model-kind')!;
+const modelPage = document.getElementById('model-page') as HTMLAnchorElement;
 const rotateNote = document.querySelector<HTMLElement>('.rotate-note')!;
 const modelCount = document.getElementById('model-count')!;
 const modelPrev = document.getElementById('model-prev')!;
@@ -389,6 +253,10 @@ function updateModelHud() {
     const ready = !isLoadingModel && !modelLoadError;
     modelKind.textContent = MODELS[shownIndex]?.kind ?? '';
     modelKind.hidden = !ready || !modelKind.textContent;
+    // DETAILS beside the kind of a model with a page, once the label names it (index.html starts it hidden)
+    const page = MODELS[shownIndex]?.page;
+    modelPage.hidden = !ready || !page;
+    if (page) modelPage.href = page;
     rotateNote.hidden = !ready;
     modelLabel.classList.toggle('message', !ready);
     modelCount.textContent = `${shownIndex + 1}/${MODELS.length}`;
@@ -602,20 +470,12 @@ function animate(t: number, delta: number) {
 function applySceneTheme(isDarkMode: boolean) {
     renderDirty = true;
     // Update Three.js materials and lighting for theme
-    if (!ambientLight) return; // Three.js not initialized yet
-
-    ambientLight.intensity = isDarkMode ? 0.65 : 0.5;
-    if (keyLight) keyLight.intensity = isDarkMode ? 5.8 : 4.5;
-    if (fillLight) fillLight.intensity = isDarkMode ? 1.45 : 1.1;
+    if (!lights) return; // Three.js not initialized yet
+    lightStage(lights, isDarkMode);
 
     // Reapply on entry as well as on theme changes. Cached models may have been
     // off-scene when the theme changed.
-    if (shown) {
-        const { edgeMaterial, materials } = shown;
-        edgeMaterial.color.set(isDarkMode ? 0xffffff : 0x111111);
-        edgeMaterial.opacity = isDarkMode ? 0.42 : 0.25;
-        applyMaterialTheme(materials, isDarkMode);
-    }
+    if (shown) themeModel(shown, isDarkMode);
 }
 
 const applyTheme = initThemeController({ onApply: applySceneTheme });

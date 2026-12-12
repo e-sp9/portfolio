@@ -1714,23 +1714,23 @@ body.dark-mode .panel:hover {
         display: none;
     }
 
-    body:is(.blog-page, .hire-page, .work-page, .things-page, .not-found-page) #exp-header {
+    body:is(.blog-page, .hire-page, .work-page, .things-page, .not-found-page, .omnis-page) #exp-header {
         position: static;
         flex: none;
         margin-inline: var(--vs-left) var(--vs-right);
     }
 
-    body:is(.blog-page, .hire-page, .work-page, .things-page, .not-found-page) :is(#blog-screen, #hire-screen, #work-screen, #things-screen, #nf-screen) {
+    body:is(.blog-page, .hire-page, .work-page, .things-page, .not-found-page, .omnis-page) :is(#blog-screen, #hire-screen, #work-screen, #things-screen, #nf-screen, #omnis-screen) {
         margin-top: 0;
     }
 
     @media (max-width: 768px) {
-        body:is(.blog-page, .hire-page, .work-page, .things-page, .not-found-page) :is(#blog-screen, #hire-screen, #work-screen, #things-screen, #nf-screen) {
+        body:is(.blog-page, .hire-page, .work-page, .things-page, .not-found-page, .omnis-page) :is(#blog-screen, #hire-screen, #work-screen, #things-screen, #nf-screen, #omnis-screen) {
             margin-top: 8px;
         }
     }
 
-    body:is(.blog-page, .hire-page, .work-page, .things-page, .not-found-page) {
+    body:is(.blog-page, .hire-page, .work-page, .things-page, .not-found-page, .omnis-page) {
         --bg: #fff;
         --surface: #fff;
         --grid-dot: transparent;
