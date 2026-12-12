@@ -58,18 +58,19 @@ test.each([
             }
             expect(await hasKeyboardFocus()).toBe(true);
         }
-        const { ink, background, gridDot, panel } = await contact.locator('.hire-handle').evaluate(handle => ({
+        const { ink, background, grain, panel } = await contact.locator('.hire-handle').evaluate(handle => ({
             ink: getComputedStyle(handle).color,
             background: getComputedStyle(document.body).backgroundColor,
-            gridDot: getComputedStyle(document.body).backgroundImage.match(/rgba?\([^)]+\)/)![0],
+            grain: Number(getComputedStyle(document.querySelector('.paper-grain')!).opacity),
             panel: getComputedStyle(handle.closest('.hire-panel')!).backgroundColor,
         }));
         const { rgb: panelRgb, alpha: panelAlpha } = parseColor(panel);
         const inkLuminance = luminance(parseColor(ink).rgb);
 
-        // The blurred grid behind the translucent panel lies between these two colors.
-        for (const backdrop of [background, gridDot]) {
-            const surfaceLuminance = luminance(composite(panelRgb, panelAlpha, parseColor(backdrop).rgb));
+        // Check the darkest and the brightest possible grain behind the contact.
+        for (const level of [0, 255]) {
+            const paper = composite([level, level, level], grain, parseColor(background).rgb);
+            const surfaceLuminance = luminance(composite(panelRgb, panelAlpha, paper));
             const contrast = (Math.max(inkLuminance, surfaceLuminance) + 0.05)
                 / (Math.min(inkLuminance, surfaceLuminance) + 0.05);
             expect(contrast).toBeGreaterThanOrEqual(4.5);

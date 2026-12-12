@@ -1,6 +1,6 @@
 import { expect, test } from 'bun:test';
 import { chromium, type Page } from 'playwright';
-import { startHomeTestServer } from './home-test-server';
+import { LINEUP, instrumentHomeScript, startHomeTestServer } from './home-test-server';
 import { MODELS } from './models';
 
 async function holdWarmup(page: Page) {
@@ -58,12 +58,13 @@ test('losing the context during first-frame warm-up releases the loader and the 
     }
 }, 60_000);
 
-test.skipIf(MODELS.length < 2)('switching during warm-up leaves the latest selection on screen', async () => {
+test('switching during warm-up leaves the latest selection on screen', async () => {
     const server = startHomeTestServer();
     const browser = await chromium.launch({ args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
     try {
         const page = await browser.newPage({ viewport: { width: 375, height: 667 } });
         await page.route(url => url.origin !== server.url.origin, route => route.abort());
+        await instrumentHomeScript(page, server.url.origin, script => script, LINEUP);
         await holdWarmup(page);
         await page.goto(server.url.href, { waitUntil: 'domcontentloaded' });
         await page.locator('#three-canvas[data-waiting]').waitFor();
@@ -71,9 +72,9 @@ test.skipIf(MODELS.length < 2)('switching during warm-up leaves the latest selec
         // must retire even while its fence continues to report TIMEOUT_EXPIRED.
         await page.emulateMedia({ reducedMotion: 'reduce' });
         await page.locator('#model-next').click();
-        await page.getByText(MODELS[1]!.label, { exact: true }).waitFor();
+        await page.locator('#model-label').filter({ hasText: LINEUP[1]!.label }).waitFor();
         await page.locator('#loader').waitFor({ state: 'hidden' });
-        expect(await page.locator('#model-count').textContent()).toBe(`2/${MODELS.length}`);
+        expect(await page.locator('#model-count').textContent()).toBe(`2/${LINEUP.length}`);
     } finally {
         await browser.close();
         await server.stop(true);

@@ -6,7 +6,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>RYOTA KATADA / THINGS</title>
     <meta name="description" content="Things I like — gear and objects I actually use, picked by 片田 凌太（Ryota Katada）.">
-    <meta name="theme-color" content="#f5f5f5">
+    <meta name="theme-color" content="#f4f4f4">
     <link rel="icon" href="./public/favicon.ico" sizes="32x32">
     <link rel="icon" href="./public/favicon.svg" type="image/svg+xml">
     <link rel="icon" href="./public/favicon-32.png" type="image/png" sizes="32x32">
@@ -47,32 +47,30 @@
             if (localStorage.getItem('portfolio-theme') === 'dark') document.body.classList.add('dark-mode');
         } catch (_) { }
     </script>
-    <!-- CRT Effects -->
-    <div id="scanlines"></div>
-    <div id="dither"></div>
+    <div class="paper-grain" aria-hidden="true" style="background-image:url(/silver.png)"></div>
 
     <!-- Header -->
-    <div id="exp-header">
+    <header id="exp-header">
         <div class="exp-left">
             <a class="exp-label" href="/">RYOTA KATADA</a>
-            <span class="exp-sep">/</span>
+            <span class="exp-sep" aria-hidden="true">/</span>
             <span class="exp-type">THINGS</span>
         </div>
-        <div class="exp-right">
+        <nav class="exp-right" aria-label="Main">
+            <a id="home-btn" class="exp-btn" href="/"><span aria-hidden="true">&#x2190; </span>HOME</a>
+            <a id="blog-btn" class="exp-btn" href="/blog">BLOG</a>
             <button type="button" id="theme-toggle" class="exp-btn" role="switch" aria-checked="false" aria-label="Dark mode">
                 <span class="ts-visual"></span>
             </button>
-            <a id="home-btn" class="exp-btn" href="/">&#x2190; HOME</a>
-            <a id="blog-btn" class="exp-btn" href="/blog">BLOG</a>
-        </div>
-    </div>
+        </nav>
+    </header>
 
     <!-- Virtual Screen -->
     <main id="things-screen">
         <div class="things-head">
-            <h1 class="ph"><span class="dot b"></span> THINGS</h1>
+            <h1 class="ph">THINGS</h1>
             <div class="things-sub">
-                <span class="things-tag">STUFF I LIKE</span>
+                <span class="dx" aria-hidden="true"></span>
                 <span class="things-count" id="things-count">-- ITEMS</span>
             </div>
         </div>
@@ -81,10 +79,10 @@
     </main>
 
     <!-- Footer -->
-    <div id="exp-footer">
+    <footer id="exp-footer">
         <span class="ef-credit">Built with Bun</span>
         <span class="ef-copy">&copy; 2026 RYOTA KATADA</span>
-    </div>
+    </footer>
 
     <script type="module" src="./things-page.ts"></script>
 </body>

@@ -1,7 +1,7 @@
 // ─────────────────────────────────────────────────────────────────────────────
 // Work pages — the cases at /work and one page per case at /work/<slug>,
 // from the works API of microCMS (cms/content.ts).
-// Same shell as the blog (header, CRT overlays, virtual screen, footer),
+// Same shell as the blog (header, grain, main, footer),
 // written out as static HTML: these pages carry no script beyond the theme toggle.
 // ─────────────────────────────────────────────────────────────────────────────
 
@@ -94,9 +94,9 @@ export function renderIndex(works: Work[]): string {
         description: WORK_DESCRIPTION,
         path: '/work',
         main: `        <div class="work-head">
-            <h1 class="ph"><span class="dot b"></span> WORK</h1>
+            <h1 class="ph">WORK</h1>
             <div class="work-sub">
-                <span>CLIENT WORK</span>
+                <span class="dx" aria-hidden="true"></span>
                 <span class="work-count">${pad(works.length)} CASES</span>
             </div>
         </div>
@@ -112,7 +112,7 @@ ${works.map(card).join('\n')}
 function neighbour(works: Work[], index: number, rel: 'prev' | 'next'): string {
     const item = works[index];
     if (!item) return '<span></span>';
-    const label = rel === 'prev' ? `&#9664; CASE ${pad(index + 1)}` : `CASE ${pad(index + 1)} &#9654;`;
+    const label = rel === 'prev' ? `<span aria-hidden="true">&#9664; </span>CASE ${pad(index + 1)}` : `CASE ${pad(index + 1)}<span aria-hidden="true"> &#9654;</span>`;
     return `<a class="case-nav-link panel" href="/work/${item.slug}" rel="${rel}">
                 <span class="case-nav-label">${label}</span>
                 <span class="case-nav-title">${esc(item.title)}</span>
@@ -130,7 +130,7 @@ export function renderCase(works: Work[], index: number): string {
         description: item.summary,
         path: `/work/${item.slug}`,
         main: `        <div class="work-head">
-            <a class="work-link" href="/work">&#x2190; ALL WORK</a>
+            <a class="work-link" href="/work"><span aria-hidden="true">&#x2190; </span>ALL WORK</a>
             <div class="work-sub">
                 <span class="work-count">CASE ${pad(index + 1)} / ${pad(works.length)}</span>
             </div>

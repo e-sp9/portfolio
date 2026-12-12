@@ -10,7 +10,7 @@ try {
             '%cZero console errors. 100% open for work.\n' +
             "Dev, AI workflows, consulting & teaching — let's ship something cool.\n" +
             '%c→ https://e-sp9.dev/hire',
-            'font-size: 48px; font-weight: 900; font-family: system-ui, sans-serif; color: #3b82f6; text-shadow: 0 2px 0 rgba(15, 23, 42, 0.25);',
+            'font-size: 48px; font-weight: 900; font-family: system-ui, sans-serif; color: #fff; background: #0a0a0a; padding: 0 8px;',
             'font-size: 14px; line-height: 1.6;',
             '', // Use the console's default link styling for the plain URL.
         );

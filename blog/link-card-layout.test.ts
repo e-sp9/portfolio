@@ -264,7 +264,7 @@ test('cards of posts fit the column beside the cards of other sites, in light an
                     expect(color).not.toEqual(layout.cards[i]!.titleColor);
                     expect(contrast(color, layout.cards[i]!.background)).toBeGreaterThanOrEqual(4.5);
                 }
-                expect(orca.background).toEqual(theme === 'dark' ? [10, 10, 10] : [245, 245, 245]);
+                expect(orca.background).toEqual(theme === 'dark' ? [10, 10, 10] : [244, 244, 244]);
                 // Posts open here, with →; the other site in a new tab, with ↗
                 expect([long.target, plain.target, orca.target]).toEqual([null, null, '_blank']);
                 expect(long.arrow).toBe('"→" / ""');

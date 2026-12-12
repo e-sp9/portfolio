@@ -7,7 +7,7 @@ import { LineMaterial } from 'three/examples/jsm/lines/LineMaterial.js';
 import { MODELS, type ModelDef } from './models';
 import { initThemeController } from './theme-controller';
 import { applyMaterialTheme, assignMaterials, type ModelMaterials } from './model-materials';
-import { CAMERA, LOW_HEIGHT, MOBILE_BP, POLAR, SPEC_GAP, fitToRoom, floatHeight, frameView, placeModel, sidebarZoom, turnProfile, turnReach, type ModelReach, type Room } from './view';
+import { CAMERA, MOBILE_BP, POLAR, fitToRoom, floatHeight, placeModel, turnProfile, turnReach, type ModelReach } from './view';
 import { configureOrbitMotion, idleMotion } from './idle-motion';
 import { MODEL_ENTER_SCALE, modelTransitionProgress } from './model-transition';
 import { createRenderLoop } from './render-loop';
@@ -48,12 +48,7 @@ interface ViewOffset {
 
 interface ViewFraming {
     zoom: number;
-    offset: ViewOffset | null;
-    /**
-     * The most the camera may zoom on the shown model, through its entrance
-     * too: on desktop, as far as the sidebars let a model with clearSidebars be
-     */
-    limit?: number;
+    offset: ViewOffset;
 }
 
 interface ModelTransition {
@@ -191,10 +186,8 @@ function initThree() {
     handleResize();
     window.addEventListener('resize', handleResize);
     // The canvas also changes size without the window, as when a scrollbar comes or goes.
-    // The spec window too, with reduced motion, and where it stands in the frame the models keep clear of it.
     const resized = new ResizeObserver(handleResize);
     resized.observe(canvas);
-    resized.observe(modelSpec);
 
     // Apply theme to Three.js objects (lighting)
     applyTheme();
@@ -284,13 +277,13 @@ function showModel(next: CachedModel) {
     const target = measureFraming();
     let framing: ModelTransition['framing'] = null;
     if (target) {
-        if (first || reducedMotion || !target.offset) {
+        if (first || reducedMotion) {
             applyFraming(target.zoom, target.offset);
         } else {
             framing = {
                 // A model kept clear of the sidebars comes in no larger than they let it be,
                 // from its first frame: the last model's zoom may be larger than its own
-                fromZoom: Math.min(camera.zoom, target.limit ?? Infinity),
+                fromZoom: Math.min(camera.zoom, target.zoom),
                 fromOffsetY: camera.view?.enabled ? camera.view.offsetY : 0,
                 targetZoom: target.zoom,
                 targetOffset: target.offset,
@@ -375,6 +368,8 @@ async function selectModel(index: number, initial = false) {
 // ═══════════════════════════════════════════════════════════════════════════════
 
 const modelLabel = document.getElementById('model-label')!;
+const modelKind = document.getElementById('model-kind')!;
+const rotateNote = document.querySelector<HTMLElement>('.rotate-note')!;
 const modelCount = document.getElementById('model-count')!;
 const modelPrev = document.getElementById('model-prev')!;
 const modelNext = document.getElementById('model-next')!;
@@ -391,6 +386,11 @@ function updateModelHud() {
         : modelLoadError === 'unavailable' ? '3D VIEW UNAVAILABLE'
         : MODELS[shownIndex]!.label;
     modelLabel.classList.toggle('loading', isLoadingModel);
+    const ready = !isLoadingModel && !modelLoadError;
+    modelKind.textContent = MODELS[shownIndex]?.kind ?? '';
+    modelKind.hidden = !ready || !modelKind.textContent;
+    rotateNote.hidden = !ready;
+    modelLabel.classList.toggle('message', !ready);
     modelCount.textContent = `${shownIndex + 1}/${MODELS.length}`;
     // The arrows and the count only with another model to switch to (index.html starts them hidden)
     modelCount.hidden = modelPrev.hidden = modelNext.hidden = MODELS.length < 2 || modelLoadError !== null;
@@ -414,7 +414,7 @@ const specText = modelSpec.querySelector<HTMLElement>('.spec-text')!;
 const specMarquee = attachMarquee(modelSpec, modelSpec.querySelector<HTMLElement>('.spec-window')!, specText, reducedMotionQuery);
 let specIndex = -1;
 // Laid out from here on: without scripts it is not shown at all. Kept in the layout while
-// out of use (.off), so the framing (room, measureFraming) does not move when it shows.
+// out of use (.off), so the film edge keeps its height.
 modelSpec.hidden = false;
 
 /**
@@ -469,8 +469,7 @@ let viewportWidth = 0;
 function handleResize() {
     renderDirty = true;
     const w = window.innerWidth;
-    // Drawn at the size the canvas is shown at: on mobile 70svh or 60vh, which holds
-    // while a phone's address bar comes and goes and window.innerHeight changes
+    // Render only the exposed frame. The margins and captions are CSS.
     const { width, height } = renderer.domElement.getBoundingClientRect();
     if (!w || !width || !height) return;
 
@@ -493,27 +492,14 @@ function handleResize() {
     }
 }
 
-/**
- * Fits the view: on mobile and on low screens, to the shown model's whole turn
- * in the room it has on the canvas; on desktop, to the virtual screen between
- * its bands, and for a model with clearSidebars, no larger than the sidebars let it be.
- */
+/** The canvas now occupies just the photograph, clear of the sidebars and film edges. */
 function measureFraming(): ViewFraming | undefined {
-    const w = window.innerWidth;
-    const h = window.innerHeight;
-    const box = renderer.domElement.getBoundingClientRect();
-    if (!w || !h || !box.width || !box.height) return;
-
-    const view = w <= MOBILE_BP ? CAMERA.mobile : CAMERA.desktop;
-    if ((w <= MOBILE_BP || h <= LOW_HEIGHT) && shown) {
-        const { zoom, shift } = fitToRoom(reachOf(shown, view), box.height, view.fov, room(box));
-        return { zoom, offset: { y: -shift, width: box.width, height: box.height } };
-    }
-    if (w <= MOBILE_BP) return { zoom: 1, offset: null };
-    const { top, bottom } = frameBands();
-    const { zoom, shift } = frameView(box.height, top, Math.min(box.height - bottom, specTop(box) - SPEC_GAP));
-    const limit = shown?.def.clearSidebars ? sidebarZoom(reachOf(shown, view), box.height, view.fov, room(box).side) : Infinity;
-    return { zoom: Math.min(zoom, limit), offset: shift ? { y: -shift, width: box.width, height: box.height } : null, limit };
+    const { width, height } = renderer.domElement.getBoundingClientRect();
+    if (!width || !height || !shown) return;
+    const view = window.innerWidth <= MOBILE_BP ? CAMERA.mobile : CAMERA.desktop;
+    const { zoom, shift } = fitToRoom(reachOf(shown, view), height, view.fov,
+        { top: 0, bottom: height, side: width / 2 });
+    return { zoom, offset: { y: -shift, width, height } };
 }
 
 /** The model's reach through its turn seen through `view`, found once */
@@ -523,52 +509,9 @@ function reachOf({ profile, def, reaches }: CachedModel, view: (typeof CAMERA)[k
     return reach;
 }
 
-function applyFraming(zoom: number, offset: ViewOffset | null) {
+function applyFraming(zoom: number, offset: ViewOffset) {
     camera.zoom = zoom;
-    if (offset) camera.setViewOffset(offset.width, offset.height, 0, offset.y, offset.width, offset.height);
-    else camera.clearViewOffset();
-}
-
-/**
- * The room the model has on the canvas `box`: what the header, the model
- * selector and the sidebars leave of it. On desktop they lie over the canvas;
- * on mobile the header does, and the rest comes after it.
- */
-function room(box: DOMRect): Room {
-    const middle = box.left + box.width / 2;
-    let side = box.width / 2;
-    for (const id of ['sidebar-l', 'sidebar-r']) {
-        // Without a box of its own (display: contents) on mobile
-        const bar = document.getElementById(id)!.getBoundingClientRect();
-        if (!bar.width) continue;
-        side = Math.min(side, bar.right <= middle ? middle - bar.right : bar.left - middle);
-    }
-    const selector = document.getElementById('model-selector')!.getBoundingClientRect();
-    return {
-        // Fixed at the top of the page, over the canvas at its top
-        top: document.getElementById('exp-header')!.offsetHeight,
-        bottom: Math.min(box.height, selector.top - box.top, specTop(box)),
-        side,
-    };
-}
-
-/**
- * Where the spec window starts, in px from the canvas `box`'s top. On the
- * desktop layout it stands in the frame above the selector's band; on mobile it
- * is below the canvas, under the selector.
- */
-function specTop(box: DOMRect) {
-    const spec = modelSpec.getBoundingClientRect();
-    return spec.height ? spec.top - box.top : Infinity;
-}
-
-/** Height of the bands above and below the virtual screen (style.css) */
-function frameBands() {
-    const style = getComputedStyle(document.documentElement);
-    return {
-        top: parseFloat(style.getPropertyValue('--vs-top')) || 0,
-        bottom: parseFloat(style.getPropertyValue('--vs-bottom')) || 0,
-    };
+    camera.setViewOffset(offset.width, offset.height, 0, offset.y, offset.width, offset.height);
 }
 
 const orbit = new THREE.Spherical();
@@ -662,15 +605,15 @@ function applySceneTheme(isDarkMode: boolean) {
     if (!ambientLight) return; // Three.js not initialized yet
 
     ambientLight.intensity = isDarkMode ? 0.65 : 0.5;
-    if (keyLight) keyLight.intensity = isDarkMode ? 3.5 : 3;
-    if (fillLight) fillLight.intensity = isDarkMode ? 1.6 : 1.2;
+    if (keyLight) keyLight.intensity = isDarkMode ? 5.8 : 4.5;
+    if (fillLight) fillLight.intensity = isDarkMode ? 1.45 : 1.1;
 
     // Reapply on entry as well as on theme changes. Cached models may have been
     // off-scene when the theme changed.
     if (shown) {
         const { edgeMaterial, materials } = shown;
-        edgeMaterial.color.set(isDarkMode ? 0xaaaaaa : 0x222222);
-        edgeMaterial.opacity = isDarkMode ? 0.32 : 0.22;
+        edgeMaterial.color.set(isDarkMode ? 0xffffff : 0x111111);
+        edgeMaterial.opacity = isDarkMode ? 0.42 : 0.25;
         applyMaterialTheme(materials, isDarkMode);
     }
 }

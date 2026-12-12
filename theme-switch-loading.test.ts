@@ -139,7 +139,7 @@ for (const [path, initial, key] of [
             await page.waitForFunction(() => window.themeSwitchFrames.length === 30
                 && performance.getEntriesByName('first-paint', 'paint').length > 0);
             const frames = await page.evaluate(() => window.themeSwitchFrames);
-            const background = initial === 'dark' ? 'rgb(10, 10, 10)' : 'rgb(245, 245, 245)';
+            const background = initial === 'dark' ? 'rgb(10, 10, 10)' : 'rgb(244, 244, 244)';
             expect(frames.every(frame => frame.background === background && !frame.transitioning)).toBe(true);
             expect(requests).toEqual([]);
 

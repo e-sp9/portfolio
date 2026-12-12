@@ -54,6 +54,30 @@ afterAll(async () => {
 
 const paths = ['/', '/things', '/hire', '/blog', `/blog/${post.id}`, '/work', '/work/staffing-db', '/404'];
 
+test.each(paths)('%s tabs through the header links from left to right, then the theme switch', async path => {
+    const page = await browser.newPage({ reducedMotion: 'reduce' });
+    try {
+        await page.route('https://**/*', route => route.abort());
+        await page.goto(new URL(path, server.url).href);
+        const links = await page.locator('#exp-header nav a').all();
+        expect(links).toHaveLength(2);
+        for (const width of [375, 1280]) {
+            await page.setViewportSize({ width, height: 800 });
+            await links[0]!.focus();
+            let right = await links[0]!.evaluate(el => el.getBoundingClientRect().right);
+            for (const control of [links[1]!, page.locator('#theme-toggle')]) {
+                await page.keyboard.press('Tab');
+                expect(await control.evaluate(el => el === document.activeElement)).toBe(true);
+                const box = (await control.boundingBox())!;
+                expect(box.x).toBeGreaterThan(right);
+                right = box.x + box.width;
+            }
+        }
+    } finally {
+        await page.close();
+    }
+});
+
 for (const path of paths) {
     test.each(['light', 'dark'] as const)(`${path} keeps its shell at 768px and 769px in %s mode`, async theme => {
         const page = await browser.newPage({ viewport: { width: 768, height: 900 }, reducedMotion: 'reduce' });
@@ -84,14 +108,13 @@ for (const path of paths) {
                             solid: header.backgroundColor === getComputedStyle(document.body).backgroundColor,
                             gradient: header.backgroundImage.startsWith('linear-gradient('),
                         },
-                        crt: ['#scanlines', '#dither'].map(selector => {
-                            const overlayStyle = style(selector);
-                            return {
-                                position: overlayStyle.position,
-                                height: overlayStyle.height,
-                                pointerEvents: overlayStyle.pointerEvents,
-                            };
-                        }),
+                        grain: {
+                            position: style('.paper-grain').position,
+                            tile: style('.paper-grain').backgroundImage,
+                            opacity: style('.paper-grain').opacity,
+                            pointerEvents: style('.paper-grain').pointerEvents,
+                            photo: overlay && style('.photo-ground', '::before').mixBlendMode,
+                        },
                         overlay: overlay && getComputedStyle(overlay).position,
                         footer: {
                             position: footer.position,
@@ -104,24 +127,24 @@ for (const path of paths) {
                     };
                 });
 
-                // Baseline measured from the built CSS on main (before the shared rules).
                 const mobile = width === 768;
                 expect(shell.mobile).toBe(mobile);
                 expect(shell.dark).toBe(theme === 'dark');
                 expect(shell.header).toEqual({
                     position: 'fixed',
-                    height: mobile ? '48px' : '40px',
+                    height: mobile ? '64px' : '88px',
                     top: '0px',
                     zIndex: mobile ? '100' : '10',
-                    solid: mobile,
-                    gradient: !mobile && !isHome,
+                    solid: true,
+                    gradient: false,
                 });
-                const homeMobileOverlay = isHome && mobile;
-                expect(shell.crt).toEqual(Array(2).fill({
-                    position: homeMobileOverlay ? 'absolute' : 'fixed',
-                    height: homeMobileOverlay ? '630px' : '900px',
+                expect(shell.grain).toEqual({
+                    position: 'fixed',
+                    tile: expect.stringContaining('/silver.png'),
+                    opacity: '0.043',
                     pointerEvents: 'none',
-                }));
+                    photo: isHome ? 'overlay' : null,
+                });
                 expect(shell.overlay).toBe(isHome ? (mobile ? 'relative' : 'fixed') : null);
                 expect(shell.footer).toEqual({
                     position: isHome && !mobile ? 'fixed' : 'static',
@@ -144,11 +167,10 @@ for (const path of paths) {
                     const style = (selector: string) => getComputedStyle(document.querySelector(selector)!);
                     return {
                         header: style('#exp-header').position,
-                        scanlines: style('#scanlines').display,
-                        dither: style('#dither').display,
+                        grain: style('.paper-grain').display,
                     };
                 });
-                expect(print).toEqual({ header: 'static', scanlines: 'none', dither: 'none' });
+                expect(print).toEqual({ header: 'static', grain: 'none' });
             }
         } finally {
             await page.close();

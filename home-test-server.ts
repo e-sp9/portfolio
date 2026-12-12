@@ -26,7 +26,7 @@ const keyboard = MODELS.find((def) => def.path === '/models/meshopt/omnis.glb')!
  * Three models, for the tests of switching between them while the page has one
  * (models.ts): the keyboard as the page shows it, then two stand-ins with the
  * keyboard's .glb under URLs of their own (the server reads the path alone).
- * Neither is kept clear of the sidebars; the second is smaller and seen from a
+ * The second is smaller and seen from a
  * little below, the third from the default angle. Their lines keep the limits of
  * models.test.ts, and are cut in the spec window as the keyboard's is.
  */

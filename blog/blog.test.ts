@@ -190,7 +190,7 @@ describe('pages', () => {
         // 15:00 UTC is already the next day in Japan
         expect(html).toContain('<time class="post-date" datetime="2024-08-22T15:00:00.000Z">2024.08.23</time>');
         expect(html).toContain('UPDATED <time datetime="2024-09-08T12:00:00.000Z">2024.09.08</time>');
-        expect(html).toContain('POST 01 / 02');
+        expect(html).toContain('POST 02 / 02');
         expect(html).toContain('href="/blog/newer" rel="next"');
         expect(html).not.toContain('rel="prev"');
     });
@@ -220,14 +220,14 @@ describe('pages', () => {
             `<picture><source type="image/avif" srcset="${IMAGES}/small.webp?fm=avif&amp;w=330">` +
             `<img src="${IMAGES}/small.webp?fm=webp&amp;w=330" width="330" height="180" alt="" decoding="async"></picture>`,
         );
-        expect(html).toContain('<div class="post-eyecatch post-eyecatch-none" aria-hidden="true">NO SIGNAL</div>');
+        expect(html).toContain('<div class="post-eyecatch post-eyecatch-none" aria-hidden="true">NO IMAGE</div>');
         expect(html.match(/class="post-eyecatch/g)).toHaveLength(3);
     });
 
     test('a card shows the eyecatch, never the OGP image', () => {
         const html = renderIndex([post({ id: 'newer', eyecatch, ogImage }), post({ ogImage })]);
         expect(html).toContain(`<div class="post-eyecatch"><picture><source type="image/avif" srcset="${IMAGES}/eyecatch-newer.png?fm=avif&amp;w=400 400w, `);
-        expect(html).toContain('<div class="post-eyecatch post-eyecatch-none" aria-hidden="true">NO SIGNAL</div>');
+        expect(html).toContain('<div class="post-eyecatch post-eyecatch-none" aria-hidden="true">NO IMAGE</div>');
         expect(html).not.toContain('ogp-newer');
     });
 
@@ -422,7 +422,7 @@ describe('top page entrance', () => {
         const eyecatch = { url: 'https://images.microcms-assets.io/assets/a/b/eyecatch.png', width: 1200, height: 630 };
         const html = renderPicks([post({ eyecatch })]);
         const src = (format: string, width: number) => `https://images.microcms-assets.io/assets/a/b/eyecatch.png?fm=${format}&amp;w=${width}`;
-        const sizes = '(max-width: 768px) calc(40vw - 18px), (max-width: 1000px) 98px, (min-width: 1441px) and (min-aspect-ratio: 15/8) 414px, (min-width: 1441px) 273px, 208px';
+        const sizes = '(max-width: 768px) calc(40vw - 11.2px), clamp(168px, 18.4vw, 328px)';
         const set = (format: string) => [208, 416, 624, 832].map((width) => `${src(format, width)} ${width}w`).join(', ');
         expect(html).toBe(
             '<a class="writing-entry writing-pick" href="/blog/abc123">' +
@@ -730,7 +730,7 @@ describe('build', () => {
 
         const list = await Bun.file(join(dist, 'blog.html')).text();
         expect(list).toContain(`<div class="post-eyecatch"><picture><source type="image/avif" srcset="${image.url}?fm=avif&amp;w=400 400w, `);
-        expect(list).toContain('<div class="post-eyecatch post-eyecatch-none" aria-hidden="true">NO SIGNAL</div>');
+        expect(list).toContain('<div class="post-eyecatch post-eyecatch-none" aria-hidden="true">NO IMAGE</div>');
         const dressed = await Bun.file(join(dist, 'blog/dressed.html')).text();
         expect(dressed).toContain(`<meta property="og:image" content="${image.url}">`);
         expect(dressed).toContain(`<meta name="twitter:image" content="${image.url}">`);

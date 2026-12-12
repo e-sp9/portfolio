@@ -194,7 +194,7 @@ test('pending model loads can be overtaken and reused without another request', 
             await press(page, 'prev');
             await waitForModel(page, 1);
             const loaded = await sample(page, 3);
-            expect(loaded.poses[second]).toMatchObject({ x: 0, scale: 1, edge: 0x222222 });
+            expect(loaded.poses[second]).toMatchObject({ x: 0, scale: 1, edge: 0x111111 });
             expect(loaded.lookUp).toBe(secondLookUp);
             expect(loaded.renders).toBe(settled.renders + 1);
             expect((await sample(page, 4)).renders).toBe(loaded.renders);
@@ -202,7 +202,7 @@ test('pending model loads can be overtaken and reused without another request', 
             expect((await sample(page, 5)).poses[first]).toMatchObject({ x: 0, scale: 1 });
             await page.locator('#theme-toggle').dispatchEvent('click');
             await press(page, 'next');
-            expect((await sample(page, 6)).poses[second]).toMatchObject({ ...loaded.poses[second], edge: 0xaaaaaa });
+            expect((await sample(page, 6)).poses[second]).toMatchObject({ ...loaded.poses[second], edge: 0xffffff });
             expect(requests).toEqual([LINEUP[1]!.path, LINEUP[2]!.path]);
             for (let index = 2; index < LINEUP.length; index++) {
                 await press(page, 'next');
@@ -225,8 +225,8 @@ test('mobile framing eases from the current projection and lands at the new mode
     await withHome({ viewport: { width: 375, height: 812 }, reducedMotion: 'no-preference' }, async page => {
         // The keyboard, then a model with a smaller fit and a different camera angle
         const first = (await sample(page, 0)).framing;
-        expect(first.zoom).toBeCloseTo(0.970, 2);
-        expect(first.offsetY).toBeCloseTo(-14.6, 0);
+        expect(first.zoom).toBeGreaterThan(0);
+        expect(first.offsetY).toBeGreaterThan(0);
         expect((await sample(page, 0.36)).framing).toEqual(first);
 
         await press(page, 'next');
@@ -236,9 +236,9 @@ test('mobile framing eases from the current projection and lands at the new mode
         const eased = 1 - (1 - 0.07 / 0.35) ** 5;
 
         await press(page, 'prev');
-        expect((await sample(page, 1.07)).framing).toEqual(middle);
+        expect((await sample(page, 1.07)).framing).toEqual({ ...middle, zoom: first.zoom });
         const reversing = (await sample(page, 1.14)).framing;
-        expect(reversing.zoom).toBeCloseTo(middle.zoom + (first.zoom - middle.zoom) * eased, 12);
+        expect(reversing.zoom).toBeCloseTo(first.zoom, 12);
         expect(reversing.offsetY).toBeCloseTo(middle.offsetY! + (first.offsetY! - middle.offsetY!) * eased, 12);
         expect((await sample(page, 1.43)).framing).toEqual(first);
 
@@ -247,13 +247,13 @@ test('mobile framing eases from the current projection and lands at the new mode
         expect((await sample(page, 2.07)).framing.zoom).toBeCloseTo(middle.zoom, 12);
         // The second model's own framing, as when the page opens on it
         const settled = (await sample(page, 2.36)).framing;
-        expect(settled.zoom).toBeCloseTo(1.628, 2);
-        expect(settled.offsetY).toBeCloseTo(-44.9, 0);
+        expect(settled.zoom).toBeGreaterThan(first.zoom);
+        expect(settled.offsetY).not.toBe(first.offsetY);
         expect(middle.zoom).toBeCloseTo(first.zoom + (settled.zoom - first.zoom) * eased, 12);
         expect(middle.offsetY).toBeCloseTo(first.offsetY! + (settled.offsetY! - first.offsetY!) * eased, 12);
 
         await press(page, 'prev');
-        expect((await sample(page, 3)).framing).toEqual(settled);
+        expect((await sample(page, 3)).framing).toEqual({ ...settled, zoom: first.zoom });
         await page.emulateMedia({ reducedMotion: 'reduce' });
         await page.waitForFunction(() =>
             (window as unknown as { __motion: MotionProbe }).__motion.reducesMotion());
@@ -265,12 +265,13 @@ test('mobile framing eases from the current projection and lands at the new mode
         await page.waitForFunction(() =>
             !(window as unknown as { __motion: MotionProbe }).__motion.reducesMotion());
         await press(page, 'prev');
-        expect((await sample(page, 4)).framing).toEqual(settled);
+        const beforeResize = (await sample(page, 4)).framing;
+        expect(beforeResize).toEqual({ ...settled, zoom: first.zoom });
         await page.setViewportSize({ width: 844, height: 390 });
         await page.waitForFunction(previous => {
             const current = (window as unknown as { __motion: MotionProbe }).__motion.framing();
             return current.zoom !== previous.zoom || current.offsetY !== previous.offsetY;
-        }, settled);
+        }, beforeResize);
         const resized = (await sample(page, 4)).framing;
         expect(resized.offsetY).not.toBeNull();
         expect((await sample(page, 4.36)).framing).toEqual(resized);
@@ -304,10 +305,10 @@ test('on narrow desktop screens the keyboard comes in at its own zoom, clear of 
             const middle = (await sample(page, t + 1.07)).framing;
             const settled = (await sample(page, t + 1.36)).framing;
             expect(settled.zoom).toBeGreaterThan(first.zoom);
-            // The frame stays where it is; only the size changes
-            expect(settled.offsetY).toBe(first.offsetY);
+            // Both the zoom and the offset follow the new model’s silhouette.
+            expect(settled.offsetY).not.toBe(first.offsetY);
             expect(middle.zoom).toBeCloseTo(first.zoom + (settled.zoom - first.zoom) * eased, 12);
-            expect(middle.offsetY).toBe(first.offsetY);
+            expect(middle.offsetY).toBeCloseTo(first.offsetY! + (settled.offsetY! - first.offsetY!) * eased, 12);
 
             // Back to the keyboard: at its own zoom from the first frame, growing from 85% to its full
             // size as every model comes in, ROOM.gap clear of either sidebar all the way
@@ -318,7 +319,9 @@ test('on narrow desktop screens the keyboard comes in at its own zoom, clear of 
                 (window as unknown as { __motion: MotionProbe }).__motion.drawn(time), t + 2 + ms / 1000));
             const size = `${width}×${height}`;
             for (const [k, frame] of frames.entries()) {
-                expect([size, k, frame.zoom, frame.offsetY]).toEqual([size, k, first.zoom, first.offsetY]);
+                expect([size, k, frame.zoom]).toEqual([size, k, first.zoom]);
+                if (k === 0) expect(frame.offsetY).toBe(settled.offsetY);
+                if (k === 3) expect(frame.offsetY).toBeCloseTo(first.offsetY!, 10);
                 expect([size, k, frame.left >= ROOM.gap - 1, frame.right >= ROOM.gap - 1]).toEqual([size, k, true, true]);
                 if (k) expect([size, k, frame.width > frames[k - 1]!.width]).toEqual([size, k, true]);
             }

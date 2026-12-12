@@ -5,10 +5,10 @@ import { serveBlogStyles } from './site';
 import post from './fixtures/theme-toggle/post.json';
 
 const viewports = [
-    [390, 844, 64],
-    [768, 844, 64],
-    [769, 844, 56],
-    [1440, 900, 88],
+    [390, 844, 80],
+    [768, 844, 80],
+    [769, 844, 104],
+    [1440, 900, 104],
 ] as const;
 const focusPostId = 'keyboard-focus';
 let browser: Browser;
@@ -116,7 +116,7 @@ test('the blog index does not use the article scroll padding', async () => {
     try {
         await page.route('https://**/*', route => route.abort());
         await page.goto(new URL('/blog', server.url).href);
-        expect(await page.locator('html').evaluate(el => getComputedStyle(el).scrollPaddingTop)).toBe('52px');
+        expect(await page.locator('html').evaluate(el => getComputedStyle(el).scrollPaddingTop)).toBe('68px');
     } finally {
         await page.close();
     }

@@ -7,7 +7,7 @@
     <title>片田 凌太（Ryota Katada） / PORTFOLIO</title>
     <meta name="description"
         content="片田 凌太（かただ りょうた、カタダリョウタ、Ryota Katada）のポートフォリオ。プロダクトエンジニア。TypeScript、React、Rust、自作キーボード。">
-    <meta name="theme-color" content="#f5f5f5">
+    <meta name="theme-color" content="#f4f4f4">
     <link rel="icon" href="./public/favicon.ico" sizes="32x32">
     <link rel="icon" href="./public/favicon.svg" type="image/svg+xml">
     <link rel="icon" href="./public/favicon-32.png" type="image/png" sizes="32x32">
@@ -68,132 +68,140 @@
         </div>
     </div>
 
-    <!-- Three.js canvas & effects -->
-    <div id="scanlines"></div>
-    <div id="dither"></div>
-    <canvas id="three-canvas"></canvas>
+    <!-- Film frame and Three.js canvas -->
+    <div class="paper-grain" aria-hidden="true" style="background-image:url(/silver.png)"></div>
+    <div class="plate">
+        <div class="edge" aria-hidden="true"><span class="frame-id">01</span><span>E-SP9 &nbsp; / &nbsp; 400</span><span class="dx"></span><span>01A</span></div>
+        <div class="photo-ground" aria-hidden="true" style="--grain:url(/silver.png)"></div>
+        <canvas id="three-canvas"></canvas>
+    </div>
 
     <!-- Main Overlay -->
-    <main id="overlay">
+    <div id="overlay">
 
         <!-- Header -->
-        <div id="exp-header">
+        <header id="exp-header">
             <div class="exp-left">
                 <h1 class="exp-label">RYOTA KATADA</h1>
-                <span class="exp-sep">/</span>
+                <span class="exp-sep" aria-hidden="true">/</span>
                 <span class="exp-type">DEVELOPER</span>
             </div>
-            <div class="exp-right">
+            <nav class="exp-right" aria-label="Main">
+                <a id="things-btn" class="exp-btn" href="/things">THINGS</a>
+                <a id="blog-btn" class="exp-btn" href="/blog">BLOG</a>
                 <button type="button" id="theme-toggle" class="exp-btn" role="switch" aria-checked="false" aria-label="Dark mode">
                     <span class="ts-visual"></span>
                 </button>
-                <a id="things-btn" class="exp-btn" href="/things">THINGS</a>
-                <a id="blog-btn" class="exp-btn" href="/blog">BLOG</a>
-            </div>
-        </div>
+            </nav>
+        </header>
 
-        <!-- Virtual Screen Border -->
-        <div id="virtual-screen"></div>
+        <main>
+            <!-- Crop marks -->
+            <div id="virtual-screen" aria-hidden="true"><i></i><i></i><i></i><i></i></div>
 
-        <!-- Model Selector -->
-        <div id="model-selector">
-            <button class="model-btn" id="model-prev" aria-label="Previous model" hidden>&#9664;</button>
-            <div class="model-info">
-                <span id="model-label" role="status" tabindex="-1">LOADING...</span>
-                <span id="model-count" hidden></span>
-                <button type="button" class="model-btn" id="model-retry" aria-label="Retry model load" hidden>RETRY</button>
-            </div>
-            <button class="model-btn" id="model-next" aria-label="Next model" hidden>&#9654;</button>
-        </div>
-
-        <!-- Model Spec: the selected model's year and hardware (models.ts), one line moved as a
-             marquee where it does not fit (marquee.ts). main.ts fills it and shows it. -->
-        <div id="model-spec" hidden>
-            <span class="spec-tag">Spec</span>
-            <span class="spec-window"><span class="spec-text"></span></span>
-        </div>
-
-        <!-- Mobile Content Area (wraps sidebars for mobile stacking) -->
-        <div class="mobile-content">
-            <!-- Left Sidebar -->
-            <div id="sidebar-l">
-                <!-- SKILLS Panel (the entries come from the profile API in microCMS; the build writes them in: cms/home.ts) -->
-                <div class="panel">
-                    <h2 class="ph"><span class="dot g"></span> SKILLS</h2>
-                    <div class="pc" id="skills"></div>
+            <!-- Model Selector -->
+            <div id="model-selector">
+                <button class="model-btn" id="model-prev" aria-label="Previous model" hidden><span aria-hidden="true">&#9664;</span></button>
+                <div class="model-info">
+                    <span id="model-label" role="status" tabindex="-1">LOADING...</span>
+                    <span id="model-kind" hidden></span>
+                    <span id="model-count" hidden></span>
+                    <button type="button" class="model-btn" id="model-retry" aria-label="Retry model load" hidden>RETRY</button>
                 </div>
-
-                <!-- CAREER Panel (from the profile API, like SKILLS) -->
-                <div class="panel">
-                    <h2 class="ph"><span class="dot a"></span> CAREER</h2>
-                    <div class="pc" id="career"></div>
-                </div>
+                <div class="rotate-note" hidden><svg aria-hidden="true" width="32" height="18" viewBox="0 0 32 18" fill="none" stroke="currentColor" stroke-width="1.45"><path d="M13 15C-3 14-3 3 16 3C35 3 35 14 18 15M22 11L18 15L23 17"/></svg>DRAG TO ROTATE</div>
+                <button class="model-btn" id="model-next" aria-label="Next model" hidden><span aria-hidden="true">&#9654;</span></button>
             </div>
 
-            <!-- Right Sidebar -->
-            <div id="sidebar-r">
-                <!-- WORK Panel (a card per case in the works API, the same cases as /work; written in by the build: cms/home.ts) -->
-                <div class="panel" lang="ja">
-                    <div class="ph"><h2><span class="dot a"></span> WORK</h2><a class="ph-link" href="/work">ALL &rarr;</a></div>
-                    <div class="pc" id="works"></div>
-                </div>
+            <!-- Model Spec: the selected model's year and hardware (models.ts), one line moved as a
+                 marquee where it does not fit (marquee.ts). main.ts fills it and shows it. -->
+            <div id="model-spec" hidden>
+                <span class="spec-tag">Spec</span>
+                <span class="spec-window"><span class="spec-text"></span></span>
+                <span class="wedge" aria-hidden="true"></span>
+            </div>
 
-                <!-- MAKING Panel (what I build as a hobby; from the profile API, like SKILLS) -->
-                <div class="panel">
-                    <h2 class="ph"><span class="dot b"></span> MAKING</h2>
-                    <div class="pc" lang="ja" id="making"></div>
-                </div>
+            <!-- Mobile Content Area (wraps sidebars for mobile stacking) -->
+            <div class="mobile-content">
+                <!-- Left Sidebar -->
+                <div id="sidebar-l">
+                    <!-- SKILLS Panel (the entries come from the profile API in microCMS; the build writes them in: cms/home.ts) -->
+                    <div class="panel">
+                        <h2 class="ph"><span class="number" aria-hidden="true" data-number="01"></span> SKILLS</h2>
+                        <div class="pc" id="skills"></div>
+                    </div>
 
-                <!-- WRITING Panel (the build puts the posts tagged おすすめ in microCMS, or the newest post, into #writing-picks:
-                     blog/entrance.ts, and the posts on other sites from the profile API into #writing-elsewhere: cms/home.ts) -->
-                <div class="panel" id="writing">
-                    <h2 class="ph"><span class="dot a"></span> WRITING</h2>
-                    <div class="pc">
-                        <div id="writing-picks" lang="ja"></div>
-                        <a class="link-row" href="/blog">
-                            <span class="link-icon" aria-hidden="true">&#9654;</span>
-                            <span class="link-label">All posts</span>
-                            <span class="link-arrow" aria-hidden="true">&rarr;</span>
-                        </a>
-                        <div class="writing-elsewhere" id="writing-elsewhere" lang="ja"></div>
+                    <!-- CAREER Panel (from the profile API, like SKILLS) -->
+                    <div class="panel">
+                        <h2 class="ph"><span class="number" aria-hidden="true" data-number="02"></span> CAREER</h2>
+                        <div class="pc" id="career"></div>
                     </div>
                 </div>
 
-                <!-- LINKS Panel -->
-                <div class="panel">
-                    <h2 class="ph"><span class="dot p"></span> LINKS</h2>
-                    <div class="pc">
-                        <a class="link-row" href="https://github.com/e-sp9" target="_blank">
-                            <span class="link-icon" aria-hidden="true">&#9654;</span>
-                            <span class="link-label">GitHub</span>
-                            <span class="link-arrow" aria-hidden="true">&rarr;</span>
-                        </a>
-                        <a class="link-row" href="https://x.com/e___sp9" target="_blank">
-                            <span class="link-icon" aria-hidden="true">&#9654;</span>
-                            <span class="link-label">X (Twitter)</span>
-                            <span class="link-arrow" aria-hidden="true">&rarr;</span>
-                        </a>
-                        <a class="link-row" href="/blog">
-                            <span class="link-icon" aria-hidden="true">&#9654;</span>
-                            <span class="link-label">Blog</span>
-                            <span class="link-arrow" aria-hidden="true">&rarr;</span>
-                        </a>
-                        <a class="link-row" href="/hire">
-                            <span class="link-icon" aria-hidden="true">&#9654;</span>
-                            <span class="link-label">Hire me</span>
-                            <span class="link-arrow" aria-hidden="true">&rarr;</span>
-                        </a>
+                <!-- Right Sidebar -->
+                <div id="sidebar-r">
+                    <!-- WORK Panel (a card per case in the works API, the same cases as /work; written in by the build: cms/home.ts) -->
+                    <div class="panel" lang="ja">
+                        <div class="ph"><h2><span class="number" aria-hidden="true" data-number="03"></span> WORK</h2><a class="ph-link" href="/work">ALL<span aria-hidden="true"> &rarr;</span></a></div>
+                        <div class="pc" id="works"></div>
+                    </div>
+
+                    <!-- MAKING Panel (what I build as a hobby; from the profile API, like SKILLS) -->
+                    <div class="panel">
+                        <h2 class="ph"><span class="number" aria-hidden="true" data-number="04"></span> MAKING</h2>
+                        <div class="pc" lang="ja" id="making"></div>
+                    </div>
+
+                    <!-- WRITING Panel (the build puts the posts tagged おすすめ in microCMS, or the newest post, into #writing-picks:
+                         blog/entrance.ts, and the posts on other sites from the profile API into #writing-elsewhere: cms/home.ts) -->
+                    <div class="panel" id="writing">
+                        <h2 class="ph"><span class="number" aria-hidden="true" data-number="05"></span> WRITING</h2>
+                        <div class="pc">
+                            <div id="writing-picks" lang="ja"></div>
+                            <a class="link-row" href="/blog">
+                                <span class="link-icon" aria-hidden="true">&#9654;</span>
+                                <span class="link-label">All posts</span>
+                                <span class="link-arrow" aria-hidden="true">&rarr;</span>
+                            </a>
+                            <div class="writing-elsewhere" id="writing-elsewhere" lang="ja"></div>
+                        </div>
+                    </div>
+
+                    <!-- LINKS Panel -->
+                    <div class="panel">
+                        <h2 class="ph"><span class="number" aria-hidden="true" data-number="06"></span> LINKS</h2>
+                        <div class="pc">
+                            <a class="link-row" href="https://github.com/e-sp9" target="_blank">
+                                <span class="link-icon" aria-hidden="true">&#9654;</span>
+                                <span class="link-label">GitHub</span>
+                                <span class="link-arrow" aria-hidden="true">&rarr;</span>
+                            </a>
+                            <a class="link-row" href="https://x.com/e___sp9" target="_blank">
+                                <span class="link-icon" aria-hidden="true">&#9654;</span>
+                                <span class="link-label">X (Twitter)</span>
+                                <span class="link-arrow" aria-hidden="true">&rarr;</span>
+                            </a>
+                            <a class="link-row" href="/blog">
+                                <span class="link-icon" aria-hidden="true">&#9654;</span>
+                                <span class="link-label">Blog</span>
+                                <span class="link-arrow" aria-hidden="true">&rarr;</span>
+                            </a>
+                            <a class="link-row" href="/hire">
+                                <span class="link-icon" aria-hidden="true">&#9654;</span>
+                                <span class="link-label">Hire me</span>
+                                <span class="link-arrow" aria-hidden="true">&rarr;</span>
+                            </a>
+                        </div>
                     </div>
                 </div>
             </div>
-        </div>
+        </main>
 
         <!-- Footer -->
-        <div id="exp-footer">
+        <footer id="exp-footer">
             <span class="ef-credit">Built with Bun + Three.js</span>
             <span class="ef-copy">&copy; 2026 RYOTA KATADA</span>
-        </div>
-    </main>
+        </footer>
+    </div>
 
     <!-- Main Script -->
     <script type="module" src="./main.ts"></script>

@@ -20,8 +20,6 @@ const links = [
     [postPath, '.article-back .blog-back'],
     [workPath, '.work-link'],
 ] as const;
-/** ← ALL POSTS keeps its colour on hover in the dark theme too, and underlines (blog.css .blog-back) */
-const holdsColour = (selector: string) => selector.endsWith('.blog-back');
 const states = ['rest', 'hover', 'focus'] as const;
 const html = (content: string) => new Response(content, { headers: { 'Content-Type': 'text/html; charset=utf-8' } });
 const serveWork = (request: Request) => workResponse(request, async () => SEED.works);
@@ -82,10 +80,10 @@ async function minimumContrast(page: Page, link: Locator, selector: string): Pro
         });
         return { color: getComputedStyle(el).color, clips };
     });
-    // Hide the ink without reflow so the screenshot includes the actual sheet/grid and CRT overlays.
+    // Hide the ink without reflow so the screenshot includes the actual sheet or paper grain beneath the link.
     const backdrops = [];
     for (const clip of clips) {
-        const backdrop = await page.screenshot({ clip, animations: 'disabled', style: `${selector} { opacity: 0 !important; }` });
+        const backdrop = await page.screenshot({ clip, animations: 'disabled', style: `${selector} { -webkit-text-fill-color: transparent !important; text-decoration-color: transparent !important; }` });
         backdrops.push(backdrop.toString('base64'));
     }
     const colors = await page.evaluate(async backdrops => {
@@ -136,15 +134,11 @@ for (const [path, selector] of links) {
                         await Promise.all(el.getAnimations().map(animation => animation.finished));
                     });
                     const contrast = await minimumContrast(page, link, selector);
-                    if (theme === 'light' || state !== 'hover' || selector === '.article-body a' || holdsColour(selector)) {
-                        expect(contrast).toBeGreaterThanOrEqual(4.5);
-                    }
-                    if ((theme === 'light' || holdsColour(selector)) && state === 'hover') {
+                    expect(contrast).toBeGreaterThanOrEqual(4.5);
+                    const ink = parseColor(await link.evaluate(el => getComputedStyle(el).color));
+                    expect(new Set(ink).size).toBe(1);
+                    if (state === 'hover') {
                         expect(await link.evaluate(el => getComputedStyle(el).textDecorationLine)).toBe('underline');
-                    }
-                    if (theme === 'dark') {
-                        const expected = state === 'hover' && !holdsColour(selector) ? 'rgb(59, 130, 246)' : 'rgb(96, 165, 250)';
-                        expect(await link.evaluate(el => getComputedStyle(el).color)).toBe(expected);
                     }
                 } finally {
                     await page.close();

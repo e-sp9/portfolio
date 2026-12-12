@@ -2,7 +2,7 @@ import { afterAll, beforeAll, expect, test } from 'bun:test';
 import { chromium, type Browser, type Page } from 'playwright';
 
 const DARK = 'rgb(10, 10, 10)';
-const LIGHT = 'rgb(245, 245, 245)';
+const LIGHT = 'rgb(244, 244, 244)';
 
 interface Frame {
     background: string;

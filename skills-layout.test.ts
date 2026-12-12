@@ -98,9 +98,9 @@ async function layOutSkills(width: number, height: number, content: SiteContent)
 test.each([[844, 390], [820, 1180]])('skill names and bars fit the narrow sidebar at %d×%d', async (width, height) => {
     const { failures, lines } = await layOutSkills(width, height, SEED);
     expect(failures).toEqual([]);
-    // The two-word names that do not fit the 120px sidebar break between their words
-    expect(lines['React Native']).toBe(2);
-    expect(lines['Autodesk Fusion']).toBe(2);
+    // Both names fit the 168px minimum rail without losing the bar.
+    expect(lines['React Native']).toBe(1);
+    expect(lines['Autodesk Fusion']).toBe(1);
 }, 30_000);
 
 // A no-wrap name grew past the panel here: on a phone it was cut off at the right,

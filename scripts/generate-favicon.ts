@@ -1,11 +1,8 @@
 /**
  * Generate the favicon set from a single 16x16 pixel grid.
  *
- * Motif: a pixel-art Game Boy with a "▶" on its screen. The site's centerpiece
- * is the floating Game Boy models, and "▶" is the link marker used in the
- * panels, so the tab icon is the page in miniature. Colors come from the
- * design tokens (accent blue body, near-black screen, off-white pixels), and
- * the blue body reads on both light and dark tab bars.
+ * The three slashes of the masthead on a black frame, with a grey keyline
+ * to keep the silhouette visible on dark tab bars.
  *
  * Every output is an integer multiple of the 16px grid, so pixels stay crisp:
  *   public/favicon.svg           vector, crispEdges
@@ -21,32 +18,29 @@ import { deflateSync } from 'node:zlib';
 // ─── Palette (design tokens) ─────────────────────────────────────────────────
 
 const PALETTE: Record<string, string> = {
-    B: '#3b82f6', // --accent        body
-    S: '#2563eb', // --accent-hover  body shade (right / bottom edge)
-    K: '#0a0a0a', // --val           screen, d-pad
-    W: '#f5f5f5', // --bg            screen glyph, A/B buttons
+    B: '#888888',
+    K: '#0a0a0a',
+    W: '#ffffff',
 };
-const TILE_BG = '#f5f5f5'; // --bg, apple-touch-icon background
-
-// ─── 16x16 grid ('.' = transparent) ──────────────────────────────────────────
+const TILE_BG = '#0a0a0a';
 
 const GRID = [
-    '...BBBBBBBBBB...',
-    '..BBBBBBBBBBBS..',
-    '..BKKKKKKKKKBS..',
-    '..BKKWKKKKKKBS..',
-    '..BKKWWKKKKKBS..',
-    '..BKKWWWKKKKBS..',
-    '..BKKWWKKKKKBS..',
-    '..BKKWKKKKKKBS..',
-    '..BKKKKKKKKKBS..',
-    '..BBBBBBBBBBBS..',
-    '..BBKBBBBBBWBS..',
-    '..BKKKBBBBBBBS..',
-    '..BBKBBBBWBBBS..',
-    '..BBBBBBBBBBBS..',
-    '..BBBBBBBBBBS...',
-    '...SSSSSSSSS....',
+    'BBBBBBBBBBBBBBBB',
+    'BKKKKKKKKKKKKKKB',
+    'BKKKKKKKKKKKKKKB',
+    'BKKKKWWKKWWKKWWB',
+    'BKKKKWWKKWWKKWWB',
+    'BKKKWWKKWWKKWWKB',
+    'BKKKWWKKWWKKWWKB',
+    'BKKKWWKKWWKKWWKB',
+    'BKKWWKKWWKKWWKKB',
+    'BKKWWKKWWKKWWKKB',
+    'BKKWWKKWWKKWWKKB',
+    'BKWWKKWWKKWWKKKB',
+    'BKWWKKWWKKWWKKKB',
+    'BKKKKKKKKKKKKKKB',
+    'BKKKKKKKKKKKKKKB',
+    'BBBBBBBBBBBBBBBB',
 ];
 const N = GRID.length;
 

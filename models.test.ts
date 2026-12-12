@@ -2,11 +2,11 @@ import { expect, test } from 'bun:test';
 import { MODELS } from './models';
 
 test('the original work on display is OMNIS KEYBOARD', () => {
-    expect(MODELS.map(({ label, path }) => ({ label, path }))).toEqual([
-        { label: 'OMNIS KEYBOARD', path: '/models/meshopt/omnis.glb' },
+    expect(MODELS.map(({ label, kind, path }) => ({ label, kind, path }))).toEqual([
+        { label: 'OMNIS', kind: 'SPLIT KEYBOARD', path: '/models/meshopt/omnis.glb' },
     ]);
-    // 17 degrees down, plus the camera's own 6 degrees, matches the design view.
-    expect(MODELS[0]!.lookUp! * 180 / Math.PI).toBeCloseTo(-17, 10);
+    // 27 degrees down, plus the camera's own 6 degrees, matches the design view.
+    expect(MODELS[0]!.lookUp! * 180 / Math.PI).toBeCloseTo(-27, 10);
 });
 
 test('each model has a year and three items that fit the spec window', () => {
