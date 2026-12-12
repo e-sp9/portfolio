@@ -30,6 +30,8 @@
 | `MICROCMS_SERVICE_DOMAIN` | microCMS のサービスドメイン（`xxx.microcms.io` の `xxx`） |
 | `MICROCMS_API_KEY` | `blogs`、`works`、`profile` の3つの API を GET できる microCMS の API キー。付けるのは GET だけ（下の「4. works と profile を用意する」） |
 
+このほか、/omnis の登録の欄には Worker の Secret（`TURNSTILE_SECRET_KEY`、`WAITLIST_IP_SALT`）、変数 `TURNSTILE_SITE_KEY`、本番の D1 へのマイグレーションの適用が要ります。Secret は GitHub ではなく Worker に登録します。手順は [WAITLIST.md](WAITLIST.md) にあります。
+
 ### 1. Cloudflare の API トークンを作成する
 
 1. Cloudflare ダッシュボードの **My Profile → API Tokens → Create Token** を開く。

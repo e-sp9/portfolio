@@ -1,0 +1,726 @@
+/* ═══════════════════════════════════════════════════════════════════════════════
+   /omnis — the keyboard I am making, on the contact sheet (docs/DESIGN.md): the
+   model in 3D in a frame of film as on the top page, a form for the release
+   notice, the renders in frames as on /things, and what is settled and what is
+   not. The colours, type and shell come from style.css and scrolling-shell.css;
+   everything here is scoped to body.omnis-page or its own classes.
+   ═══════════════════════════════════════════════════════════════════════════════ */
+
+@import "./scrolling-shell.css";
+
+html:has(body.omnis-page),
+body.omnis-page {
+    height: auto;
+    min-height: 100%;
+    overflow: hidden auto;
+}
+
+body.omnis-page {
+    /* Neither web font has Japanese glyphs: --font-ja (style.css) fills in */
+    --font-read: 'Inter', -apple-system, BlinkMacSystemFont, var(--font-ja);
+    /* The frame of film, as on the top page (home.css) */
+    --lip: 9px;
+    --edge: 32px;
+    --band: 42px;
+    --photo: clamp(320px, 58vh, 640px);
+    --caption: clamp(70px, 11vh, 120px);
+    --cap-ink: #101010;
+
+    font-family: var(--sans);
+    color: var(--txt-br);
+    display: flex;
+    flex-direction: column;
+    min-height: 100vh;
+    min-height: 100dvh;
+}
+
+body.omnis-page.dark-mode {
+    --cap-ink: #fff;
+}
+
+body.omnis-page #exp-footer {
+    position: static;
+    margin: 0 var(--vs-right) 0 var(--vs-left);
+    pointer-events: auto;
+}
+
+/* The name of the page and its line of facts wrap on a phone */
+.omnis-head {
+    flex-wrap: wrap;
+}
+
+#omnis-screen > * + * {
+    margin-top: 40px;
+}
+
+/* ─── The frame of film ──────────────────────────────────────────────────── */
+
+.omnis-plate {
+    position: relative;
+    isolation: isolate;
+    background: #060606;
+    padding-inline: var(--lip);
+}
+
+.dark-mode .omnis-plate {
+    box-shadow: 0 0 0 1px #393939;
+}
+
+.omnis-plate .edge {
+    height: var(--edge);
+    display: flex;
+    align-items: center;
+    gap: 24px;
+    padding: 0 6px;
+    color: #eee;
+    font: 13px/1 var(--mono);
+    letter-spacing: 0.13em;
+    white-space: nowrap;
+}
+
+.omnis-plate .edge .dx {
+    margin-left: auto;
+}
+
+.omnis-photo {
+    position: relative;
+    height: var(--photo);
+    overflow: hidden;
+}
+
+/* The photographic ground below the transparent model, as on the top page */
+.omnis-photo .photo-ground {
+    position: absolute;
+    inset: 0;
+    z-index: 0;
+    isolation: isolate;
+    pointer-events: none;
+    background:
+        radial-gradient(ellipse 78% 70% at 33% 31%, #fff 0%, #f5f5f5 28%, transparent 75%),
+        linear-gradient(158deg, #848484, #bcbcbc 57%, #fafafa 94%);
+}
+
+.dark-mode .omnis-photo .photo-ground {
+    background: radial-gradient(ellipse 85% 65% at 29% 34%, #a8a8a8 0%, #777 28%, #303030 55%, #0d0d0d 80%, #050505);
+}
+
+.omnis-photo .photo-ground::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    background-image: var(--grain);
+    mix-blend-mode: overlay;
+    opacity: 0.39;
+    mask-image: radial-gradient(ellipse 52% 44% at 49% 44%, #0004, #0009 62%, #000);
+}
+
+/* The model in black and white, in the photograph above its caption */
+#omnis-canvas {
+    position: relative;
+    display: block;
+    width: 100%;
+    top: calc(var(--caption) * 0.33);
+    height: calc(var(--photo) - var(--caption) * 0.66);
+    filter: grayscale(1);
+    cursor: grab;
+}
+
+#omnis-canvas:active {
+    cursor: grabbing;
+}
+
+#omnis-canvas[hidden] {
+    display: none;
+}
+
+/* Without WebGL or scripts: a render of the keyboard in the photograph, in black and white */
+.omnis-still {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    filter: grayscale(1);
+}
+
+/* Crop marks in the four corners */
+.omnis-photo .crop {
+    position: absolute;
+    inset: 14px;
+    pointer-events: none;
+    color: var(--cap-ink);
+}
+
+.omnis-photo .crop i {
+    position: absolute;
+    width: 12px;
+    height: 12px;
+    border: solid currentColor;
+}
+
+.omnis-photo .crop i:nth-child(1) {
+    left: 0;
+    top: 0;
+    border-width: 2px 0 0 2px;
+}
+
+.omnis-photo .crop i:nth-child(2) {
+    right: 0;
+    top: 0;
+    border-width: 2px 2px 0 0;
+}
+
+.omnis-photo .crop i:nth-child(3) {
+    left: 0;
+    bottom: 0;
+    border-width: 0 0 2px 2px;
+}
+
+.omnis-photo .crop i:nth-child(4) {
+    right: 0;
+    bottom: 0;
+    border-width: 0 2px 2px 0;
+}
+
+/* The name and kind at the lower left, the hint to drag at the lower right */
+.omnis-caption {
+    position: absolute;
+    left: clamp(30px, 3.5vw, 66px);
+    right: clamp(30px, 3.5vw, 66px);
+    bottom: 26px;
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-end;
+    gap: 16px;
+    color: var(--cap-ink);
+    pointer-events: none;
+}
+
+.omnis-caption-name {
+    display: flex;
+    flex-direction: column;
+    gap: 7px;
+    min-width: 0;
+}
+
+.omnis-stage-label {
+    font: bold clamp(44px, 5.5vw, 88px) / 0.86 var(--sans);
+    letter-spacing: -0.041em;
+    color: inherit;
+}
+
+.omnis-kind {
+    font: 14px/1 var(--mono);
+    letter-spacing: 0.21em;
+    padding-left: 3px;
+    white-space: nowrap;
+}
+
+.omnis-stage-hint {
+    display: none;
+    align-items: center;
+    gap: 10px;
+    font: 12px/1 var(--mono);
+    letter-spacing: 0.06em;
+    white-space: nowrap;
+}
+
+/* Until the model shows and turns (loading, failed, no WebGL, no scripts), the
+   label is a short message on an opaque plate of its own, over whatever is
+   behind it (a render, the ground), without the kind and without the hint to
+   drag. .is-live (omnis-view.ts) gives the photograph its caption. */
+.omnis-plate:not(.is-live) .omnis-stage-label {
+    font: bold clamp(16px, 2vw, 24px) / 1.2 var(--sans);
+    letter-spacing: 0;
+    color: var(--txt-br);
+    background: var(--surface);
+    border: 1px solid var(--border-hi);
+    padding: 6px 10px;
+}
+
+.omnis-plate:not(.is-live) .omnis-kind {
+    display: none;
+}
+
+.omnis-plate.is-live .omnis-stage-hint {
+    display: flex;
+}
+
+.omnis-plate.is-loading .omnis-stage-label {
+    animation: blink 1.2s step-end infinite;
+}
+
+.omnis-retry {
+    pointer-events: auto;
+    font: 13px/1 var(--mono);
+    letter-spacing: 0.1em;
+    color: var(--bg);
+    background: var(--val);
+    border: 1px solid var(--val);
+    padding: 9px 14px;
+    cursor: pointer;
+}
+
+.omnis-retry:hover {
+    text-decoration: underline;
+    text-underline-offset: 4px;
+}
+
+/* Loading again: kept, with the focus on it, but not pressed twice */
+.omnis-retry[aria-disabled="true"] {
+    cursor: progress;
+    text-decoration: none;
+}
+
+/* The lower edge: the spec, and five steps of grey */
+.omnis-band {
+    min-height: var(--band);
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 8px 14px 8px 6px;
+    color: #fff;
+    font: 13px/1.4 var(--mono);
+    letter-spacing: 0.12em;
+}
+
+.omnis-band .spec-tag {
+    flex: none;
+    background: #f7f7f7;
+    color: #070707;
+    line-height: 20px;
+    padding: 0 8px;
+    text-transform: uppercase;
+}
+
+.omnis-band-text {
+    flex: 1;
+    min-width: 0;
+    padding-inline: 6px;
+}
+
+.omnis-band .wedge {
+    flex: none;
+    width: 76px;
+    height: 10px;
+    background: linear-gradient(90deg, #333 20%, #666 20% 40%, #999 40% 60%, #ccc 60% 80%, white 80%);
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .omnis-plate.is-loading .omnis-stage-label {
+        animation: none;
+    }
+}
+
+/* ─── Sections ───────────────────────────────────────────────────────────── */
+
+/* The text and the table on an opaque ground, without the grain */
+.omnis-sheet {
+    margin-top: 14px;
+    padding: 20px 22px 22px;
+    background: var(--surface);
+    transition: background-color var(--motion-theme) var(--ease-out-quint);
+}
+
+/* Reading text: Inter and the Japanese gothic, broken between phrases where supported */
+.omnis-notify-note,
+.omnis-text p,
+.omnis-figure figcaption,
+.omnis-spec-list :is(dt, dd),
+.waitlist-status,
+.waitlist-privacy {
+    font-family: var(--font-read);
+    word-break: auto-phrase;
+    text-autospace: normal;
+}
+
+.omnis-text p {
+    font-size: 15px;
+    line-height: 1.85;
+    color: var(--txt-br);
+}
+
+.omnis-text p + p {
+    margin-top: 12px;
+}
+
+.omnis-text a {
+    color: var(--accent);
+    text-decoration: underline;
+    text-underline-offset: 0.18em;
+}
+
+.omnis-text a:hover {
+    text-decoration-thickness: 2px;
+}
+
+.omnis-columns {
+    display: grid;
+    grid-template-columns: 1fr;
+    gap: 40px clamp(16px, 1.8vw, 30px);
+}
+
+@media (min-width: 900px) {
+    .omnis-columns {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+}
+
+/* ─── Release notice ─────────────────────────────────────────────────────── */
+
+.omnis-notify-note {
+    font-size: 15px;
+    line-height: 1.75;
+    color: var(--txt-br);
+    margin-bottom: 14px;
+}
+
+.waitlist-fields {
+    border: 0;
+    min-width: 0;
+}
+
+.waitlist-label {
+    display: block;
+    font: 12px/1 var(--mono);
+    letter-spacing: 0.12em;
+    color: var(--txt);
+    margin-bottom: 8px;
+}
+
+.waitlist-row {
+    display: flex;
+    gap: 8px;
+}
+
+.waitlist-input {
+    flex: 1;
+    min-width: 0;
+    max-width: 460px;
+    /* 16px, so phones do not zoom in on focus */
+    font: 16px/1.3 var(--font-read);
+    color: var(--val);
+    background: var(--surface);
+    border: 1px solid var(--border-hi);
+    border-radius: 0;
+    padding: 10px 12px;
+    transition: border-color var(--motion-out) var(--ease-out-quint);
+}
+
+.waitlist-input:hover {
+    border-color: var(--val);
+    transition-duration: var(--motion-in);
+}
+
+.waitlist-input[aria-invalid="true"] {
+    border-color: var(--val);
+    border-width: 2px;
+    padding: 9px 11px;
+}
+
+.waitlist-submit {
+    flex: none;
+    font: 13px/1 var(--mono);
+    letter-spacing: 0.12em;
+    color: var(--bg);
+    background: var(--val);
+    border: 1px solid var(--val);
+    padding: 0 18px;
+    cursor: pointer;
+}
+
+.waitlist-submit:hover {
+    text-decoration: underline;
+    text-underline-offset: 4px;
+}
+
+.waitlist-submit:disabled {
+    cursor: progress;
+    text-decoration: none;
+}
+
+.waitlist-fields:disabled .waitlist-submit {
+    cursor: not-allowed;
+}
+
+/* Out of sight and out of the tab order; a person never fills it */
+.waitlist-trap {
+    position: absolute;
+    left: -10000px;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+}
+
+/* Turnstile shows here only when Cloudflare asks for an interaction */
+.waitlist-challenge {
+    max-width: 100%;
+}
+
+.waitlist-challenge:not(:empty) {
+    margin-top: 12px;
+}
+
+.waitlist-status {
+    min-height: 1.6em;
+    margin-top: 12px;
+    font-size: 14px;
+    line-height: 1.6;
+    color: var(--txt-br);
+}
+
+.waitlist-status:empty {
+    margin-top: 0;
+}
+
+.waitlist-form[data-state="done"] .waitlist-status {
+    margin-top: 0;
+    padding-left: 12px;
+    border-left: 2px solid var(--val);
+}
+
+.waitlist-privacy {
+    margin-top: 6px;
+    font-size: 12px;
+    line-height: 1.6;
+    color: var(--txt);
+}
+
+/* ─── Renders, in frames of film ─────────────────────────────────────────── */
+
+.omnis-figures {
+    display: grid;
+    grid-template-columns: 1fr;
+    gap: 32px clamp(16px, 1.8vw, 30px);
+    margin-top: 18px;
+}
+
+@media (min-width: 640px) {
+    .omnis-figures {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+}
+
+.omnis-figure {
+    margin: 0;
+    border-bottom: 1px solid var(--border-hi);
+}
+
+/* The upper edge of the frame: its number, what it shows, and its number again (scrolling-shell.css .mount) */
+.figure-meta {
+    display: flex;
+    align-items: center;
+}
+
+.figure-photo {
+    aspect-ratio: 16 / 9;
+    background: #000;
+}
+
+.figure-photo img {
+    display: block;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+}
+
+.omnis-figure figcaption {
+    padding: 14px 0 16px;
+    font-size: 14px;
+    line-height: 1.7;
+    color: var(--txt-br);
+}
+
+/* ─── Specifications ─────────────────────────────────────────────────────── */
+
+.omnis-spec-groups {
+    display: grid;
+    grid-template-columns: 1fr;
+    gap: 24px clamp(16px, 1.8vw, 30px);
+}
+
+@media (min-width: 900px) {
+    .omnis-spec-groups {
+        grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
+        align-items: start;
+    }
+}
+
+.omnis-spec-head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px 14px;
+    padding-bottom: 10px;
+    border-bottom: 2px solid var(--val);
+    font: bold 16px/1.2 var(--sans);
+    letter-spacing: -0.01em;
+    color: var(--val);
+}
+
+.omnis-spec-state {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px 10px;
+    font-weight: normal;
+}
+
+.omnis-spec-tag {
+    font: 12px/1 var(--mono);
+    letter-spacing: 0.1em;
+    background: var(--val);
+    color: var(--bg);
+    padding: 5px 8px;
+}
+
+.omnis-spec-ja {
+    font: 12px/1.4 var(--font-read);
+    letter-spacing: 0.04em;
+    color: var(--txt);
+}
+
+.omnis-spec-list > div {
+    display: grid;
+    grid-template-columns: minmax(7.5em, 10em) minmax(0, 1fr);
+    gap: 14px;
+    padding: 11px 0;
+    border-bottom: 1px solid var(--border);
+}
+
+.omnis-spec-list > div:last-child {
+    border-bottom: 0;
+    padding-bottom: 0;
+}
+
+/* What is still being designed, set apart without a second colour */
+.omnis-spec-group.is-draft .omnis-spec-list > div {
+    border-bottom-style: dashed;
+}
+
+.omnis-spec-list dt {
+    font-size: 13px;
+    line-height: 1.7;
+    color: var(--txt);
+}
+
+.omnis-spec-list dd {
+    font-size: 14px;
+    line-height: 1.7;
+    color: var(--txt-br);
+}
+
+/* ─── Responsive ─────────────────────────────────────────────────────────── */
+
+@media (max-width: 1000px) {
+    .omnis-band .wedge {
+        width: 35px;
+        height: 8px;
+    }
+}
+
+@media (max-width: 768px) {
+    body.omnis-page {
+        --edge: 28px;
+        --lip: 6px;
+        --band: 38px;
+        --photo: clamp(300px, 49svh, 530px);
+        --caption: 78px;
+    }
+
+    #omnis-screen > * + * {
+        margin-top: 28px;
+    }
+
+    .omnis-plate .edge {
+        font-size: 11px;
+        gap: 16px;
+    }
+
+    .omnis-caption {
+        left: 30px;
+        right: 30px;
+        bottom: 22px;
+    }
+
+    .omnis-stage-label {
+        font-size: clamp(40px, 12vw, 58px);
+    }
+
+    .omnis-kind {
+        font-size: 11px;
+    }
+
+    .omnis-stage-hint {
+        flex-direction: column;
+        gap: 6px;
+        font-size: 11px;
+    }
+
+    .omnis-band {
+        padding-inline: 4px 9px;
+        gap: 2px;
+        font-size: 11px;
+        letter-spacing: 0.04em;
+    }
+
+    .omnis-band .spec-tag {
+        padding: 0 5px;
+    }
+
+    .omnis-sheet {
+        padding: 16px 14px 18px;
+    }
+
+    .omnis-spec-list > div {
+        grid-template-columns: 1fr;
+        gap: 2px;
+    }
+}
+
+/* A phone this narrow: the edge keeps its number, name and 01A without the bar code; the
+   line of facts under the name, and the hint to drag, keep only their words or their icon */
+@media (max-width: 420px) {
+    .omnis-plate .edge {
+        gap: 12px;
+    }
+
+    .omnis-plate .edge .dx {
+        display: none;
+    }
+
+    .omnis-plate .edge > :last-child {
+        margin-left: auto;
+    }
+}
+
+@media (max-width: 360px) {
+    .omnis-sub .dx {
+        display: none;
+    }
+
+    .omnis-stage-hint {
+        font-size: 0;
+        gap: 0;
+    }
+}
+
+@media print {
+    body.omnis-page :is(.omnis-plate, .omnis-notify) {
+        display: none;
+    }
+
+    .omnis-figures {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+
+    .omnis-figure,
+    .omnis-sheet {
+        break-inside: avoid;
+    }
+
+    .omnis-sheet {
+        padding-inline: 0;
+    }
+}

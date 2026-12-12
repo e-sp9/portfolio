@@ -16,6 +16,7 @@ describe('theme toggle', () => {
             await read('index.html'),
             await read('things.html'),
             await read('hire.html'),
+            await read('omnis.html'),
             renderWork(SEED.works),
             renderBlog([]),
             renderNotFound(),

@@ -84,7 +84,7 @@ for (const def of MODELS) {
             node.getName(), node.getMesh()?.getName(), node.getMatrix(),
             node.listChildren().map(child => child.getName()),
         ]);
-        // Decoded from the unshared generators on main (33d6c8a).
+        // Decoded from the A-5.5.2-35deg export. For A-5.5.0-35deg it matched the unshared generators on main (33d6c8a).
         const decoded = createHash('sha256').update(JSON.stringify({ meshes, nodes })).digest('hex');
         expect(decoded).toMatchSnapshot();
     });

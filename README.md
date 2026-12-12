@@ -33,7 +33,7 @@ The panels of the top page that come from microCMS stay empty until the site is 
 ## Build & deploy
 
 ```bash
-bun run build   # bundle index.html + things.html + hire.html into dist/, generate /blog and /work, copy public/
+bun run build   # bundle index.html + things.html + hire.html + omnis.html into dist/, generate /blog and /work, copy public/
 bun run deploy  # wrangler deploy
 ```
 
@@ -53,8 +53,9 @@ Required secrets, the microCMS webhook, and token permissions are described in
 Models are not sculpted in a DCC tool — each one is built in code with three.js math,
 then exported to `.glb` with glTF Transform. The Omnis keyboard I am making
 is built from the dimensions of its own design
-([e-sp9/omnis-keyboard](https://github.com/e-sp9/omnis-keyboard), version A-5.5.0-35deg),
-read off its printable parts into [scripts/omnis-a550.json](scripts/omnis-a550.json):
+([e-sp9/omnis-keyboard](https://github.com/e-sp9/omnis-keyboard), version A-5.5.2-35deg,
+CC BY-NC-SA 4.0), read off its printable parts into [scripts/omnis-a552.json](scripts/omnis-a552.json).
+The `.glb` names the design and its license in `asset.copyright`:
 
 ```bash
 bun scripts/generate-omnis.ts # -> public/models/meshopt/omnis.glb
@@ -143,6 +144,17 @@ The first time, before the code that reads the two APIs goes into `main` (steps 
    I save it once in the admin screen and the PM puts it in again.
 3. Run `bun ./cms/check.ts` with the production key in `.env`: it reads the two APIs as the build does and
    prints the cases and the counts of each panel, then whether that is the same as `cms/seed/`.
+
+## Omnis
+
+[`/omnis`](https://e-sp9.dev/omnis) is the page of the keyboard: the same model as the top page,
+turning in a box of the page ([omnis-view.ts](omnis-view.ts) on the renderer, light and model
+preparation shared with the top page in [model-scene.ts](model-scene.ts)), renders of the design,
+what is settled and what is still in development, and a form to be told when it is released. The
+form posts to `/api/waitlist` in the Worker ([waitlist-api.ts](waitlist-api.ts)), which keeps the
+address in D1 behind a same-origin check, a hidden field, a rate limit and Cloudflare Turnstile;
+[docs/WAITLIST.md](docs/WAITLIST.md) (Japanese) has the setup for production and how to try it
+locally. The top page links to it beside the model's name.
 
 ## Hire
 

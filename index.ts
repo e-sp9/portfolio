@@ -1,11 +1,13 @@
 import index from "./index.html";
 import things from "./things.html";
 import hire from "./hire.html";
+import omnis from "./omnis.html";
 import { serveBlog, serveDiscovery } from "./blog/dev";
 import { serveBlogStyles } from "./blog/site";
 import { serveWork } from "./work/site";
 import { serveNotFound, serveNotFoundStyles } from "./not-found/page";
 import { answerEvent, answerViews } from "./analytics-api";
+import { answerWaitlist } from "./waitlist-api";
 
 /** A missing post or case gets the 404 page, as in production */
 const orNotFound = (serve: (req: Request) => Promise<Response>) => async (req: Request) => {
@@ -18,6 +20,7 @@ Bun.serve({
     "/": index,
     "/things": things,
     "/hire": hire,
+    "/omnis": omnis,
     "/sitemap.xml": serveDiscovery,
     "/robots.txt": serveDiscovery,
     "/llms.txt": serveDiscovery,
@@ -42,6 +45,9 @@ Bun.serve({
     // Use the same analytics handlers as the Worker, without a D1 binding.
     "/api/event": (request) => answerEvent(request),
     "/api/views": (request) => answerViews(request),
+    // No D1 here: the form answers 503 (unavailable). Its whole flow, with the local D1 and
+    // Turnstile's test keys, runs on wrangler dev (docs/WAITLIST.md).
+    "/api/waitlist": (request) => answerWaitlist(request, {}),
   },
   // Serve everything under ./public (3D models etc.) so adding a model
   // requires no server changes.

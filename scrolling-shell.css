@@ -14,7 +14,7 @@ body main {
     z-index: 2;
 }
 
-:is(.blog-head, .things-head, .work-head, .hire-head) {
+:is(.blog-head, .things-head, .work-head, .hire-head, .omnis-head) {
     display: flex;
     justify-content: space-between;
     align-items: flex-end;
@@ -34,7 +34,7 @@ main h1.ph {
     border: 0;
 }
 
-:is(.blog-sub, .things-sub, .work-sub) {
+:is(.blog-sub, .things-sub, .work-sub, .omnis-sub) {
     display: flex;
     align-items: center;
     font: 14px/1 var(--mono);
@@ -77,7 +77,7 @@ main h1.ph {
     .dark-mode .mount {
         border-color: #3c3c3c;
     }
-    .mount :is(.post-meta, .thing-meta) {
+    .mount :is(.post-meta, .thing-meta, .figure-meta) {
         justify-content: flex-start;
         font: 13px/1 var(--mono);
         letter-spacing: 0.1em;
@@ -85,13 +85,13 @@ main h1.ph {
         gap: 18px;
         min-height: 32px;
     }
-    .mount :is(.post-cat, .thing-cat) {
+    .mount :is(.post-cat, .thing-cat, .figure-cat) {
         color: #fff;
         overflow-wrap: anywhere;
         border: 0;
         padding: 0;
     }
-    .mount :is(.post-date, .thing-id) {
+    .mount :is(.post-date, .thing-id, .figure-id) {
         color: #eee;
         margin-left: auto;
         white-space: nowrap;
@@ -197,7 +197,7 @@ main h1.ph {
     main .hire-row {
         gap: 32px;
     }
-    main :is(.hire-panel, .nf-links) .ph {
+    main :is(.hire-panel, .nf-links, .omnis-section) .ph {
         font: bold 18px/1.2 var(--sans);
         letter-spacing: -0.02em;
         border-bottom: 2px solid var(--val);
@@ -237,11 +237,11 @@ main h1.ph {
         font-size: 14px;
     }
     @media (max-width: 768px) {
-        main :is(.blog-head, .things-head, .work-head, .hire-head) {
+        main :is(.blog-head, .things-head, .work-head, .hire-head, .omnis-head) {
             padding-top: 18px;
             margin-bottom: 18px;
         }
-        main :is(.blog-sub, .things-sub, .work-sub) {
+        main :is(.blog-sub, .things-sub, .work-sub, .omnis-sub) {
             font-size: 12px;
             gap: 12px;
         }
@@ -249,20 +249,21 @@ main h1.ph {
             display: none;
         }
         .things-sub .dx,
-        .work-sub .dx {
+        .work-sub .dx,
+        .omnis-sub .dx {
             width: 42px;
         }
         main h1.ph {
             font-size: clamp(36px, 12.8vw, 48px);
         }
-        main .mount :is(.post-meta, .thing-meta) {
+        main .mount :is(.post-meta, .thing-meta, .figure-meta) {
             gap: 11px;
         }
         main .hire-column,
         main .hire-row {
             gap: 24px;
         }
-        main :is(.hire-panel, .nf-links) .ph {
+        main :is(.hire-panel, .nf-links, .omnis-section) .ph {
             font-size: 16px;
         }
         main :is(.posts-grid, .things-grid) {
@@ -277,19 +278,20 @@ main h1.ph {
 @media print {
     .frame-id,
     .number,
-    .thing-id {
+    .thing-id,
+    .figure-id {
         display: none;
     }
     .mount {
         break-inside: avoid;
     }
-    :is(.blog-head, .things-head, .work-head, .hire-head) {
+    :is(.blog-head, .things-head, .work-head, .hire-head, .omnis-head) {
         padding-top: 12px;
     }
     main h1.ph {
         font-size: 32px;
     }
-    .mount :is(.post-meta, .thing-meta) {
+    .mount :is(.post-meta, .thing-meta, .figure-meta) {
         padding: 6px 0;
     }
 }

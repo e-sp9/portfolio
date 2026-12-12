@@ -104,7 +104,11 @@
                 <button class="model-btn" id="model-prev" aria-label="Previous model" hidden><span aria-hidden="true">&#9664;</span></button>
                 <div class="model-info">
                     <span id="model-label" role="status" tabindex="-1">LOADING...</span>
-                    <span id="model-kind" hidden></span>
+                    <!-- The kind, and the page about the shown model where it has one (models.ts page; main.ts shows it) -->
+                    <span class="model-sub">
+                        <span id="model-kind" hidden></span>
+                        <a id="model-page" href="/omnis" hidden>DETAILS<span aria-hidden="true"> &rarr;</span></a>
+                    </span>
                     <span id="model-count" hidden></span>
                     <button type="button" class="model-btn" id="model-retry" aria-label="Retry model load" hidden>RETRY</button>
                 </div>

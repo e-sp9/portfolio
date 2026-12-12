@@ -7,6 +7,7 @@
 
 import { join } from 'node:path';
 import { esc, TITLE_ARROW } from '../blog/html';
+import { ORIGIN } from '../discovery';
 import type { CareerEntry, MakingEntry, SiteContent, Skill, Work, WritingEntry } from './content';
 
 /** Said where the cases go while there is none: on the top page and at /work */
@@ -53,10 +54,26 @@ export function renderWork({ slug, title, summary }: Work): string {
                         </a>`;
 }
 
+/**
+ * Whether `url` is a page of this site, which opens in the same tab: a path from the root
+ * (not "//host" or "/\host", which browsers read as another host), or an address on ORIGIN.
+ */
+export function isSameSite(url: string): boolean {
+    if (url.startsWith('/')) return !/^\/[/\\]/.test(url);
+    try {
+        return new URL(url).origin === ORIGIN;
+    } catch {
+        return false;
+    }
+}
+
+/** A new tab for another site, none for a page of this one */
+const opens = (url: string) => isSameSite(url) ? '' : ' target="_blank"';
+
 export function renderMaking({ name, url, description, tech, repoUrl }: MakingEntry): string {
-    const repo = repoUrl === null ? '' : `<a class="project-repo" href="${esc(repoUrl)}" target="_blank">REPO</a>`;
+    const repo = repoUrl === null ? '' : `<a class="project-repo" href="${esc(repoUrl)}"${opens(repoUrl)}>REPO</a>`;
     return `                        <div class="project-entry">
-                            <a class="project-name" href="${esc(url)}" target="_blank">${esc(name)}</a>
+                            <a class="project-name" href="${esc(url)}"${opens(url)}>${esc(name)}</a>
                             <div class="project-desc">${esc(description)}</div>
                             <div class="project-tech">${esc(tech)}${repo}</div>
                         </div>`;

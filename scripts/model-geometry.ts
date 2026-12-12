@@ -680,8 +680,10 @@ export interface Part {
  */
 export type MaterialDefs = Record<string, { color: [number, number, number, number]; metallic: number; roughness: number; role: Role }>;
 
-export async function exportGLB(parts: Part[], materials: MaterialDefs, rootName: string, outputPath: string) {
+/** `copyright` goes to the glTF's asset.copyright: who made the design, and its license */
+export async function exportGLB(parts: Part[], materials: MaterialDefs, rootName: string, outputPath: string, copyright?: string) {
   const doc = new Document();
+  if (copyright) doc.getRoot().getAsset().copyright = copyright;
   const buffer = doc.createBuffer();
   const scene = doc.createScene('Scene');
   const root = doc.createNode(rootName);

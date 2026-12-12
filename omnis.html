@@ -1,0 +1,259 @@
+<!DOCTYPE html>
+<html lang="ja">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>RYOTA KATADA / OMNIS</title>
+    <meta name="description" content="片田 凌太が設計している左右分割キーボード Omnis。50° に傾けたケースに、直径 55 mm のトラックボール、水平ダイヤル、音声入力キーを組み込んでいます。ケースの STL は CC BY-NC-SA 4.0 で公開しています。基板とファームウェアは開発中です。">
+    <meta name="theme-color" content="#f4f4f4">
+    <link rel="icon" href="./public/favicon.ico" sizes="32x32">
+    <link rel="icon" href="./public/favicon.svg" type="image/svg+xml">
+    <link rel="icon" href="./public/favicon-32.png" type="image/png" sizes="32x32">
+    <link rel="icon" href="./public/favicon-16.png" type="image/png" sizes="16x16">
+    <link rel="apple-touch-icon" href="./public/apple-touch-icon.png">
+    <link rel="canonical" href="https://e-sp9.dev/omnis">
+
+    <!-- OGP -->
+    <meta property="og:title" content="RYOTA KATADA / OMNIS">
+    <meta property="og:description" content="片田 凌太が設計している左右分割キーボード Omnis。50° に傾けたケースに、直径 55 mm のトラックボール、水平ダイヤル、音声入力キーを組み込んでいます。ケースの STL は CC BY-NC-SA 4.0 で公開しています。基板とファームウェアは開発中です。">
+    <meta property="og:site_name" content="片田 凌太 | RYOTA KATADA">
+    <meta property="og:type" content="website">
+    <meta property="og:url" content="https://e-sp9.dev/omnis">
+    <meta property="og:image" content="https://e-sp9.dev/omnis/hero_yoru.jpg">
+    <meta property="og:image:width" content="1600">
+    <meta property="og:image:height" content="900">
+    <meta property="og:image:alt" content="チャコール色の Omnis の左右のケース。左手の角に水平ダイヤルとクリックキー、右手の角にトラックボールがある">
+    <meta name="twitter:card" content="summary_large_image">
+    <meta name="twitter:site" content="@e___sp9">
+    <meta name="twitter:image" content="https://e-sp9.dev/omnis/hero_yoru.jpg">
+
+    <!-- Fonts -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link
+        href="https://fonts.googleapis.com/css2?family=Share+Tech+Mono&family=Inter:wght@300;400&display=swap"
+        rel="stylesheet" media="print" onload="this.onload=null;this.media='all'">
+    <noscript>
+        <link
+            href="https://fonts.googleapis.com/css2?family=Share+Tech+Mono&family=Inter:wght@300;400&display=swap"
+            rel="stylesheet">
+    </noscript>
+
+    <!-- Styles -->
+    <link rel="stylesheet" href="./style.css">
+    <link rel="stylesheet" href="./omnis.css">
+
+    <script type="application/ld+json">{"@context":"https://schema.org","@type":"CreativeWork","name":"Omnis","url":"https://e-sp9.dev/omnis","image":"https://e-sp9.dev/omnis/hero_yoru.jpg","creator":{"@type":"Person","name":"片田 凌太","url":"https://e-sp9.dev/"},"license":"https://creativecommons.org/licenses/by-nc-sa/4.0/","sameAs":["https://github.com/e-sp9/omnis-keyboard"]}</script>
+</head>
+
+<body class="omnis-page">
+    <!-- Apply saved theme before first paint to avoid a light flash -->
+    <script>
+        try {
+            if (localStorage.getItem('portfolio-theme') === 'dark') document.body.classList.add('dark-mode');
+        } catch (_) { }
+    </script>
+    <div class="paper-grain" aria-hidden="true" style="background-image:url(/silver.png)"></div>
+
+    <!-- Header -->
+    <header id="exp-header">
+        <div class="exp-left">
+            <a class="exp-label" href="/">RYOTA KATADA</a>
+            <span class="exp-sep" aria-hidden="true">/</span>
+            <span class="exp-type">OMNIS</span>
+        </div>
+        <nav class="exp-right" aria-label="Main">
+            <a id="home-btn" class="exp-btn" href="/"><span aria-hidden="true">&#x2190; </span>HOME</a>
+            <a id="blog-btn" class="exp-btn" href="/blog">BLOG</a>
+            <button type="button" id="theme-toggle" class="exp-btn" role="switch" aria-checked="false" aria-label="Dark mode">
+                <span class="ts-visual"></span>
+            </button>
+        </nav>
+    </header>
+
+    <!-- Virtual Screen -->
+    <main id="omnis-screen">
+        <div class="omnis-head">
+            <h1 class="ph">OMNIS</h1>
+            <div class="omnis-sub" lang="en">
+                <span class="dx" aria-hidden="true"></span>
+                <span>SPLIT KEYBOARD &middot; A-5.5.2-35DEG</span>
+            </div>
+        </div>
+
+        <!-- The keyboard in 3D, a frame of film as on the top page: the same .glb, light and finish
+             (omnis-view.ts, model-scene.ts). The canvas is decoration: the renders below describe it. -->
+        <section class="omnis-plate" id="omnis-stage" aria-label="Omnis の 3D モデル">
+            <div class="edge" aria-hidden="true"><span class="frame-id">01</span><span>OMNIS &nbsp; / &nbsp; A-5.5.2-35DEG</span><span class="dx"></span><span>01A</span></div>
+            <div class="omnis-photo">
+                <div class="photo-ground" aria-hidden="true" style="--grain:url(/silver.png)"></div>
+                <canvas id="omnis-canvas" aria-hidden="true"></canvas>
+                <noscript><img class="omnis-still" src="/omnis/hero_yoru.jpg" alt="" width="1600" height="900"></noscript>
+                <div class="crop" aria-hidden="true"><i></i><i></i><i></i><i></i></div>
+                <div class="omnis-caption" lang="en">
+                    <div class="omnis-caption-name">
+                        <span class="omnis-stage-label" id="omnis-status" role="status" tabindex="-1">OMNIS</span>
+                        <span class="omnis-kind">SPLIT KEYBOARD</span>
+                    </div>
+                    <button type="button" class="omnis-retry" id="omnis-retry" hidden>RETRY</button>
+                    <span class="omnis-stage-hint" aria-hidden="true"><svg width="32" height="18" viewBox="0 0 32 18" fill="none" stroke="currentColor" stroke-width="1.45"><path d="M13 15C-3 14-3 3 16 3C35 3 35 14 18 15M22 11L18 15L23 17"/></svg>DRAG TO ROTATE</span>
+                </div>
+            </div>
+            <div class="omnis-band" lang="en">
+                <span class="spec-tag">SPEC</span>
+                <span class="omnis-band-text">2026 &middot; 37 KEYS &middot; 50 DEG TENT &middot; 55MM TRACKBALL</span>
+                <span class="wedge" aria-hidden="true"></span>
+            </div>
+        </section>
+
+        <!-- Release notice: POST /api/waitlist (waitlist-api.ts). The form works only with its
+             script (omnis-waitlist.ts), which enables it; the Worker adds the Turnstile site key. -->
+        <section class="omnis-section omnis-notify" aria-labelledby="notify-title">
+            <h2 class="ph" id="notify-title" lang="en"><span class="number" aria-hidden="true" data-number="01"></span> NOTIFY ON RELEASE</h2>
+            <div class="omnis-sheet">
+                <p class="omnis-notify-note">基板・ファームウェアの完成後、自作キットおよび少量完成品の案内を希望者へお送りします。</p>
+                <form id="waitlist-form" class="waitlist-form" method="post" action="/api/waitlist" novalidate>
+                    <fieldset class="waitlist-fields" disabled>
+                        <label class="waitlist-label" for="waitlist-email" lang="en">EMAIL</label>
+                        <div class="waitlist-row">
+                            <input class="waitlist-input" id="waitlist-email" name="email" type="email" required
+                                maxlength="254" autocomplete="email" spellcheck="false" inputmode="email"
+                                aria-describedby="waitlist-status waitlist-privacy">
+                            <button class="waitlist-submit" type="submit" lang="en">NOTIFY ME</button>
+                        </div>
+                        <!-- Left empty by people; a bot that fills it is answered as if registered -->
+                        <div class="waitlist-trap" aria-hidden="true">
+                            <label for="waitlist-website">Website</label>
+                            <input id="waitlist-website" name="website" type="text" tabindex="-1" autocomplete="off">
+                        </div>
+                        <div class="waitlist-challenge" id="waitlist-challenge"></div>
+                    </fieldset>
+                    <p class="waitlist-status" id="waitlist-status" role="status" aria-live="polite"></p>
+                    <p class="waitlist-privacy" id="waitlist-privacy">登録したアドレスは、この案内を送るためだけに使います。</p>
+                    <noscript><p class="waitlist-status">登録には JavaScript が必要です。</p></noscript>
+                </form>
+            </div>
+        </section>
+
+        <!-- Renders of A-5.5.2-35deg in frames of film, as on /things: in their own colours, which
+             tell the two finishes apart -->
+        <section class="omnis-section omnis-gallery" aria-labelledby="gallery-title">
+            <h2 class="ph" id="gallery-title" lang="en"><span class="number" aria-hidden="true" data-number="02"></span> RENDERS</h2>
+            <div class="omnis-figures">
+                <figure class="omnis-figure">
+                    <div class="mount">
+                        <div class="figure-meta"><span class="frame-id" aria-hidden="true">01</span><span class="figure-cat" lang="en">YORU &middot; CHARCOAL</span><span class="figure-id" aria-hidden="true">01A</span></div>
+                        <div class="figure-photo">
+                            <picture>
+                                <source type="image/webp" srcset="./public/omnis/hero_yoru.webp">
+                                <img src="./public/omnis/hero_yoru.jpg" width="1600" height="900" loading="lazy" decoding="async"
+                                    alt="チャコール色の Omnis の左右のケース。左手の角に水平ダイヤル、横長のクリックキー2個と音声入力キー、右手の角にグレーのトラックボールがある">
+                            </picture>
+                        </div>
+                    </div>
+                    <figcaption>夜（チャコール）</figcaption>
+                </figure>
+                <figure class="omnis-figure">
+                    <div class="mount">
+                        <div class="figure-meta"><span class="frame-id" aria-hidden="true">02</span><span class="figure-cat" lang="en">SU &middot; OFF-WHITE</span><span class="figure-id" aria-hidden="true">02A</span></div>
+                        <div class="figure-photo">
+                            <picture>
+                                <source type="image/webp" srcset="./public/omnis/hero_su.webp">
+                                <img src="./public/omnis/hero_su.jpg" width="1600" height="900" loading="lazy" decoding="async"
+                                    alt="オフホワイトの Omnis の左右のケースを同じ角度から写したもの。トラックボールはグレー">
+                            </picture>
+                        </div>
+                    </div>
+                    <figcaption>素（オフホワイト）</figcaption>
+                </figure>
+                <figure class="omnis-figure">
+                    <div class="mount">
+                        <div class="figure-meta"><span class="frame-id" aria-hidden="true">03</span><span class="figure-cat" lang="en">DETAIL &middot; CORNERS</span><span class="figure-id" aria-hidden="true">03A</span></div>
+                        <div class="figure-photo">
+                            <picture>
+                                <source type="image/webp" srcset="./public/omnis/detail_features.webp">
+                                <img src="./public/omnis/detail_features.jpg" width="1600" height="900" loading="lazy" decoding="async"
+                                    alt="左右の角を近くから写した2枚。左は水平ダイヤル、1.75u のクリックキー2段、14 mm 角の音声入力キー。右は直径 55 mm のトラックボール">
+                            </picture>
+                        </div>
+                    </div>
+                    <figcaption>左手の角（水平ダイヤル、1.75u のクリックキー 2 段、14 mm 角の音声入力キー）と、右手の角（55 mm のトラックボール）</figcaption>
+                </figure>
+                <figure class="omnis-figure">
+                    <div class="mount">
+                        <div class="figure-meta"><span class="frame-id" aria-hidden="true">04</span><span class="figure-cat" lang="en">EXPLODED &middot; RIGHT</span><span class="figure-id" aria-hidden="true">04A</span></div>
+                        <div class="figure-photo">
+                            <picture>
+                                <source type="image/webp" srcset="./public/omnis/exploded_craft.webp">
+                                <img src="./public/omnis/exploded_craft.jpg" width="1600" height="900" loading="lazy" decoding="async"
+                                    alt="右手のケースを分解した図。球、カップ、ケース、仮のメイン基板、スイッチを挿したプレート、キーキャップが離れて並び、下に黒ベースと割りピンがある">
+                            </picture>
+                        </div>
+                    </div>
+                    <figcaption>右手の分解図。ねじを使わず、3D プリントの割りピンで組み付けます</figcaption>
+                </figure>
+            </div>
+        </section>
+
+        <div class="omnis-columns">
+            <section class="omnis-section" aria-labelledby="concept-title">
+                <h2 class="ph" id="concept-title" lang="en"><span class="number" aria-hidden="true" data-number="03"></span> CONCEPT</h2>
+                <div class="omnis-sheet omnis-text">
+                    <p>左右に分けたケースを 50° 傾けた、多面体の形のキーボードです。右手には直径 55 mm の大玉トラックボールを、左手には水平に回すスクロールダイヤル、2 段のクリックキー、独立した音声入力キーを組み込みました。ホームポジションから手を大きく動かさずに、タイピング、ポインティング、音声入力までを済ませられるように設計しています。</p>
+                    <p>金属のねじは使いません。ケースは 3D プリントした二股の割りピンで固定し、ピンを抜けば分解できます。</p>
+                </div>
+            </section>
+
+            <section class="omnis-section" aria-labelledby="license-title">
+                <h2 class="ph" id="license-title" lang="en"><span class="number" aria-hidden="true" data-number="04"></span> OPEN DESIGN &amp; LICENSE</h2>
+                <div class="omnis-sheet omnis-text">
+                    <p>ケースの 3D モデル（STL）と、それを生成する Python のコードは、<a href="https://github.com/e-sp9/omnis-keyboard" target="_blank" rel="noopener">GitHub（e-sp9/omnis-keyboard）</a>で <a href="https://creativecommons.org/licenses/by-nc-sa/4.0/deed.ja" target="_blank" rel="noopener license">CC BY-NC-SA 4.0</a> のもとに公開しています。個人が非商用で自作するのは歓迎します。第三者による商用利用はできません。</p>
+                    <p>回路基板とファームウェアは開発中です。基板のデータも、将来は非商用のライセンスで公開する予定です。</p>
+                </div>
+            </section>
+        </div>
+
+        <section class="omnis-section omnis-spec" aria-labelledby="spec-title">
+            <h2 class="ph" id="spec-title" lang="en"><span class="number" aria-hidden="true" data-number="05"></span> SPECIFICATIONS</h2>
+            <div class="omnis-spec-groups">
+                <section class="omnis-sheet omnis-spec-group" aria-labelledby="spec-case">
+                    <h3 class="omnis-spec-head" id="spec-case">
+                        <span lang="en">CASE &amp; LAYOUT</span>
+                        <span class="omnis-spec-state"><span class="omnis-spec-tag" lang="en">CASE DESIGN &middot; A-5.5.2-35DEG</span><span class="omnis-spec-ja">確定仕様（ケース試作済み）</span></span>
+                    </h3>
+                    <dl class="omnis-spec-list">
+                        <div><dt>構造と角度</dt><dd>左右分割。50° の固定テンティング（前後の傾きは 0°）。手前内側の角に、内側から手前へ 35°、上へ 15° 向いたコーナー面</dd></div>
+                        <div><dt>キー数</dt><dd>計 37 キー。左 20（文字 3×5、親指 2［1.5u・1u］、コーナー 3［1.75u のクリック ×2、14.0 mm 角の音声入力キー ×1］）、右 17（文字 3×5、親指 2［1.5u・1u］）。17.0 mm ピッチの列スタッガー。スクロールダイヤルはキー数に含めない</dd></div>
+                        <div><dt>トラックボール（右）</dt><dd>直径 55 mm。市販の 55 mm の交換球に対応。球の露出は 15.0 mm</dd></div>
+                        <div><dt>スクロールダイヤル（左）</dt><dd>水平に寝かせた円盤型のホイール。外径 20.4 mm、外周の刻み 48 本</dd></div>
+                        <div><dt>スイッチとキーキャップ</dt><dd>Kailh Choc V2 のロープロファイル（基板はホットスワップ対応で設計中）。キーキャップは MX 互換の十字軸に合う 3D プリント製で 4 種</dd></div>
+                        <div><dt>固定とウエイト</dt><dd>金属のねじを使わず、3D プリント製の対称な二股割りピンで固定（左右計 8 本。ケースとベースの固定に片手 2 本ずつ、右手の光学基板に 1 本、左手のコーナーの押さえと基板に 3 本）。ベースの中に 5 g のバランスウエイトを収める区画（右 150 g、左 175 g まで）</dd></div>
+                        <div><dt>外形寸法</dt><dd>片手で幅 110.3 × 奥行き 99.5 × 高さ 83.4 mm（ピンの頭の突き出しを除く）</dd></div>
+                    </dl>
+                </section>
+                <section class="omnis-sheet omnis-spec-group is-draft" aria-labelledby="spec-electronics">
+                    <h3 class="omnis-spec-head" id="spec-electronics">
+                        <span lang="en">ELECTRONICS &amp; FIRMWARE</span>
+                        <span class="omnis-spec-state"><span class="omnis-spec-tag" lang="en">IN DEVELOPMENT</span><span class="omnis-spec-ja">開発中</span></span>
+                    </h3>
+                    <dl class="omnis-spec-list">
+                        <div><dt>電源</dt><dd>単三電池（左右に 1 本ずつ、交換式）と背面の USB-C。回路は設計・検証中</dd></div>
+                        <div><dt>接続</dt><dd>Bluetooth Low Energy による左右分割の完全ワイヤレスと、USB-C の有線。設計中</dd></div>
+                        <div><dt>ファームウェア</dt><dd>RMK（Rust）を採用する予定</dd></div>
+                    </dl>
+                </section>
+            </div>
+        </section>
+    </main>
+
+    <!-- Footer -->
+    <footer id="exp-footer">
+        <span class="ef-credit">Built with Bun + Three.js</span>
+        <span class="ef-copy">&copy; 2026 RYOTA KATADA</span>
+    </footer>
+
+    <script type="module" src="./omnis-page.ts"></script>
+</body>
+
+</html>

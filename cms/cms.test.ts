@@ -5,7 +5,7 @@ import { join } from 'node:path';
 import { BlogSourceError } from '../blog/microcms';
 import { buildFromCms } from './build';
 import { fetchSiteContent, fetchWorks, RESERVED_SLUGS, toProfile, toWorks, WORK_SLUG } from './content';
-import { NO_WORK, renderCareer, renderHome, renderMaking, renderSkill, renderWork, renderWriting, skillRows } from './home';
+import { NO_WORK, isSameSite, renderCareer, renderHome, renderMaking, renderSkill, renderWork, renderWriting, skillRows } from './home';
 import { SEED } from './seed';
 
 const read = (path: string) => Bun.file(join(import.meta.dir, path)).json();
@@ -132,12 +132,18 @@ describe('the top page', () => {
                             <span class="work-name">大手人材会社向けの人材紹介データベース<span class="title-arrow" aria-hidden="true"></span></span>
                             <span class="work-desc">人材紹介業務の基幹システムを、業務フローの標準化と並行して開発した。</span>
                         </a>`);
+        // The keyboard's own page, on this site: it opens in the same tab
         expect(renderMaking(making[0]!)).toBe(`                        <div class="project-entry">
+                            <a class="project-name" href="https://e-sp9.dev/omnis">OMNIS Keyboard</a>
+                            <div class="project-desc">左右分割・50° テンティングのケースに、55 mm のトラックボールと水平ダイヤル、音声入力キーを組み込んだ自作キーボード。</div>
+                            <div class="project-tech">Python / KiCad / RMK (Rust)<a class="project-repo" href="https://github.com/e-sp9/omnis-keyboard" target="_blank">REPO</a></div>
+                        </div>`);
+        expect(renderMaking(making[1]!)).toBe(`                        <div class="project-entry">
                             <a class="project-name" href="https://yokocho.build" target="_blank">Build Guide Yokocho</a>
                             <div class="project-desc">自作キーボードのビルドガイドを横断的に集めるポータル。</div>
                             <div class="project-tech">Astro / TypeScript<a class="project-repo" href="https://github.com/e-sp9/build-guide-yokocho" target="_blank">REPO</a></div>
                         </div>`);
-        expect(renderMaking(making[1]!)).toContain('<div class="project-tech">Kailh Choc V2 / XIAO nRF52840 / RMK (Rust)</div>');
+        expect(renderMaking(making[2]!)).toContain('<div class="project-tech">Kailh Choc V2 / XIAO nRF52840 / RMK (Rust)</div>');
         expect(renderWriting(writing[2]!)).toBe(`                            <a class="writing-entry" href="https://blog.microcms.io/api-grouping" target="_blank" rel="noopener">
                                 <span class="writing-title">APIをグルーピング<wbr>できるようになりました<span class="title-arrow" aria-hidden="true"></span></span>
                                 <span class="writing-meta"><time datetime="2025-07">2025.07</time> · microCMS Blog</span>
@@ -151,7 +157,7 @@ describe('the top page', () => {
         expect(count('class="skill-row"')).toBe(10);
         expect(count('class="career-entry"')).toBe(6);
         expect(count('class="work-entry"')).toBe(SEED.works.length);
-        expect(count('class="project-entry"')).toBe(3);
+        expect(count('class="project-entry"')).toBe(4);
         expect(html.slice(html.indexOf('id="writing-elsewhere"'), html.indexOf('<!-- LINKS Panel -->')).match(/class="writing-entry"/g)).toHaveLength(4);
         // Each panel keeps its own entries
         const panel = (heading: string) => html.slice(html.indexOf(`</span> ${heading}</h2>`), html.indexOf('</div>\n                </div>', html.indexOf(`</span> ${heading}</h2>`)));
@@ -526,4 +532,14 @@ describe('build', () => {
         expect((await readdir(dist, { recursive: true })).sort()).toEqual(['index.html', 'work', 'work/staffing-db.html']);
         expect(await Bun.file(join(dist, 'index.html')).text()).toBe('bundled');
     });
+});
+
+test('a MAKING link to a page of this site opens in the same tab, any other in a new one', () => {
+    for (const url of ['/omnis', '/', '/blog/a?b=c#d', 'https://e-sp9.dev', 'https://e-sp9.dev/', 'https://e-sp9.dev/omnis', 'https://E-SP9.dev/omnis', 'https://e-sp9.dev:443/omnis?x=1']) {
+        expect([url, isSameSite(url)]).toEqual([url, true]);
+    }
+    for (const url of ['//evil.example/omnis', '/\\evil.example', 'https://e-sp9.dev.evil.example/omnis', 'https://evil.example/https://e-sp9.dev',
+        'http://e-sp9.dev/omnis', 'https://www.e-sp9.dev/omnis', 'https://esp-9.dev/omnis', 'https://e-sp9.dev:8443/', 'omnis', 'mailto:a@e-sp9.dev', 'javascript:alert(1)', '']) {
+        expect([url, isSameSite(url)]).toEqual([url, false]);
+    }
 });

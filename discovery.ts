@@ -13,7 +13,7 @@ export function jsonLd(value: unknown): string {
 
 export function renderSitemap(posts: Post[], cases: Work[]): string {
     const pages = [
-        ...['/', '/things', '/hire', '/work', '/blog'].map(path => ({ path, date: '' })),
+        ...['/', '/omnis', '/things', '/hire', '/work', '/blog'].map(path => ({ path, date: '' })),
         ...paginate(posts).paths.slice(1).map(path => ({ path, date: '' })),
         ...cases.map(item => ({ path: `/work/${item.slug}`, date: '' })),
         ...posts.map(post => ({ path: `/blog/${post.id}`, date: post.revisedAt || post.publishedAt })),
@@ -33,5 +33,5 @@ export function renderLlms(index: string, hire: string, posts: Post[], cases: Wo
     const summary = index.match(/<meta name="description"\s+content="([^"]+)"/s)?.[1] ?? '';
     const items = [...hire.matchAll(/<li>(.*?)<\/li>/gs)].map(match => text(match[1]!));
     const link = (label: string, path: string) => `- [${markdown(label)}](${ORIGIN}${path})`;
-    return `# ${name}\n\n> ${text(summary)}\n\n## HIRE\n\n${items.map(item => link(item, '/hire')).join('\n')}\n- [X @e___sp9](https://x.com/e___sp9)\n\n## LINKS\n\n${[['HOME', '/'], ['THINGS', '/things'], ['HIRE', '/hire'], ['WORK', '/work'], ['BLOG', '/blog']].map(([label, path]) => link(label!, path!)).join('\n')}\n${cases.map(item => link(item.title, `/work/${item.slug}`)).join('\n')}\n\n## BLOG\n\n${posts.map(post => link(post.title, `/blog/${post.id}`)).join('\n')}\n`;
+    return `# ${name}\n\n> ${text(summary)}\n\n## HIRE\n\n${items.map(item => link(item, '/hire')).join('\n')}\n- [X @e___sp9](https://x.com/e___sp9)\n\n## LINKS\n\n${[['HOME', '/'], ['OMNIS', '/omnis'], ['THINGS', '/things'], ['HIRE', '/hire'], ['WORK', '/work'], ['BLOG', '/blog']].map(([label, path]) => link(label!, path!)).join('\n')}\n${cases.map(item => link(item.title, `/work/${item.slug}`)).join('\n')}\n\n## BLOG\n\n${posts.map(post => link(post.title, `/blog/${post.id}`)).join('\n')}\n`;
 }

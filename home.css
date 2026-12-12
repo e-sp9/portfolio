@@ -174,6 +174,42 @@ a:is(:hover, :active, :focus-visible) :is(.link-label, .work-name, .writing-titl
         letter-spacing: 0.21em;
         padding-left: 3px;
     }
+    /* The kind, and DETAILS: the page about the shown model (models.ts page), on one line
+       that wraps where a narrow frame leaves no room */
+    .model-sub {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: baseline;
+        gap: 6px 18px;
+    }
+    .model-sub:not(:has(> :not([hidden]))) {
+        display: none;
+    }
+    #model-page {
+        position: relative;
+        pointer-events: auto;
+        font: 12px/1 var(--mono);
+        letter-spacing: 0.12em;
+        color: inherit;
+        white-space: nowrap;
+        text-decoration: underline;
+        text-underline-offset: 4px;
+        padding-left: 3px;
+    }
+    #model-page:is(:hover, :focus-visible) {
+        text-decoration-thickness: 2px;
+    }
+    /* Taps a little around it: 28px tall, less than the buttons' 44px, so it stays
+       farther than they do from the spec band, which takes no taps (model-spec.test.ts) */
+    #model-page::after {
+        content: "";
+        position: absolute;
+        left: 50%;
+        top: 50%;
+        width: max(100% + 12px, 44px);
+        height: 28px;
+        transform: translate(-50%, -50%);
+    }
     #model-selector:has(#model-count:not([hidden])) .rotate-note {
         display: none;
     }
