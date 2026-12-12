@@ -311,16 +311,16 @@ html.dark-init body {
    switch too: what loads the 3D may fail there. */
 #theme-toggle {
     --sw-u: var(--text-u);
-    --sw-body: #ececec;
-    --sw-gap: #8a8a8a;
-    --sw-mark: #b8b8b8;
+    --sw-body: #efece4;
+    --sw-gap: #8f8a7e;
+    --sw-mark: #bdb8ac;
     /* Shades of the body: the plate lit at the upper left and in shade at the
        lower right, its bevel, the rocker's face turned up, the gap round it */
-    --sw-plate-hi: #f2f2f2;
-    --sw-plate-lo: #d9d9d9;
-    --sw-plate-edge: #c9c9c9;
-    --sw-face: #f6f6f6;
-    --sw-ring: #b6b6b6;
+    --sw-plate-hi: #f4f2ec;
+    --sw-plate-lo: #dcd9d2;
+    --sw-plate-edge: #cbc9c2;
+    --sw-face: #f8f6f3;
+    --sw-ring: #bab6ac;
     position: relative;
     display: inline-flex;
     align-items: center;
