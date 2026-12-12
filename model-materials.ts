@@ -91,21 +91,19 @@ const ROLE_DEFS: Record<Role, RoleDef> = {
     // Molded body plastic: smoky and clear face-on, glossy, denser toward the silhouette.
     shell: {
         params: {
-            color: 0x494949, roughness: 0.3, metalness: 0,
-            clearcoat: 0.8, clearcoatRoughness: 0.08,
-            specularIntensity: 0.5, specularColor: 0xa0a0a8,
-            envMapIntensity: 0.8,
+            color: 0x454545, roughness: 0.23, metalness: 0,
+            clearcoat: 0.65, clearcoatRoughness: 0.14,
+            specularIntensity: 0.75,
         },
-        light: { opacity: 0.04, gloss: { cover: 0.5, rim: 0.4 } },
-        dark: { opacity: 0.11, gloss: { cover: 1, rim: 0.55 } },
+        light: { opacity: 0.28, gloss: { cover: 0.7, rim: 0.7 } },
+        dark: { opacity: 0.19, gloss: { cover: 0.9, rim: 0.7 } },
     },
-    // Screen lens: black print under clear acrylic, sharp reflections.
+    // Black trackball with a polished surface.
     lens: {
         params: {
-            color: 0x0e0e0e, roughness: 0.1, metalness: 0,
-            clearcoat: 1, clearcoatRoughness: 0.02,
-            specularIntensity: 1, specularColor: 0xcccccc,
-            envMapIntensity: 2.0,
+            color: 0x191919, roughness: 0.31, metalness: 0,
+            clearcoat: 0.8, clearcoatRoughness: 0.155,
+            specularIntensity: 0.35,
             emissive: 0x111111,
         },
         light: { opacity: 1, emissiveIntensity: 0.1 },
@@ -137,27 +135,23 @@ const ROLE_DEFS: Record<Role, RoleDef> = {
         light: { opacity: 0.45 },
         dark: { opacity: 0.45 },
     },
-    // Hard plastic keys: solid, with a glossy molded finish.
+    // Opaque keycaps and trim hide the edges behind them and draw in one pass.
     button: {
         params: {
-            color: 0x3a3a3e, roughness: 0.3, metalness: 0,
-            clearcoat: 0.6, clearcoatRoughness: 0.12,
-            specularIntensity: 0.6, specularColor: 0xa0a0a8,
-            envMapIntensity: 0.8,
+            color: 0x252525, roughness: 0.36, metalness: 0,
+            specularIntensity: 0.55,
         },
-        light: { opacity: 0.5, gloss: { cover: 0.5, rim: 0.8 } },
-        dark: { opacity: 0.6, gloss: { cover: 1, rim: 0.85 } },
+        light: { opacity: 1 },
+        dark: { opacity: 1 },
     },
-    // Rubber keys: matte, with only a soft sheen at the edges.
+    // Matte base.
     rubber: {
         params: {
-            color: 0x58585c, roughness: 0.85, metalness: 0,
-            specularIntensity: 0.15,
-            sheen: 0.6, sheenRoughness: 0.5, sheenColor: 0x9a9aa0,
-            envMapIntensity: 0.4,
+            color: 0x202020, roughness: 0.65, metalness: 0,
+            specularIntensity: 0.3,
         },
-        light: { opacity: 0.5, gloss: { cover: 0.5, rim: 0.7 } },
-        dark: { opacity: 0.6, gloss: { cover: 1, rim: 0.8 } },
+        light: { opacity: 1 },
+        dark: { opacity: 1 },
     },
     // Holes, slots and screw wells: the light falls off into them.
     cavity: {
@@ -193,6 +187,7 @@ function addGloss(mat: THREE.MeshPhysicalMaterial) {
                 #endif
                 float glint = glossCover * saturate( dot( glossLight, vec3( 0.2126, 0.7152, 0.0722 ) ) );
                 float rimF = pow( 1.0 - saturate( dot( geometryNormal, geometryViewDir ) ), 3.0 );
+                gl_FragColor.rgb += vec3(0.16 * rimF);
                 gl_FragColor.a = 1.0 - ( 1.0 - gl_FragColor.a ) * ( 1.0 - glint ) * ( 1.0 - rimOpacity * rimF );`);
     };
 }

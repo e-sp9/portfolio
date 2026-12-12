@@ -281,6 +281,46 @@ test.each([{ width: 375, height: 812 }, { width: 1280, height: 800 }])('while th
     }
 }, 60_000);
 
+test.each([false, true])('only the home picture loses its colour, not the arrow or the blog (dark: %p)', async (dark) => {
+    const { page, close } = await open('newest', { width: 1280, height: 800 }, dark);
+    try {
+        // Sample the rendered picture: drawing the source to a canvas would
+        // miss CSS filters applied to the picture or any of its ancestors.
+        const colourSpread = async (selector: string) => {
+            const picture = page.locator(selector);
+            await picture.scrollIntoViewIfNeeded();
+            await picture.evaluate((img: HTMLImageElement) => img.decode());
+            const shot = await picture.screenshot({ animations: 'disabled' });
+            return page.evaluate(async (png) => {
+                const bytes = Uint8Array.from(atob(png), c => c.charCodeAt(0));
+                const image = await createImageBitmap(new Blob([bytes], { type: 'image/png' }));
+                const context = new OffscreenCanvas(1, 1).getContext('2d')!;
+                context.drawImage(image, -Math.floor(image.width / 2), -Math.floor(image.height / 2));
+                const rgb = context.getImageData(0, 0, 1, 1).data.slice(0, 3);
+                return Math.max(...rgb) - Math.min(...rgb);
+            }, shot.toString('base64'));
+        };
+        expect(await colourSpread('.writing-pick-image img')).toBeLessThanOrEqual(1);
+        const arrow = await page.locator('.writing-pick .title-arrow').evaluate(element => {
+            const filters = [];
+            for (let node: Element | null = element; node; node = node.parentElement) {
+                const filter = getComputedStyle(node).filter;
+                if (filter !== 'none') filters.push(filter);
+            }
+            return { filters, color: getComputedStyle(element, '::after').color };
+        });
+        expect(arrow).toEqual({ filters: [], color: dark ? 'rgb(96, 165, 250)' : 'rgb(29, 78, 216)' });
+
+        await page.goto(new URL('/blog', sites.newest.url).href);
+        // The sage green fixture has 23 levels between its strongest and weakest channels.
+        expect(await colourSpread('.post:has([href="/blog/newest"]) .post-eyecatch img')).toBeGreaterThan(18);
+        await page.goto(new URL('/blog/newest', sites.newest.url).href);
+        expect(await colourSpread('.article-eyecatch img')).toBeGreaterThan(18);
+    } finally {
+        await close();
+    }
+}, 60_000);
+
 test.each([false, true])('the category and the date of a card meet 4.5:1 on the panel (dark: %p)', async (dark) => {
     const { page, close } = await open('newest', { width: 1280, height: 800 }, dark);
     try {

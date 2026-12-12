@@ -2,7 +2,6 @@ import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
-import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import { addModelOutlines } from './model-outlines';
 import { LineMaterial } from 'three/examples/jsm/lines/LineMaterial.js';
 import { MODELS, type ModelDef } from './models';
@@ -99,12 +98,28 @@ reducedMotionQuery.addEventListener('change', (event) => {
 
 function createEnvironment() {
     const pmrem = new THREE.PMREMGenerator(renderer);
-    const room = new RoomEnvironment();
+    // Bake a window high on the left and narrow rim lights once, leaving
+    // the floor dark in the trackball. No panels in the live scene.
+    const studio = new THREE.Scene();
+    const panel = new THREE.PlaneGeometry();
+    const white = new THREE.MeshBasicMaterial({ color: new THREE.Color().setScalar(10) });
+    const addPanel = (x: number, y: number, z: number, width: number, height: number) => {
+        const light = new THREE.Mesh(panel, white);
+        light.position.set(x, y, z);
+        light.scale.set(width, height, 1);
+        light.lookAt(0, 0, 0);
+        studio.add(light);
+    };
+    addPanel(-6, 6, 2, 5, 4);
+    addPanel(6, 3, -2, 1.5, 7);
+    addPanel(0, 7, -5, 10, 1.5);
+    addPanel(-4, 0, -6, 1.5, 8);
     try {
-        environmentTarget = pmrem.fromScene(room);
+        environmentTarget = pmrem.fromScene(studio, 0, 0.1, 100, { size: 128 });
         scene.environment = environmentTarget.texture;
     } finally {
-        room.dispose();
+        panel.dispose();
+        white.dispose();
         pmrem.dispose();
     }
 }
@@ -162,15 +177,15 @@ function initThree() {
     };
 
     // Lighting
-    ambientLight = new THREE.AmbientLight(0x405570, 2.0);
+    ambientLight = new THREE.AmbientLight(0xffffff);
     scene.add(ambientLight);
 
-    keyLight = new THREE.DirectionalLight(0xc0d8f0, 2.5);
-    keyLight.position.set(3, 5, 6);
+    keyLight = new THREE.DirectionalLight(0xffffff);
+    keyLight.position.set(-4, 8, -1);
     scene.add(keyLight);
 
-    fillLight = new THREE.DirectionalLight(0x90a8c8, 1.5);
-    fillLight.position.set(-4, 2, 4);
+    fillLight = new THREE.DirectionalLight(0xffffff);
+    fillLight.position.set(5, 4, -3);
     scene.add(fillLight);
 
     handleResize();
@@ -191,6 +206,38 @@ function initThree() {
 
 const modelLoader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
 
+/** A soft contact patch for each half, on one plane in the keyboard's
+ * local coordinates. The front face disappears when viewed from below. */
+function addContactShadow(root: THREE.Object3D) {
+    const base = root.getObjectByName('base_r');
+    if (!(base instanceof THREE.Mesh) || !base.geometry.boundingBox) return;
+    const { min, max } = base.geometry.boundingBox;
+    const plane = new THREE.PlaneGeometry(max.x * 2.03, (max.z - min.z) * 1.27);
+    const shadow = new THREE.Mesh(plane, new THREE.ShaderMaterial({
+        transparent: true,
+        depthWrite: false,
+        vertexShader: `
+            varying vec2 foot;
+            void main() {
+                foot = uv * 2.0 - 1.0;
+                gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+            }`,
+        fragmentShader: `
+            varying vec2 foot;
+            void main() {
+                vec2 p = vec2(abs(foot.x) * 2.0 - 1.0, foot.y);
+                // The front inside corners of the two bases are cut away.
+                float corner = max(0.0, -p.x - p.y - 0.55);
+                float fade = smoothstep(0.0, 1.0, dot(p * p, p * p) + corner * corner);
+                gl_FragColor = vec4(0.0, 0.0, 0.0, 0.38 * (1.0 - fade));
+            }`,
+    }));
+    shadow.rotation.x = -Math.PI / 2;
+    shadow.position.y = min.y;
+    shadow.renderOrder = -1;
+    root.add(shadow);
+}
+
 function prepareModel(root: THREE.Object3D, def: ModelDef): CachedModel {
     const scale = placeModel(root, def);
     root.scale.setScalar(scale);
@@ -204,6 +251,7 @@ function prepareModel(root: THREE.Object3D, def: ModelDef): CachedModel {
     });
     const materials = assignMaterials(root);
     addModelOutlines(root, edgeMaterial);
+    addContactShadow(root);
     return { def, root, scale, edgeMaterial, materials, profile, reaches: new Map() };
 }
 
@@ -609,16 +657,16 @@ function applySceneTheme(isDarkMode: boolean) {
     // Update Three.js materials and lighting for theme
     if (!ambientLight) return; // Three.js not initialized yet
 
-    ambientLight.intensity = isDarkMode ? 3.0 : 2.0;
-    if (keyLight) keyLight.intensity = isDarkMode ? 3.5 : 2.5;
-    if (fillLight) fillLight.intensity = isDarkMode ? 2.5 : 1.5;
+    ambientLight.intensity = isDarkMode ? 0.65 : 0.5;
+    if (keyLight) keyLight.intensity = isDarkMode ? 3.5 : 3;
+    if (fillLight) fillLight.intensity = isDarkMode ? 1.6 : 1.2;
 
     // Reapply on entry as well as on theme changes. Cached models may have been
     // off-scene when the theme changed.
     if (shown) {
         const { edgeMaterial, materials } = shown;
         edgeMaterial.color.set(isDarkMode ? 0xaaaaaa : 0x222222);
-        edgeMaterial.opacity = isDarkMode ? 0.5 : 0.25;
+        edgeMaterial.opacity = isDarkMode ? 0.32 : 0.22;
         applyMaterialTheme(materials, isDarkMode);
     }
 }

@@ -54,7 +54,7 @@ test('every page eases with EaseOutQuint, has no plain ease-out left, and moves 
 });
 
 test('the stylesheets write no media range syntax, which the build rewrites', async () => {
-    for (const name of ['style.css', 'blog.css', 'work.css', 'things.css', 'hire.css', 'not-found.css', 'scrolling-shell.css']) {
+    for (const name of ['style.css', 'home.css', 'blog.css', 'work.css', 'things.css', 'hire.css', 'not-found.css', 'scrolling-shell.css']) {
         const css = (await Bun.file(new URL(`./${name}`, import.meta.url)).text()).replace(/\/\*[\s\S]*?\*\//g, '');
         expect(css.match(/@media[^{]*\((?:width|height)\s*[<>]/g), name).toBeNull();
     }
@@ -183,6 +183,18 @@ async function open(path: string, reducedMotion: 'reduce' | 'no-preference'): Pr
     await page.goto(new URL(path, site.url).href, { waitUntil: 'load' });
     return page;
 }
+
+test('the home grain stays still even with motion enabled, while the blog keeps its dither', async () => {
+    const page = await open('/', 'no-preference');
+    try {
+        const dither = page.locator('#dither');
+        expect(await dither.evaluate(element => getComputedStyle(element).animationName)).toBe('none');
+        await page.goto(new URL('/blog', site.url).href);
+        expect(await dither.evaluate(element => getComputedStyle(element).animationName)).toBe('dither-drift');
+    } finally {
+        await page.close();
+    }
+});
 
 describe.each([
     { motion: 'no-preference', table: FEEDBACK },
