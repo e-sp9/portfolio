@@ -819,16 +819,8 @@ body.dark-mode .panel:hover {
     animation: pulse 2.5s ease-in-out infinite;
 }
 
-/* The top page gives its small marks (the dots of the panel headers, the skill bars, the rule
-   of the career) the earth colours of the blog's eyecatches, one per kind of content, where
-   they were all blues. The blue stays for what leads somewhere: the headers, the links, their
-   arrows. Set on the sidebars, which only the top page has, so the other pages keep theirs. */
 #sidebar-l,
 #sidebar-r {
-    --earth-sage: #5f7a62;
-    --earth-ochre: #b8892b;
-    --earth-terracotta: #c0693f;
-    --earth-teal: #4a7d79;
     /* The darker blue keeps links, CAREER years and hovered titles above 4.5:1 in light mode.
        The site's blue stays on the marks and the large headings. */
     --accent-text: var(--accent-active);
@@ -837,37 +829,12 @@ body.dark-mode .panel:hover {
     --accent-secondary-text: #4f46e5;
 }
 
-/* Lighter in the dark, as the blue is */
 body.dark-mode #sidebar-l,
 body.dark-mode #sidebar-r {
-    --earth-sage: #a3b39c;
-    --earth-ochre: #d9aa4d;
-    --earth-terracotta: #d98a5f;
-    --earth-teal: #8fb3af;
     /* The site's blues are light enough on the dark panels */
     --accent-text: var(--accent);
     --accent-text-hover: var(--accent-hover);
     --accent-secondary-text: var(--accent-secondary);
-}
-
-/* SKILLS and WRITING */
-.dot.sage {
-    background: var(--earth-sage);
-}
-
-/* CAREER */
-.dot.ochre {
-    background: var(--earth-ochre);
-}
-
-/* WORK */
-.dot.terracotta {
-    background: var(--earth-terracotta);
-}
-
-/* MAKING */
-.dot.teal {
-    background: var(--earth-teal);
 }
 
 .dot.g {
@@ -924,7 +891,7 @@ body.dark-mode #sidebar-r {
 
 .skill-fill {
     height: 100%;
-    background: var(--earth-sage, var(--accent-secondary));
+    background: var(--accent-secondary);
     transition: width 0.8s;
 }
 
@@ -935,7 +902,7 @@ body.dark-mode #sidebar-r {
 .career-entry {
     margin-bottom: calc(6 * var(--space-u));
     padding-left: calc(8 * var(--space-u));
-    border-left: 2px solid var(--earth-ochre, var(--accent));
+    border-left: 2px solid var(--accent);
 }
 
 .career-year {

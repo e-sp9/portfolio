@@ -161,19 +161,26 @@ test.each([
         expect(background.image).toMatch(/^radial-gradient\(circle,/);
         expect(background.size.split(',')[0]).toBe('24px 24px');
 
-        const accents = [
-            ['#sidebar-l .dot.sage', 'backgroundColor', 'rgb(95, 122, 98)', 'rgb(163, 179, 156)'],
-            ['#writing .dot.sage', 'backgroundColor', 'rgb(95, 122, 98)', 'rgb(163, 179, 156)'],
-            ['#sidebar-l .dot.ochre', 'backgroundColor', 'rgb(184, 137, 43)', 'rgb(217, 170, 77)'],
-            ['#sidebar-r .dot.terracotta', 'backgroundColor', 'rgb(192, 105, 63)', 'rgb(217, 138, 95)'],
-            ['#sidebar-r .dot.teal', 'backgroundColor', 'rgb(74, 125, 121)', 'rgb(143, 179, 175)'],
-            ['.skill-fill', 'backgroundColor', 'rgb(95, 122, 98)', 'rgb(163, 179, 156)'],
-            ['.career-entry', 'borderLeftColor', 'rgb(184, 137, 43)', 'rgb(217, 170, 77)'],
+        const accent = dark ? 'rgb(96, 165, 250)' : 'rgb(59, 130, 246)';
+        const accentHover = dark ? 'rgb(59, 130, 246)' : 'rgb(37, 99, 235)';
+        const accentSecondary = dark ? 'rgb(129, 140, 248)' : 'rgb(99, 102, 241)';
+        const headingDots = [
+            ['SKILLS', 'g', accentSecondary],
+            ['CAREER', 'a', accentHover],
+            ['WORK', 'a', accentHover],
+            ['MAKING', 'b', accent],
+            ['WRITING', 'a', accentHover],
+            ['LINKS', 'p', accentSecondary],
         ] as const;
-        for (const [selector, property, light, night] of accents) {
-            expect(await page.locator(selector).first().evaluate((element, key) => getComputedStyle(element)[key], property))
-                .toBe(dark ? night : light);
+        for (const [name, dotClass, color] of headingDots) {
+            const heading = page.getByRole('heading', { name, exact: true });
+            const dot = heading.locator(`.dot.${dotClass}`);
+            expect(await dot.evaluate(element => getComputedStyle(element).backgroundColor)).toBe(color);
         }
+        const fills = await page.locator('.skill-fill').evaluateAll(elements => elements.map(element => getComputedStyle(element).backgroundColor));
+        const rules = await page.locator('.career-entry').evaluateAll(elements => elements.map(element => getComputedStyle(element).borderLeft));
+        expect([...new Set(fills)]).toEqual([accentSecondary]);
+        expect([...new Set(rules)]).toEqual([`2px solid ${accent}`]);
 
         // The site's faint secondary labels (--dim) fall outside these text thresholds.
         const dim = dark ? 'rgb(115, 115, 115)' : 'rgb(153, 153, 153)';

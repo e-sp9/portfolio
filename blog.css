@@ -97,8 +97,8 @@ body.blog-page {
     --code-token-punctuation: var(--txt);
     --code-token-keyword: var(--accent-hover);
     --code-token-constant: #4f46e5;
-    --code-token-string: #047857;
-    --code-token-string-expression: #047857;
+    --code-token-string: #1e40af;
+    --code-token-string-expression: var(--code-token-string);
     --code-token-function: var(--val);
     --code-token-parameter: var(--txt-br);
     --code-token-link: var(--accent-hover);
@@ -115,8 +115,7 @@ body.blog-page.dark-mode {
     --code-token-comment: #8a8a8a;
     --code-token-keyword: var(--accent);
     --code-token-constant: var(--accent-secondary);
-    --code-token-string: #34d399;
-    --code-token-string-expression: #34d399;
+    --code-token-string: #93c5fd;
     --code-token-link: var(--accent);
 }
 
@@ -1160,8 +1159,7 @@ body.blog-page #exp-footer {
 
     body.blog-page.dark-mode {
         --code-token-comment: var(--txt);
-        --code-token-string: #047857;
-        --code-token-string-expression: var(--code-token-string);
+        --code-token-string: #1e40af;
     }
 
     .article-body pre {
