@@ -1,11 +1,3 @@
-/* ═══════════════════════════════════════════════════════════════════════════════
-   /blog — the post list and the article pages, in the same CRT-monitor language
-   as /things. Bundled together with style.css into /blog.css (blog/site.ts);
-   everything here is scoped to body.blog-page.
-   As on /things, type and spacing are multiples of --text-u, so above 1440px
-   the pages grow with the text of the top page.
-   ═══════════════════════════════════════════════════════════════════════════════ */
-
 @import "./style.css";
 @import "./scrolling-shell.css";
 
@@ -87,7 +79,7 @@ body.blog-page {
     /* --font-mono of design-tokens.css */
     --font-code: ui-monospace, SFMono-Regular, 'SF Mono', Monaco, Consolas, 'Liberation Mono', 'Courier New', monospace;
 
-    /* The .panel surface, but opaque: no dot grid behind long text */
+    /* An opaque sheet keeps grain out of the text. */
     --sheet: color-mix(in srgb, var(--surface) 60%, var(--bg));
 
     /* Code tokens (the --code-* names come from blog/article.ts), in the site palette */
@@ -96,8 +88,8 @@ body.blog-page {
     --code-token-comment: var(--txt);
     --code-token-punctuation: var(--txt);
     --code-token-keyword: var(--accent-hover);
-    --code-token-constant: #4f46e5;
-    --code-token-string: #1e40af;
+    --code-token-constant: var(--txt);
+    --code-token-string: var(--txt);
     --code-token-string-expression: var(--code-token-string);
     --code-token-function: var(--val);
     --code-token-parameter: var(--txt-br);
@@ -115,7 +107,7 @@ body.blog-page.dark-mode {
     --code-token-comment: #8a8a8a;
     --code-token-keyword: var(--accent);
     --code-token-constant: var(--accent-secondary);
-    --code-token-string: #93c5fd;
+    --code-token-string: var(--txt);
     --code-token-link: var(--accent);
 }
 
@@ -141,75 +133,6 @@ body.blog-page picture {
     display: contents;
 }
 
-/* ─── Virtual screen ─────────────────────────────────────────────────────── */
-
-#blog-screen {
-    flex: 1;
-    margin: var(--vs-top) var(--vs-right) 0 var(--vs-left);
-    border: 1px solid var(--border);
-    padding: calc(22 * var(--text-u)) calc(20 * var(--text-u)) calc(28 * var(--text-u));
-    position: relative;
-    z-index: 2;
-}
-
-/* Corner ticks, as on /things */
-#blog-screen::before,
-#blog-screen::after {
-    content: '';
-    position: absolute;
-    width: 10px;
-    height: 10px;
-    border: 1px solid var(--dim);
-    pointer-events: none;
-}
-
-#blog-screen::before {
-    top: 6px;
-    left: 6px;
-    border-width: 1px 0 0 1px;
-}
-
-#blog-screen::after {
-    bottom: 6px;
-    right: 6px;
-    border-width: 0 1px 1px 0;
-}
-
-.blog-head {
-    display: flex;
-    align-items: flex-end;
-    justify-content: space-between;
-    gap: calc(16 * var(--text-u));
-    margin-bottom: calc(20 * var(--text-u));
-}
-
-.blog-head .ph {
-    font-size: calc(28 * var(--text-u));
-    font-weight: 400;
-    letter-spacing: calc(3 * var(--text-u));
-    margin: 0;
-    padding: 0;
-    border: 0;
-}
-
-.blog-sub {
-    display: flex;
-    align-items: baseline;
-    gap: calc(14 * var(--text-u));
-    font-size: calc(12 * var(--text-u));
-    letter-spacing: calc(2 * var(--text-u));
-    color: var(--txt);
-    white-space: nowrap;
-}
-
-.blog-count::before {
-    content: '[ ';
-}
-
-.blog-count::after {
-    content: ' ]';
-}
-
 .blog-link {
     /* Taller than its text, for touch */
     margin: -8px 0;
@@ -230,12 +153,12 @@ body.blog-page:not(.dark-mode) .blog-link {
     color: var(--accent-active);
 }
 
-body.blog-page:not(.dark-mode) .blog-link:hover {
+.blog-link:hover {
     text-decoration: underline;
 }
 
 /* ← ALL POSTS, above a post and below its older and newer posts (.article-back).
-   Hovering underlines it in the dark theme too: --accent-hover falls below 4.5:1 on the dots of the page. */
+   Keep it underlined on hover in both themes. */
 .blog-back {
     /* Room for the focus ring beside the arrow, without moving the text */
     margin-inline: -4px;
@@ -273,7 +196,6 @@ body.blog-page:not(.dark-mode) .blog-link:hover {
 }
 
 .post {
-    /* inherits .panel: translucent surface, 1px border, blur, hover lift */
     padding: 0;
     gap: 0;
     animation: fadeSlideIn var(--motion-enter) var(--ease-out-quint) backwards;
@@ -422,7 +344,7 @@ body.blog-page:not(.dark-mode) .blog-link:hover {
     justify-content: space-between;
     gap: calc(8 * var(--text-u));
     margin-top: auto;
-    padding-top: calc(2 * var(--text-u));
+    padding: calc(2 * var(--text-u)) 4px 0;
 }
 
 .post-views {
@@ -466,7 +388,7 @@ body.blog-page:not(.dark-mode) .blog-link:hover {
 }
 
 /* Across the top of the sheet, out to its border; below it the head keeps the sheet's top padding */
-.article-eyecatch {
+.article-cover {
     margin: calc(-36 * var(--text-u)) calc(-40 * var(--text-u)) calc(36 * var(--text-u));
 }
 
@@ -811,7 +733,7 @@ body.blog-page:not(.dark-mode) .blog-link:hover {
     transition-duration: var(--motion-in);
 }
 
-/* On the light well --accent falls below 4.5:1: the darker blue the links of the text turn to on hover */
+/* Match the other links on the sheet. */
 body.blog-page:not(.dark-mode) .article-body .link-card a:hover .link-card-title {
     color: var(--accent-hover);
 }
@@ -1063,51 +985,12 @@ body.blog-page #exp-footer {
 
 /* ─── Responsive ─────────────────────────────────────────────────────────── */
 
-@media (max-width: 1000px) {
-    #blog-screen {
-        padding: 16px 12px 20px;
-    }
-
-    .blog-head .ph {
-        font-size: 20px;
-    }
-}
-
 @media (max-width: 768px) {
-    html:has(body.blog-page) {
-        --blog-header-height: 48px;
-    }
-
-    body.blog-page #exp-header {
-        height: var(--blog-header-height);
-    }
-
-    #blog-screen {
-        margin: 56px 8px 0;
-        padding: 14px 10px 18px;
-    }
-
-    .blog-head {
-        margin-bottom: 14px;
-    }
-
-    /* The list's heading stacks over its sub line */
-    .blog-head:has(.ph) {
-        flex-direction: column;
-        align-items: flex-start;
-        gap: 6px;
-    }
-
-    .blog-sub,
-    .blog-link {
-        font-size: 11px;
-    }
-
     .article {
         padding: 22px 16px 32px;
     }
 
-    .article-eyecatch {
+    .article-cover {
         margin: -22px -16px 22px;
     }
 
@@ -1159,7 +1042,7 @@ body.blog-page #exp-footer {
 
     body.blog-page.dark-mode {
         --code-token-comment: var(--txt);
-        --code-token-string: #1e40af;
+        --code-token-string: var(--txt);
     }
 
     .article-body pre {

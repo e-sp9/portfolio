@@ -8,8 +8,9 @@
 export interface ModelDef {
     /** URL path to the .glb (served from public/) */
     path: string;
-    /** Label shown in the footer model selector */
+    /** Label shown in the model selector */
     label: string;
+    kind?: string;
     /**
      * Year and three facts, read in the spec window under the selector (marquee.ts):
      * the year I designed it, and what sets it apart.
@@ -27,27 +28,19 @@ export interface ModelDef {
      * this keeps the whole turn inside the frame (view.test.ts)
      */
     sink?: number;
-    /**
-     * Keeps the model's whole turn clear of the sidebars on the desktop layout
-     * too, smaller where a narrow screen leaves it less room between them
-     * (view.ts sidebarZoom). Without it the desktop layout frames a model by the
-     * height alone, and a wide one reaches under the sidebars at the narrowest
-     * widths; the keyboard would hide both its ends.
-     */
-    clearSidebars?: boolean;
 }
 
 /**
  * The keyboard, from above: its key planes lean 50 degrees away from each
- * other, so from the default angle they are seen edge on. 17 degrees down puts
- * the camera 23 degrees up, where the design's own pictures are taken from.
+ * other, so from the default angle they are seen edge on. 27 degrees down puts
+ * the camera 33 degrees up, showing both the key faces and the plates.
  */
-const KEYBOARD_LOOK_DOWN = 17 * Math.PI / 180;
+const KEYBOARD_LOOK_DOWN = 27 * Math.PI / 180;
 
 // For now one: the keyboard I am making.
 export const MODELS: ModelDef[] = [
     {
-        path: '/models/meshopt/omnis.glb', label: 'OMNIS KEYBOARD', fit: 1.35, lookUp: -KEYBOARD_LOOK_DOWN, clearSidebars: true,
+        path: '/models/meshopt/omnis.glb', label: 'OMNIS', kind: 'SPLIT KEYBOARD', rotationY: 0.27, fit: 1.35, lookUp: -KEYBOARD_LOOK_DOWN,
         spec: ['2026', '37 KEYS', '50 DEG TENT', '55MM TRACKBALL'],
     },
 ];

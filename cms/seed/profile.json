@@ -114,7 +114,7 @@
       "fieldId": "makingItem",
       "name": "e-sp9.dev",
       "url": "https://github.com/e-sp9/portfolio",
-      "description": "CRTモニター風のサイトで、所有するガジェットの3Dモデルをコードで作って表示している。",
+      "description": "自作の分割キーボード「OMNIS」を3Dで動かせるポートフォリオサイト。",
       "tech": "Bun / Three.js / Cloudflare"
     }
   ],

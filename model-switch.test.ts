@@ -150,7 +150,7 @@ const selector = () => {
     };
 };
 
-test('with the one model the page has, the selector shows its name alone over the middle of the page, and RETRY hands the focus to the name', async () => {
+test('with the one model the page has, the selector shows its name at the lower left, and RETRY hands the focus to the name', async () => {
     expect(MODELS.length).toBe(1);
     const server = startHomeTestServer();
     try {
@@ -193,8 +193,8 @@ test('with the one model the page has, the selector shows its name alone over th
                 const shown = await page.evaluate(selector);
                 expect([where, shown.prev.visible, shown.next.visible, shown.count.visible, shown.retry.visible])
                     .toEqual([where, false, false, false, false]);
-                // The name and the spec window under it, both over the middle of the page
-                expect([where, Math.abs(shown.label.center - shown.middle) < 0.5, Math.abs(shown.spec.center - shown.middle) < 0.5])
+                // The name is left of centre, the spec spans the frame.
+                expect([where, shown.label.center < shown.middle, Math.abs(shown.spec.center - shown.middle) < 0.5])
                     .toEqual([where, true, true]);
                 // The focus is not lost with the button: on the name, which reads the model; its ring
                 // shows as the button's did, from the keyboard only

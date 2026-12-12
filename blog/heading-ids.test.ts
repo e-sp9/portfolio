@@ -52,7 +52,7 @@ test('authored heading IDs and other anchors reserve their original targets befo
     expect(html).toContain('<a href="#foo">目次</a><a href="#fn:1">脚注</a><a href="#legacy">以前のリンク</a>');
     expect(html).toContain('<h3 id="foo">目次のリンク先</h3>');
     expect(html).toContain('<aside id="fn:1">脚注のリンク先</aside><a name="legacy">以前のリンク先</a>');
-    expect(html).toContain('<div id="exp-header">');
+    expect(html).toContain('<header id="exp-header">');
 });
 
 test('duplicate authored IDs are escaped and headings inside code are untouched', async () => {

@@ -2,7 +2,7 @@
 // The 404 page. Cloudflare's assets serve dist/404.html, with status 404, for
 // any path that has no file (wrangler.jsonc: not_found_handling), so the page
 // can show up at any depth: every URL in it is absolute.
-// Same shell as /work (header, CRT overlays, virtual screen, footer), written
+// Same shell as /work (header, grain, main, footer), written
 // out as static HTML: no script beyond the theme toggle and the path it shows.
 // ─────────────────────────────────────────────────────────────────────────────
 
@@ -50,14 +50,14 @@ ${renderPageShell({
         screenId: 'nf-screen',
         credit: 'Built with Bun',
         main: `        <div class="nf-signal">
-            <p class="nf-tag" aria-hidden="true">NO SIGNAL</p>
+            <p class="nf-tag" aria-hidden="true"><span class="dx"></span> FRAME NOT FOUND</p>
             <h1 class="nf-code">404</h1>
             <p class="nf-text">お探しのページは見つかりませんでした。</p>
             <p class="nf-path" hidden><span class="nf-path-label">URL</span><span id="nf-path"></span></p>
         </div>
 
         <nav class="panel nf-links" aria-label="Pages">
-            <h2 class="ph"><span class="dot g"></span> PAGES</h2>
+            <h2 class="ph"><span class="number" aria-hidden="true" data-number="01"></span> PAGES</h2>
 ${NOT_FOUND_LINKS.map(link).join('\n')}
         </nav>`,
         beforeTheme: `    <!-- The path that was asked for, so a typo shows -->

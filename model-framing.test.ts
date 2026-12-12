@@ -3,7 +3,7 @@ import { chromium, type Browser, type BrowserContextOptions, type Page } from '@
 import { LINEUP, instrumentHomeScript, startHomeTestServer } from './home-test-server';
 import * as THREE from 'three';
 import { MODELS, type ModelDef } from './models';
-import { CAMERA, FLOAT, POLAR, ROOM, SPEC_GAP, frameView } from './view';
+import { CAMERA, FLOAT, POLAR, ROOM } from './view';
 
 /** What the page draws, read back from the canvas in CSS px from the canvas's top left */
 interface Framing {
@@ -65,10 +65,10 @@ window.__framing = (bob = 0) => {
         drawn: x1 < 0 ? null : { left: x0 * sx, right: (x1 + 1) * sx, top: y0 * sy, bottom: (y1 + 1) * sy },
         specTop: rect('model-spec').top - box.top,
         room: {
-            top: document.getElementById('exp-header').offsetHeight,
-            bottom: Math.min(box.height, rect('model-selector').top - box.top, rect('model-spec').top - box.top),
-            left: Math.max(0, ...bars.filter((r) => r.right <= box.width / 2).map((r) => r.right - box.left)),
-            right: Math.min(box.width, ...bars.filter((r) => r.left >= box.width / 2).map((r) => r.left - box.left)),
+            top: Math.max(0, rect('exp-header').bottom - box.top),
+            bottom: Math.min(box.height, rect('model-spec').top - box.top),
+            left: Math.max(0, ...bars.filter((r) => r.right <= box.left + box.width / 2).map((r) => r.right - box.left)),
+            right: Math.min(box.width, ...bars.filter((r) => r.left >= box.left + box.width / 2).map((r) => r.left - box.left)),
         },
     };
 };`;
@@ -162,7 +162,7 @@ test('the model is drawn for the canvas as shown, whatever the height of the win
         const before = await framing(page);
         expectInRoom(before);
         // A phone's address bar coming or going: the window's height changes, while
-        // the canvas (70svh, of the window with the bar) keeps its own
+        // the canvas (49svh, of the window with the bar) keeps its own
         await page.addStyleTag({ content: `#three-canvas { height: ${before.box.height}px !important; }` });
         await page.setViewportSize({ width: 390, height: 780 });
         await page.waitForTimeout(300);
@@ -183,15 +183,14 @@ test('crossing between 768px and 769px frames the view for the layout, and back 
         await page.setViewportSize({ width: 769, height: 1024 });
         await page.waitForTimeout(300);
         const desktop = await framing(page);
-        // Framed by frameView for the virtual screen above the spec window, which stands in it
-        // over the 40px band: the view rises by half of what the window takes, unzoomed on a
-        // screen this tall, and the model keeps clear of the window
-        expect(desktop.offsetY).toBeGreaterThan(0);
-        expect(desktop.offsetY!).toBeCloseTo((desktop.box.height - 40 - (desktop.specTop - SPEC_GAP)) / 2, 6);
-        expect(desktop.zoom).toBe(1);
-        expect(desktop.box.height).toBe(1024);
+        // The desktop photograph is narrower and taller, independent of the footer.
+        expect(desktop.offsetY).not.toBeNull();
+        expect(desktop.box.width).toBeLessThan(mobile.box.width);
+        expect(desktop.box.height).toBeGreaterThan(mobile.box.height);
+        expect(desktop.box.height).toBeLessThan(1024);
+        expect(desktop.zoom).toBeLessThan(mobile.zoom);
         expectInRoom(desktop);
-        expect(desktop.drawn!.bottom).toBeLessThanOrEqual(desktop.specTop - SPEC_GAP);
+        expect(desktop.drawn!.bottom).toBeLessThanOrEqual(desktop.specTop - ROOM.gap);
         await page.setViewportSize({ width: 768, height: 1024 });
         await page.waitForTimeout(300);
         const back = await framing(page);
@@ -201,14 +200,12 @@ test('crossing between 768px and 769px frames the view for the layout, and back 
     }, [LINEUP[1]!]);
 }, 60_000);
 
-test('on the desktop layout the keyboard keeps clear of the sidebars where they leave it little room, and back as it was across 768px; with room enough, the height alone frames it', async () => {
+test('on the desktop layout the keyboard keeps clear of the sidebars where they leave it little room, and back as it was across 768px; at larger sizes it stays inside the photograph', async () => {
     await withPage({ width: 768, height: 1024 }, {}, async (page) => {
-        expect(await page.locator('#model-label').textContent()).toBe('OMNIS KEYBOARD');
+        expect(await page.locator('#model-label').textContent()).toBe('OMNIS');
         const mobile = await framing(page);
         expect(mobile.offsetY).not.toBeNull();
         expectInRoom(mobile);
-        /** The view the virtual screen's frame alone gives (frameView) */
-        const byHeight = (f: Framing) => frameView(f.box.height, f.room.top, f.specTop - SPEC_GAP);
         // The user's own polar angle, before the keyboard's lookUp: as the camera stands, not dragged
         const own = new THREE.Spherical().setFromVector3(new THREE.Vector3(...CAMERA.desktop.position)).phi;
         for (const [width, height] of [[769, 1024], [768, 1024], [769, 800], [1001, 700]] as const) {
@@ -223,14 +220,11 @@ test('on the desktop layout the keyboard keeps clear of the sidebars where they 
                 expectSameDrawing(mobile, shown);
                 continue;
             }
-            // Smaller than the height alone would make it, in the same place: the view centered on the frame above the spec window
-            const frame = byHeight(shown);
-            expect(shown.zoom).toBeLessThan(frame.zoom - 0.05);
-            expect(shown.offsetY!).toBeCloseTo(-frame.shift, 6);
-            // Through a whole turn as shown, ROOM.gap clear of the sidebars, and turned up or down as far as it goes,
-            // ROOM.edge, give or take the pixel of the edge lines and their antialiasing past the vertices
+            // A complete turn takes up to ROOM.width of the photograph. Tilting
+            // still leaves ROOM.edge, give or take the antialiased outline.
+            const margin = (1 - ROOM.width) * shown.box.width / 2;
             const views = Array.from({ length: 24 }, (_, k) => k * 15 * Math.PI / 180).flatMap((theta, k) => [
-                { theta, phi: own, gap: ROOM.gap - 1 },
+                { theta, phi: own, gap: margin - 1 },
                 ...(k % 2 ? [] : [{ theta, phi: POLAR.min, gap: ROOM.edge - 1 }, { theta, phi: POLAR.max, gap: ROOM.edge - 1 }]),
             ]);
             const shots = await page.evaluate((views) => views.map(({ theta, phi }) => {
@@ -243,25 +237,26 @@ test('on the desktop layout the keyboard keeps clear of the sidebars where they 
                 return Object.entries(sides).filter(([, gap]) => gap < views[k]!.gap).map(([side, gap]) => `${width}×${height} at ${views[k]!.theta.toFixed(2)}, ${views[k]!.phi.toFixed(2)}: ${side} ${gap}px clear`);
             });
             expect(near).toEqual([]);
-            // As large as the sidebars let it be: its widest turn as shown comes within a few px of ROOM.gap
+            // The widest turn uses the space the frame leaves it.
             const closest = Math.min(...shots.filter((_, k) => views[k]!.phi === own).flatMap(({ drawn, room }) => [drawn!.left - room.left, room.right - drawn!.right]));
-            expect(closest).toBeLessThan(ROOM.gap + 4);
+            expect(closest).toBeLessThan(margin + 4);
             await page.evaluate((own) => (window as unknown as { __orbit(theta: number, phi: number): void }).__orbit(0, own), own);
         }
-        // Where the sidebars leave it room, as large as before: the frame alone frames it
+        // Larger canvases stay within the film edges at each aspect ratio.
         for (const [width, height] of [[1280, 720], [1440, 900], [1920, 1080], [2560, 1600]] as const) {
             await page.setViewportSize({ width, height });
             await page.waitForTimeout(300);
             const wide = await framing(page);
             expectInRoom(wide);
-            const frame = byHeight(wide);
-            expect([width, height, wide.zoom]).toEqual([width, height, expect.closeTo(frame.zoom, 6)]);
-            expect(wide.offsetY!).toBeCloseTo(-frame.shift, 6);
+            expect(wide.box.width).toBeLessThan(width);
+            expect(wide.box.height).toBeLessThan(height);
+            expect(wide.box.height).toBeLessThan(wide.specTop);
+            expect(wide.drawn!.right - wide.drawn!.left).toBeGreaterThan(wide.box.width * .5);
         }
     });
 }, 240_000);
 
-test('held sideways, wider than 768px, a phone shows the keyboard between the header, the spec window over the model name and the sidebars, turned and tilted', async () => {
+test('held sideways, wider than 768px, a phone shows the keyboard between the header, the spec window below the model name and the sidebars, turned and tilted', async () => {
     await withPage({ width: 844, height: 390 }, phone, async (page) => {
         expect(await page.locator('#model-label').textContent()).toBe(MODELS[0]!.label);
         const shown = await framing(page);
@@ -301,7 +296,7 @@ for (const [width, height] of [[375, 667], [390, 844]] as const) {
             const start = await angles(page);
             const box = (await page.locator('#three-canvas').boundingBox())!;
             // Up from the middle of the model, at the top of the page
-            await swipe(page, box.width / 2, box.height / 2, 0, -200);
+            await swipe(page, box.x + box.width / 2, box.y + box.height / 2, 0, -200);
             expect(await scrollAtRest(page)).toBeGreaterThan(100);
             const scrolled = await angles(page);
             expect(scrolled.azimuth).toBeCloseTo(start.azimuth, 6);
@@ -309,7 +304,7 @@ for (const [width, height] of [[375, 667], [390, 844]] as const) {
             // Across, a little slanted
             await page.evaluate(() => window.scrollTo(0, 0));
             expect(await scrollAtRest(page)).toBe(0);
-            await swipe(page, box.width * 0.75, box.height / 2, -box.width / 2, 30);
+            await swipe(page, box.x + box.width * 0.75, box.y + box.height / 2, -box.width / 2, 30);
             expect(await scrollAtRest(page)).toBe(0);
             const turned = await angles(page);
             expect(Math.abs(turned.azimuth - start.azimuth)).toBeGreaterThan(0.3);

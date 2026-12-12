@@ -48,35 +48,34 @@
             if (localStorage.getItem('portfolio-theme') === 'dark') document.body.classList.add('dark-mode');
         } catch (_) { }
     </script>
-    <!-- CRT Effects -->
-    <div id="scanlines"></div>
-    <div id="dither"></div>
+    <div class="paper-grain" aria-hidden="true" style="background-image:url(/silver.png)"></div>
 
     <!-- Header -->
-    <div id="exp-header">
+    <header id="exp-header">
         <div class="exp-left">
             <a class="exp-label" href="/">RYOTA KATADA</a>
-            <span class="exp-sep">/</span>
+            <span class="exp-sep" aria-hidden="true">/</span>
             <span class="exp-type">HIRE</span>
         </div>
-        <div class="exp-right">
+        <nav class="exp-right" aria-label="Main">
             <button type="button" id="theme-toggle" class="exp-btn" role="switch" aria-checked="false" aria-label="Dark mode">
                 <span class="ts-visual"></span>
             </button>
-            <a id="home-btn" class="exp-btn" href="/">&#x2190; HOME</a>
+            <a id="home-btn" class="exp-btn" href="/"><span aria-hidden="true">&#x2190; </span>HOME</a>
             <a id="blog-btn" class="exp-btn" href="/blog">BLOG</a>
-        </div>
-    </div>
+        </nav>
+    </header>
 
     <!-- Virtual Screen -->
     <main id="hire-screen">
         <div class="hire-head">
-            <h1 class="ph"><span class="dot b"></span> HIRE</h1>
+            <h1 class="ph">HIRE</h1>
+            <span class="dx" aria-hidden="true"></span>
         </div>
 
         <div class="hire-column">
             <section class="panel hire-panel">
-                <h2 class="ph"><span class="dot g"></span> CAPABILITIES<span class="ph-ja">できること</span></h2>
+                <h2 class="ph"><span class="number" aria-hidden="true" data-number="01"></span> CAPABILITIES<span class="ph-ja">できること</span></h2>
                 <ol class="hire-list">
                     <li>顧客の現場に入り、要件の整理から設計・実装まで担うこと<span class="hire-note">（現職の役割はFDE）</span></li>
                     <li>WebサイトやCMSの設計・実装<span class="hire-note">（自社CMSのプロダクト開発、ヘッドレスCMSのプロダクト開発）</span></li>
@@ -88,7 +87,7 @@
 
             <div class="hire-row">
                 <section class="panel hire-panel">
-                    <h2 class="ph"><span class="dot a"></span> WORK TYPES<span class="ph-ja">受けられる仕事の形</span></h2>
+                    <h2 class="ph"><span class="number" aria-hidden="true" data-number="02"></span> WORK TYPES<span class="ph-ja">受けられる仕事の形</span></h2>
                     <ol class="hire-list">
                         <li>業務委託の開発</li>
                         <li>スポットの相談</li>
@@ -97,12 +96,12 @@
                 </section>
 
                 <section class="panel hire-panel">
-                    <h2 class="ph"><span class="dot p"></span> CONTACT<span class="ph-ja">連絡先</span></h2>
+                    <h2 class="ph"><span class="number" aria-hidden="true" data-number="03"></span> CONTACT<span class="ph-ja">連絡先</span></h2>
                     <a class="link-row hire-contact" href="https://x.com/e___sp9" target="_blank" rel="noopener">
-                        <span class="link-icon">&#9654;</span>
+                        <span class="link-icon" aria-hidden="true">&#9654;</span>
                         <span class="link-label">X</span>
                         <span class="hire-handle">@e___sp9</span>
-                        <span class="link-arrow">&#x2197;</span>
+                        <span class="link-arrow" aria-hidden="true">&#x2197;</span>
                     </a>
                 </section>
             </div>
@@ -110,10 +109,10 @@
     </main>
 
     <!-- Footer -->
-    <div id="exp-footer">
+    <footer id="exp-footer">
         <span class="ef-credit">Built with Bun</span>
         <span class="ef-copy">&copy; 2026 RYOTA KATADA</span>
-    </div>
+    </footer>
 
     <script type="module" src="./hire-page.ts"></script>
 </body>

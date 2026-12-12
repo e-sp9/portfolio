@@ -94,12 +94,20 @@ for (const [deviceScaleFactor, pixelRatio] of [[1, 1], [2, 2], [3, 2]] as const)
         test('sizes the model drawing buffer at no more than 2x, including after resize', async ({ page }) => {
             await page.goto('/');
             const canvas = page.locator('#three-canvas');
-            await expect(canvas).toHaveJSProperty('width', 1000 * pixelRatio);
-            await expect(canvas).toHaveJSProperty('height', 600 * pixelRatio);
-
+            // Only the exposed photo is rendered in WebGL. Its CSS width can be fractional.
+            async function expectBuffer() {
+                const box = await canvas.boundingBox();
+                expect(box!.width).toBeGreaterThan(0);
+                expect(box!.width).toBeLessThan(page.viewportSize()!.width);
+                expect(box!.height).toBeGreaterThan(0);
+                expect(box!.height).toBeLessThan(page.viewportSize()!.height);
+                await expect(canvas).toHaveJSProperty('width', Math.floor(box!.width * pixelRatio));
+                await expect(canvas).toHaveJSProperty('height', Math.floor(box!.height * pixelRatio));
+                return box!.width;
+            }
+            const before = await expectBuffer();
             await page.setViewportSize({ width: 1100, height: 700 });
-            await expect(canvas).toHaveJSProperty('width', 1100 * pixelRatio);
-            await expect(canvas).toHaveJSProperty('height', 700 * pixelRatio);
+            expect(await expectBuffer()).toBeGreaterThan(before);
         });
     });
 }

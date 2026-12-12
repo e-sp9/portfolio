@@ -112,7 +112,7 @@ function markInks(page: Page): Promise<string[]> {
     return page.evaluate(() => {
         const inks = new Set<string>();
         for (const element of Array.from(document.querySelectorAll('#sidebar-l *, #sidebar-r *'))) {
-            if (element.getClientRects().length === 0) continue;
+            if (element.getClientRects().length === 0 || element.matches('.number')) continue;
             for (const pseudo of ['::before', '::after']) {
                 const { content, color } = getComputedStyle(element, pseudo);
                 // A glyph, not a space or nothing
@@ -142,7 +142,7 @@ test.each([
     { width: 1280, height: 800, dark: true },
     { width: 1920, height: 1080, dark: false },
     { width: 1920, height: 1080, dark: true },
-])('the sidebars keep their accents and readable text on the dot grid at $width × $height (dark: $dark)', async ({ width, height, dark }) => {
+])('the sidebars keep numbered headings and readable text on the paper at $width × $height (dark: $dark)', async ({ width, height, dark }) => {
     const page = await browser.newPage({ viewport: { width, height }, reducedMotion: 'reduce' });
     try {
         if (dark) await page.addInitScript(() => localStorage.setItem('portfolio-theme', 'dark'));
@@ -152,35 +152,23 @@ test.each([
         await page.evaluate(() => document.fonts.ready);
         await page.addStyleTag({ content: '#sidebar-l *, #sidebar-r * { transition: none !important; }' });
 
-        expect(await page.locator('#calm-bg').count()).toBe(0);
-        const background = await page.locator('body').evaluate((body) => {
-            const style = getComputedStyle(body);
-            return { color: style.backgroundColor, image: style.backgroundImage, size: style.backgroundSize };
-        });
-        expect(background.color).toBe(dark ? 'rgb(10, 10, 10)' : 'rgb(245, 245, 245)');
-        expect(background.image).toMatch(/^radial-gradient\(circle,/);
-        expect(background.size.split(',')[0]).toBe('24px 24px');
-
-        const accent = dark ? 'rgb(221, 221, 221)' : 'rgb(52, 52, 52)';
-        const accentHover = dark ? 'rgb(255, 255, 255)' : 'rgb(17, 17, 17)';
-        const accentSecondary = dark ? 'rgb(188, 188, 188)' : 'rgb(89, 89, 89)';
-        const headingDots = [
-            ['SKILLS', 'g', accentSecondary],
-            ['CAREER', 'a', accentHover],
-            ['WORK', 'a', accentHover],
-            ['MAKING', 'b', accent],
-            ['WRITING', 'a', accentHover],
-            ['LINKS', 'p', accentSecondary],
-        ] as const;
-        for (const [name, dotClass, color] of headingDots) {
+        const paper = dark ? 'rgb(10, 10, 10)' : 'rgb(244, 244, 244)';
+        const ink = dark ? 'rgb(250, 250, 250)' : 'rgb(10, 10, 10)';
+        const accent = dark ? 'rgb(245, 245, 245)' : 'rgb(21, 21, 21)';
+        expect(await page.locator('body').evaluate(body => getComputedStyle(body).backgroundColor)).toBe(paper);
+        const names = ['SKILLS', 'CAREER', 'WORK', 'MAKING', 'WRITING', 'LINKS'];
+        for (const [index, name] of names.entries()) {
             const heading = page.getByRole('heading', { name, exact: true });
-            const dot = heading.locator(`.dot.${dotClass}`);
-            expect(await dot.evaluate(element => getComputedStyle(element).backgroundColor)).toBe(color);
+            const chip = heading.locator('.number');
+            expect(await chip.getAttribute('aria-hidden')).toBe('true');
+            expect(await chip.evaluate(el => {
+                const { content, color, backgroundColor } = getComputedStyle(el, '::before');
+                return [content, color, backgroundColor, getComputedStyle(el.closest('.ph')!).borderBottomWidth];
+            })).toEqual([`"0${index + 1}"`, paper, ink, '2px']);
         }
         const fills = await page.locator('.skill-fill').evaluateAll(elements => elements.map(element => getComputedStyle(element).backgroundColor));
-        const rules = await page.locator('.career-entry').evaluateAll(elements => elements.map(element => getComputedStyle(element).borderLeft));
-        expect([...new Set(fills)]).toEqual([accentSecondary]);
-        expect([...new Set(rules)]).toEqual([`2px solid ${accent}`]);
+        expect([...new Set(fills)]).toEqual([ink]);
+        expect(await page.locator('.skill-bar').first().evaluate(el => getComputedStyle(el).maskImage)).toContain('repeating-linear-gradient');
 
         const proven = new Set<string>();
         const marks = new Set<string>();
@@ -201,7 +189,7 @@ test.each([
             expectReadable(measured, 'at rest');
             for (const ink of await markInks(page)) marks.add(ink);
         }
-        const body = dark ? ['rgb(163, 163, 163)', 'rgb(250, 250, 250)'] : ['rgb(102, 102, 102)', 'rgb(10, 10, 10)'];
+        const body = [dark ? 'rgb(204, 204, 204)' : 'rgb(66, 66, 66)', ink];
         for (const ink of body) expect([...keys].some((key) => key.endsWith(ink))).toBe(true);
         for (const kind of ['sidebar-l skill-name', 'sidebar-l career-year', 'sidebar-l career-company', 'sidebar-r work-name', 'sidebar-r work-desc', 'sidebar-r project-name']) {
             expect([...keys].some((key) => key.startsWith(`${kind} `))).toBe(true);
@@ -255,7 +243,7 @@ test.each([
 test.each([
     { width: 900, height: 700 },
     { width: 1280, height: 800 },
-])('the keyboard’s LCD text stays readable in both themes at $width × $height', async (viewport) => {
+])('the keyboard’s spec strip stays readable in both themes at $width × $height', async (viewport) => {
     const page = await browser.newPage({ viewport, reducedMotion: 'reduce' });
     try {
         await page.route(url => url.origin !== site.url.origin, route => route.abort());

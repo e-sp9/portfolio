@@ -32,14 +32,10 @@ export function picks(posts: Post[]): Post[] {
 /** Box of the eyecatch on a card at the base size of the sidebar, in CSS px (1200 × 630 scaled): style.css sizes it */
 const PICK_IMAGE = { width: 208, height: 109 };
 
-/**
- * How wide the eyecatch is shown (style.css): beside the text on phones, two fifths of the
- * panel; in the narrow sidebar up to 1000px; the width of the sidebar's text from there, which
- * grows with the text above 1440px, and more where the wide-and-short layout widens the sidebar.
- */
+/** Two fifths of the mobile panel between 14px margins, or the whole desktop sidebar. */
 const PICK_PICTURE: Frame = {
     widths: [PICK_IMAGE.width, PICK_IMAGE.width * 2, PICK_IMAGE.width * 3, PICK_IMAGE.width * 4],
-    sizes: '(max-width: 768px) calc(40vw - 18px), (max-width: 1000px) 98px, (min-width: 1441px) and (min-aspect-ratio: 15/8) 414px, (min-width: 1441px) 273px, 208px',
+    sizes: '(max-width: 768px) calc(40vw - 11.2px), clamp(168px, 18.4vw, 328px)',
 };
 
 /** The eyecatch of a pick, as AVIF or WebP at the width of its box. It only adorns the card, whose text names the post. */

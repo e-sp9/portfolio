@@ -14,7 +14,7 @@ const post: Post = {
 
 function expectShell(html: string): void {
     const pieces = [
-        PAGE_ICONS, "localStorage.getItem('portfolio-theme')", 'id="scanlines"', 'id="dither"',
+        PAGE_ICONS, "localStorage.getItem('portfolio-theme')", 'class="paper-grain" aria-hidden="true"',
         'id="exp-header"', 'id="theme-toggle"', '<main id=', 'id="exp-footer"',
         '<!-- Theme toggle', 'src="/theme-switch.js"',
     ];

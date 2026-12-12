@@ -2,7 +2,6 @@ import { expect, setDefaultTimeout, test } from 'bun:test';
 import { chromium, type Browser, type BrowserContextOptions, type Page } from '@playwright/test';
 import { LINEUP, instrumentHomeScript, startHomeTestServer } from './home-test-server';
 import { MARQUEE, STALL_GAP, marqueeCycle } from './marquee';
-import { SPEC_GAP } from './view';
 
 setDefaultTimeout(240_000);
 
@@ -54,7 +53,7 @@ async function withBrowser(run: (browser: Browser, origin: string) => Promise<vo
  * frames; software WebGL would leave it few), the web fonts not loaded (hermetic).
  */
 async function open(browser: Browser, origin: string, options: BrowserContextOptions = {}, { still = true } = {}) {
-    const page = await browser.newPage({ viewport: { width: 1280, height: 720 }, ...options });
+    const page = await browser.newPage({ viewport: { width: 800, height: 720 }, ...options });
     await page.route(url => url.origin !== origin, route => route.abort());
     // Counts the marquee's frames (window.__frames), shows the scene's own reduced motion, and
     // records each marquee frame (window.__ticks, when set): the frame's time from
@@ -461,6 +460,20 @@ test('no spec while the first model loads, when it fails, when a switch fails (t
     });
 });
 
+test('the full-width spec needs no animation or tab stop when it fits', async () => {
+    await withBrowser(async (browser, origin) => {
+        const page = await open(browser, origin, { viewport: { width: 1280, height: 800 } });
+        expect((await spec(page)).overflow).toBeLessThanOrEqual(0.5);
+        await page.waitForTimeout(1600);
+        expect(await spec(page)).toMatchObject({ offset: 0, tabIndex: null, fades: [false, false] });
+        await page.setViewportSize({ width: 375, height: 812 });
+        await movedPast(page, 5);
+        await page.setViewportSize({ width: 1280, height: 800 });
+        await page.waitForFunction(() => !document.querySelector('#model-spec')!.hasAttribute('tabindex'));
+        expect(await spec(page)).toMatchObject({ offset: 0, tabIndex: null, fades: [false, false] });
+    });
+});
+
 test('with reduced motion the line stands still and reads whole, also when the setting changes while it moves', async () => {
     await withBrowser(async (browser, origin) => {
         // The line wraps in the window, as wide as with motion: two lines, all of it inside
@@ -508,13 +521,15 @@ test('with reduced motion the line stands still and reads whole, also when the s
         for (const index of LINEUP.keys()) {
             if (index) await phone.locator('#model-next').click();
             await phone.locator('#model-label').filter({ hasText: LINEUP[index]!.label }).waitFor({ timeout: 30_000 });
-            expect(await whole(phone)).toEqual({ width: true, height: true, lines: 2 });
+            expect(await whole(phone)).toMatchObject({ width: true, height: true, lines: expect.any(Number) });
+            expect((await whole(phone)).lines).toBeGreaterThanOrEqual(2);
             expect((await spec(phone)).offset).toBe(0);
         }
         await phone.setViewportSize({ width: 320, height: 568 });
         await phone.locator('#model-next').click();
         await phone.locator('#model-label').filter({ hasText: LINEUP[0]!.label }).waitFor();
-        expect(await whole(phone)).toEqual({ width: true, height: true, lines: 2 });
+        expect(await whole(phone)).toMatchObject({ width: true, height: true, lines: expect.any(Number) });
+        expect((await whole(phone)).lines).toBeGreaterThanOrEqual(2);
         await phone.close();
     });
 });
@@ -619,8 +634,7 @@ const DRAWN = `function handleResize() { window.__drawn = () => {
 interface Box { left: number; right: number; top: number; bottom: number }
 const overlaps = (a: Box, b: Box) => a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom;
 
-// Around the breakpoints: on mobile under the selector, from 769 to 1000px above the 40px
-// band in the frame, from 1001px in the 72px band under the selector's row
+// The lower film edge, either in the flow of the page or fixed between the sidebars.
 const SCREENS = [[375, 667], [480, 800], [768, 1024], [769, 800], [1000, 700], [1001, 700], [1280, 720], [1440, 900], [1920, 1080]] as const;
 
 test('at every width, in both themes and both motion settings, the window keeps clear of the models, the selector, the sidebars, the footer and the frame, inside the screen, and its text is 4.5:1 or more', async () => {
@@ -656,7 +670,8 @@ test('at every width, in both themes and both motion settings, the window keeps 
                             others: Object.fromEntries(['#model-prev', '#model-next', '.model-info', '.ef-credit', '.ef-copy', '#sidebar-l', '#sidebar-r', '#exp-header', '.mobile-content']
                                 .map((s) => [s, one(s)])),
                             canvas: one('#three-canvas')!,
-                            frame: getComputedStyle(document.getElementById('virtual-screen')!).display === 'none' ? null : one('#virtual-screen'),
+                            frame: one('.plate')!,
+                            wedge: one('.wedge'),
                             drawn: (window as unknown as { __drawn(): Box | null }).__drawn(),
                             clientWidth: document.documentElement.clientWidth,
                             scrollWidth: document.documentElement.scrollWidth,
@@ -669,11 +684,12 @@ test('at every width, in both themes and both motion settings, the window keeps 
                         };
                     });
                     expect([where, m.visible]).toEqual([where, 'visible']);
-                    if (width === 375 || width === 1280) {
-                        expect(m.fonts).toEqual(['13px', '13px']);
-                        expect(m.spec.right - m.spec.left).toBe(340);
-                        expect(m.spec.bottom - m.spec.top).toBe(state.includes('reduce') ? 37 : 21);
-                    }
+                    expect(m.fonts).toEqual(['13px', '13px']);
+                    expect(m.spec.left).toBeCloseTo(m.frame.left, 1);
+                    expect(m.spec.right).toBeCloseTo(m.frame.right, 1);
+                    expect(m.spec.bottom).toBeCloseTo(m.frame.bottom, 1);
+                    expect(m.wedge!.right - m.wedge!.left).toBe(width > 1000 ? 76 : 35);
+                    if (!state.includes('reduce')) expect(m.spec.bottom - m.spec.top).toBeCloseTo(width > 768 ? 42 : 38, 1);
                     // Inside the screen, with nothing past its sides
                     expect([where, m.spec.left >= 0 && m.spec.right <= m.clientWidth]).toEqual([where, true]);
                     if (state.includes('reduce')) expect([where, m.scrollWidth]).toEqual([where, m.clientWidth]);
@@ -681,15 +697,8 @@ test('at every width, in both themes and both motion settings, the window keeps 
                     for (const [name, other] of Object.entries(m.others)) {
                         if (other) expect([where, name, overlaps(m.spec, other)]).toEqual([where, name, false]);
                     }
-                    if (width <= 768) {
-                        // In the page under the canvas and the selector, above the panels
-                        expect([where, m.spec.top >= m.canvas.bottom]).toEqual([where, true]);
-                    } else {
-                        // Inside the frame, 9px above its bottom line (18px from 769 to 1000px; the line
-                        // is the last px of the frame's box), the models SPEC_GAP above it
-                        expect([where, Math.round(m.frame!.bottom - m.spec.bottom)]).toEqual([where, width > 1000 ? 9 : 18]);
-                        if (m.drawn) expect([where, m.drawn.bottom <= m.spec.top - SPEC_GAP + 0.5]).toEqual([where, true]);
-                    }
+                    expect([where, m.spec.top >= m.canvas.bottom]).toEqual([where, true]);
+                    if (m.drawn) expect(m.drawn.bottom).toBeLessThanOrEqual(m.spec.top - 10);
                     if (m.drawn) expect([where, 'model', overlaps(m.spec, m.drawn)]).toEqual([where, 'model', false]);
                     if (state.includes('reduce')) expect([where, 'whole line', m.whole]).toEqual([where, 'whole line', true]);
                     for (const [fg, bg] of m.colors) expect([where, fg, bg, contrast(fg!, bg!).toFixed(2), contrast(fg!, bg!) >= 4.5]).toEqual([where, fg, bg, contrast(fg!, bg!).toFixed(2), true]);
@@ -702,7 +711,7 @@ test('at every width, in both themes and both motion settings, the window keeps 
             await check('light motion', false);
             await page.locator('#theme-toggle').click();
             // At once, text and ground together: no moment of light text on the light ground
-            expect(await page.locator('#model-spec').evaluate((e) => getComputedStyle(e).backgroundColor)).toBe('rgb(26, 26, 26)');
+            expect(await page.locator('#model-spec').evaluate((e) => getComputedStyle(e).backgroundColor)).toBe('rgb(6, 6, 6)');
             await check('dark motion', false);
             await page.emulateMedia({ reducedMotion: 'reduce' });
             await check('dark reduce', false);

@@ -2,11 +2,10 @@
 
 Source of **[e-sp9.dev](https://e-sp9.dev)** — my personal portfolio.
 
-A CRT-monitor-styled single page: procedurally generated 3D models of things I have
-designed and made myself (for now one, the Omnis keyboard) float and slowly rotate at the center,
-rendered as translucent glass with crisp feature edges over a dot grid. A one-line LCD shows
-each model's specs. The side panels use blue accents, and WRITING shows blog picks
-with their eyecatch images when available.
+The home page frames a rotating 3D model of my OMNIS split keyboard as a
+black-and-white photograph. The sidebars show skills, career, work,
+projects and selected writing. The blog and Things pages mount full-colour
+photographs on the same monochrome contact sheet.
 
 ## Stack
 
@@ -22,7 +21,8 @@ with their eyecatch images when available.
 ```bash
 bun install
 bun run dev     # http://localhost:3000 with HMR
-bun test        # tests of the blog and /work generators
+bun test        # includes browser and print tests (Chromium and Poppler)
+bun run test:e2e # headless Playwright checks
 ```
 
 The blog print regression checks Chromium's PDF with Poppler's `pdftoppm` and `pdftotext` (`poppler-utils` on Ubuntu, `poppler` on macOS).
@@ -79,8 +79,8 @@ glass in three tiers by size, and a mesh named `screen` to the dark glossy scree
 
 The rotation shows only things I have designed and made myself. To add one: drop the `.glb`
 into `public/models/meshopt/` and add one entry to [models.ts](models.ts) — it joins the
-rotation in list order (the first entry is shown on load). With one model the footer shows
-its name alone; from two on, the previous/next buttons and the `n/m` count appear.
+rotation in list order (the first entry is shown on load). The name and model type appear at the
+lower left of the photograph. The previous/next buttons and `n/m` count appear with two or more models.
 `lookUp` lowers the camera for that model, so it is seen from a little below, and `sink`
 lowers the model so its whole turn stays inside the frame ([view.test.ts](view.test.ts)
 checks every model through a full turn). A negative `lookUp` raises the camera: the
@@ -129,7 +129,7 @@ The key the build reads with (`MICROCMS_API_KEY`) may only GET. With "下書き�
 cases never published, but cannot tell a case that has been unpublished.
 
 The schemas of the two APIs are in [cms/schema/](cms/schema/), in the shape of microCMS's API schema
-export, to import when creating the APIs. [cms/seed/](cms/seed/) holds the content they started with,
+export, to import when creating the APIs. [cms/seed/](cms/seed/) holds sample content,
 as it is put into microCMS: `works.json` is a list of cases (`PUT /api/v1/works/<id>` with the rest of
 each entry as the body), `profile.json` the body of `PATCH /api/v1/profile`. The build never reads the
 seed; the tests do, as the content of the site.
@@ -156,8 +156,8 @@ in `hire-page.ts`), built alongside the top page and linked from its LINKS panel
 `/blog/<content ID>`, and `/blog/feed.xml` is the RSS feed. All of it is static: the build
 ([blog/build.ts](blog/build.ts)) fetches every post once, rewrites the body for reading
 ([blog/article.ts](blog/article.ts): highlighted code, AVIF and WebP images sized for the text column)
-and writes plain HTML plus one stylesheet ([blog.css](blog.css)). The only script on these pages
-is the theme toggle, which loads its 3D switch ([theme-switch.ts](theme-switch.ts)) once the page is idle.
+and writes plain HTML plus one stylesheet ([blog.css](blog.css)). The client loads the 3D theme switch
+([theme-switch.ts](theme-switch.ts)) on first use and handles view counts ([page-views.ts](page-views.ts)).
 
 A link pasted on a line of its own (a paragraph that holds nothing but a URL to another site) is shown
 as a small card: the title of the page it leads to, a line of its description, the domain, and the
@@ -196,7 +196,7 @@ post published last stands in; while the blog has no post, the panel starts with
 A post's eyecatch is the image set in its `eyecatch` field in microCMS, one made for each post
 (1200×630). It shows on the post's card in the list and above the title of its article, sized by
 the image API like the other pictures. A post without one keeps the frame on its card, with
-`NO SIGNAL` in it, and has nothing above its title.
+`NO IMAGE` in it. Its article shows the category and date above the title.
 
 The picture of a shared link to the article (`og:image` and `twitter:image`) is the image set in its
 `ogImage` field ("OGP" in the microCMS admin), one made for each post with its title on it, at its

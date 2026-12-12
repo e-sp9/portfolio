@@ -44,25 +44,23 @@ export function renderPageShell(page: PageShell): string {
             if (localStorage.getItem('portfolio-theme') === 'dark') document.body.classList.add('dark-mode');
         } catch (_) { }
     </script>
-    <!-- CRT Effects -->
-    <div id="scanlines"></div>
-    <div id="dither"></div>
+    <div class="paper-grain" aria-hidden="true" style="background-image:url(/silver.png)"></div>
 
     <!-- Header -->
-    <div id="exp-header">
+    <header id="exp-header">
         <div class="exp-left">
             <a class="exp-label" href="/">RYOTA KATADA</a>
-            <span class="exp-sep">/</span>
+            <span class="exp-sep" aria-hidden="true">/</span>
             ${page.section.href ? `<a class="exp-type" href="${esc(page.section.href)}">${esc(page.section.label)}</a>` : `<span class="exp-type">${esc(page.section.label)}</span>`}
         </div>
-        <div class="exp-right">
+        <nav class="exp-right" aria-label="Main">
             <button type="button" id="theme-toggle" class="exp-btn" role="switch" aria-checked="false" aria-label="Dark mode">
                 <span class="ts-visual"></span>
             </button>
-            <a id="home-btn" class="exp-btn" href="/">&#x2190; HOME</a>
-            <a id="blog-btn" class="exp-btn" href="/blog">BLOG</a>
-        </div>
-    </div>
+            <a id="home-btn" class="exp-btn" href="/"><span aria-hidden="true">&#x2190; </span>HOME</a>
+            ${page.bodyClass === 'blog-page' ? '<a id="things-btn" class="exp-btn" href="/things">THINGS</a>' : '<a id="blog-btn" class="exp-btn" href="/blog">BLOG</a>'}
+        </nav>
+    </header>
 
     <!-- Virtual Screen -->
     <main id="${esc(page.screenId)}">
@@ -70,10 +68,10 @@ ${page.main}
     </main>
 
     <!-- Footer -->
-    <div id="exp-footer">
+    <footer id="exp-footer">
         <span class="ef-credit">${esc(page.credit)}</span>
         <span class="ef-copy">&copy; 2026 RYOTA KATADA</span>
-    </div>
+    </footer>
 
 ${page.beforeTheme ?? ''}${THEME_TOGGLE_SCRIPT}
     <!-- Loads the 3D switch on the first press (theme-switch.ts) -->

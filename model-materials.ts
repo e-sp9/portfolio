@@ -97,12 +97,12 @@ const ROLE_DEFS: Record<Role, RoleDef> = {
             specularIntensity: 0.75,
         },
         light: { opacity: 0.16, gloss: { cover: 0.7, rim: 0.7 } },
-        dark: { opacity: 0.19, gloss: { cover: 0.9, rim: 0.7 } },
+        dark: { opacity: 0.135, gloss: { cover: 0.9, rim: 0.7 } },
     },
     // Black trackball with a polished surface.
     lens: {
         params: {
-            color: 0x191919, roughness: 0.31, metalness: 0,
+            color: 0x151515, roughness: 0.26, metalness: 0,
             clearcoat: 0.8, clearcoatRoughness: 0.155,
             specularIntensity: 0.35,
             emissive: 0x111111,

@@ -142,7 +142,7 @@ function luminance([red, green, blue]: Rgb): number {
     return 0.2126 * linear(red) + 0.7152 * linear(green) + 0.0722 * linear(blue);
 }
 
-/** The lowest contrast of the text against every pixel behind it, the panel, the dot grid and the CRT overlays included */
+/** The lowest contrast of the text against every pixel behind it, including the paper grain and the panel */
 async function minimumContrast(page: Page, selector: string): Promise<number> {
     const { color, clips } = await page.locator(selector).evaluate(el => {
         const range = document.createRange();
@@ -260,7 +260,7 @@ describe.each(themes)('%s theme', (theme) => {
                         decoration: getComputedStyle(el).textDecorationLine,
                     }));
                     // The colours of ← ALL POSTS; hovering underlines the label instead of changing its colour
-                    expect(label.color).toBe(theme === 'light' ? 'rgb(29, 78, 216)' : 'rgb(96, 165, 250)');
+                    expect(label.color).toBe(theme === 'light' ? 'rgb(17, 17, 17)' : 'rgb(245, 245, 245)');
                     expect(label.decoration).toBe(state === 'hover' ? 'underline' : 'none');
                 }
             }

@@ -21,36 +21,12 @@ export interface Thing {
 
 export const THINGS: Thing[] = [
     {
-        name: 'WALLHACK M-001',
-        category: 'GAMING',
-        note: '性能も質感もいいマウス。引き算の哲学が好き。',
-        link: 'https://wallhack.com/ja-jp/pages/campaigns/m-001',
-        image: '/things/wallhack-m-001.jpg',
-        alt: 'WALLHACK M-001 wireless gaming mouse, top view',
-    },
-    {
-        name: '14インチMacBook Pro（M5）',
-        category: 'WORK',
-        note: 'これ1台あればなんでもできる仕事道具。頼れる相棒。',
-        link: 'https://www.apple.com/jp/macbook-pro/',
-        image: '/things/macbook-pro-14-m5.jpg',
-        alt: 'MacBook Pro laptops, open, front view',
-    },
-    {
         name: 'Studio Display',
         category: 'WORK',
         note: 'インテリアとしても気に入ってる仕事道具。実は音もいい。',
         link: 'https://www.apple.com/jp/studio-display/',
         image: '/things/studio-display.jpg',
         alt: 'Apple Studio Display, front view',
-    },
-    {
-        name: 'Even Realities G2',
-        category: 'WEARABLE',
-        note: '散歩しながらAIエージェントと会話できる未来のメガネ。',
-        link: 'https://www.evenrealities.com/smart-glasses',
-        image: '/things/even-realities-g2.jpg',
-        alt: 'Even Realities G2 smart glasses, folded, front view',
     },
     {
         name: 'Isamu Noguchi AKARI',
@@ -67,6 +43,30 @@ export const THINGS: Thing[] = [
         link: 'https://zenaim.com/products/keyboard-tkl-jis',
         image: '/things/zenaim-keyboard.jpg',
         alt: 'ZENAIM KEYBOARD tenkeyless gaming keyboard, carried under an arm',
+    },
+    {
+        name: 'WALLHACK M-001',
+        category: 'GAMING',
+        note: '性能も質感もいいマウス。引き算の哲学が好き。',
+        link: 'https://wallhack.com/ja-jp/pages/campaigns/m-001',
+        image: '/things/wallhack-m-001.jpg',
+        alt: 'WALLHACK M-001 wireless gaming mouse, top view',
+    },
+    {
+        name: '14インチMacBook Pro（M5）',
+        category: 'WORK',
+        note: 'これ1台あればなんでもできる仕事道具。頼れる相棒。',
+        link: 'https://www.apple.com/jp/macbook-pro/',
+        image: '/things/macbook-pro-14-m5.jpg',
+        alt: 'MacBook Pro laptops, open, front view',
+    },
+    {
+        name: 'Even Realities G2',
+        category: 'WEARABLE',
+        note: '散歩しながらAIエージェントと会話できる未来のメガネ。',
+        link: 'https://www.evenrealities.com/smart-glasses',
+        image: '/things/even-realities-g2.jpg',
+        alt: 'Even Realities G2 smart glasses, folded, front view',
     },
     {
         name: 'FiiO K9 Pro ESS',

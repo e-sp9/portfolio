@@ -43,7 +43,7 @@ if (button) {
                         animation instanceof CSSTransition && animation.transitionProperty === 'background-color');
                     await transition?.finished.catch(() => { });
                 }
-                mountSwitch3d(button, isHome);
+                mountSwitch3d(button);
             })
             // Not loaded (offline, blocked): the CSS switch stays
             .catch(() => { });

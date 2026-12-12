@@ -22,9 +22,9 @@
   --color-text-inverse: #ffffff;
 
   /* アクセント色 */
-  --color-accent-primary: #3b82f6;
-  --color-accent-hover: #2563eb;
-  --color-accent-active: #1d4ed8;
+  --color-accent-primary: #151515;
+  --color-accent-hover: #000000;
+  --color-accent-active: #111111;
 
   /* ボーダー色 */
   --color-border-light: #e5e5e5;
@@ -37,10 +37,10 @@
   --color-shadow-lg: rgba(0, 0, 0, 0.2);
 
   /* ステータス色 */
-  --color-success: #10b981;
-  --color-warning: #f59e0b;
-  --color-error: #ef4444;
-  --color-info: #3b82f6;
+  --color-success: #444444;
+  --color-warning: #555555;
+  --color-error: #222222;
+  --color-info: #151515;
 
   /* ========================================
      タイポグラフィ
@@ -242,9 +242,9 @@
   --color-text-inverse: #1a1a1a;
 
   /* アクセント色 */
-  --color-accent-primary: #60a5fa;
-  --color-accent-hover: #3b82f6;
-  --color-accent-active: #2563eb;
+  --color-accent-primary: #f5f5f5;
+  --color-accent-hover: #ffffff;
+  --color-accent-active: #eeeeee;
 
   /* ボーダー色 */
   --color-border-light: #262626;
@@ -257,10 +257,10 @@
   --color-shadow-lg: rgba(0, 0, 0, 0.5);
 
   /* ステータス色（ダークモード用に調整） */
-  --color-success: #34d399;
-  --color-warning: #fbbf24;
-  --color-error: #f87171;
-  --color-info: #60a5fa;
+  --color-success: #dddddd;
+  --color-warning: #cccccc;
+  --color-error: #eeeeee;
+  --color-info: #f5f5f5;
 }
 
 /* ========================================
@@ -281,9 +281,9 @@
     --color-text-inverse: #1a1a1a;
 
     /* アクセント色 */
-    --color-accent-primary: #60a5fa;
-    --color-accent-hover: #3b82f6;
-    --color-accent-active: #2563eb;
+    --color-accent-primary: #f5f5f5;
+    --color-accent-hover: #ffffff;
+    --color-accent-active: #eeeeee;
 
     /* ボーダー色 */
     --color-border-light: #262626;

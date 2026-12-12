@@ -27,26 +27,29 @@ function renderCard(thing: Thing, index: number): HTMLElement {
     card.className = 'thing panel';
     card.style.animationDelay = `${index * 60}ms`;
 
-    const id = String(index + 1).padStart(3, '0');
+    const id = String(index + 1).padStart(2, '0');
     const alt = esc(thing.alt ?? thing.name);
     const link = esc(thing.link);
     const loading = index === 0 ? ' fetchpriority="high"' : index < EAGER_CARDS ? '' : ' loading="lazy"';
 
     card.innerHTML = `
-        <div class="thing-photo">
-            <img src="${esc(thing.image)}" alt="${alt}"${loading} decoding="async">
+        <div class="mount">
+            <div class="thing-meta">
+                <span class="frame-id" aria-hidden="true">${id}</span>
+                <span class="thing-cat">${esc(thing.category.toUpperCase())}</span>
+                <span class="thing-id" aria-hidden="true">${id}A</span>
+            </div>
+            <div class="thing-photo">
+                <img src="${esc(thing.image)}" alt="${alt}"${loading} decoding="async">
+            </div>
         </div>
         <div class="thing-body">
-            <div class="thing-meta">
-                <span class="thing-cat">${esc(thing.category.toUpperCase())}</span>
-                <span class="thing-id">#${id}</span>
-            </div>
             <h2 class="thing-title"><a class="thing-name" href="${link}" target="_blank" rel="noopener">${esc(thing.name)}<span class="thing-name-arrow" aria-hidden="true"></span></a></h2>
             <p class="thing-note" lang="ja">${esc(thing.note)}</p>
             <div class="thing-link link-row">
-                <span class="link-icon">&#9654;</span>
+                <span class="link-icon" aria-hidden="true">&#9654;</span>
                 <span class="link-label">${esc(hostOf(thing.link))}</span>
-                <span class="link-arrow">&#x2197;</span>
+                <span class="link-arrow" aria-hidden="true">&#x2197;</span>
             </div>
         </div>
     `;

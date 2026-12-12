@@ -37,7 +37,7 @@ test('/things exposes photo alt text and gives each card one link and one Tab st
             await cards.last().waitFor();
             expect(await cards.count()).toBe(THINGS.length);
 
-            const headerLanguages = await page.locator('#exp-header .exp-label, #exp-header .exp-type, #exp-header .exp-btn, .things-head h1, .things-tag, #things-count')
+            const headerLanguages = await page.locator('#exp-header .exp-label, #exp-header .exp-type, #exp-header .exp-btn, .things-head h1, .things-sub .dx, #things-count')
                 .evaluateAll(labels => labels.map(label => label.closest('[lang]')?.getAttribute('lang')));
             expect(headerLanguages).toEqual(Array(8).fill('en'));
 
@@ -74,7 +74,7 @@ test('/things exposes photo alt text and gives each card one link and one Tab st
                 if (stop === tabStops[0]) break;
                 if (stop) tabStops.push(stop);
             }
-            expect(tabStops).toEqual(THINGS.map((thing, i) => `#${String(i + 1).padStart(3, '0')} ${thing.name}`));
+            expect(tabStops).toEqual(THINGS.map((thing, i) => `${String(i + 1).padStart(2, '0')}A ${thing.name}`));
 
             for (const i of [0, THINGS.length - 1]) {
                 const photo = cards.nth(i).locator('.thing-photo');

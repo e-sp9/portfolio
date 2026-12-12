@@ -76,11 +76,8 @@ const BLOGS = {
 } satisfies Record<string, Post[]>;
 
 /** How wide the build tells the browser the eyecatch is (`sizes` in blog/entrance.ts), by viewport */
-function promisedWidth(width: number, height: number): number {
-    if (width <= 768) return 0.4 * width - 18;
-    if (width <= 1000) return 98;
-    if (width >= 1441) return width / height >= 15 / 8 ? 414 : 273;
-    return 208;
+function promisedWidth(width: number): number {
+    return width <= 768 ? 0.4 * (width - 28) : Math.max(168, Math.min(328, width * 0.184));
 }
 
 const VIEWPORTS = [
@@ -205,16 +202,11 @@ test.each(VIEWPORTS)('with no post tagged, the newest post shows as a card with 
         expect(image!.fit).toBe('cover');
         expect(Math.abs(image!.width - (frame!.width - 2))).toBeLessThan(0.6);
         expect(Math.abs(image!.height - (frame!.height - 2))).toBeLessThan(0.6);
-        // As wide as the build tells the browser, or narrower: the picture it picks is never too small.
-        // In the sidebar, 4px more here: the room it keeps for its scrollbar, which this browser does not draw.
-        const promised = promisedWidth(viewport.width, viewport.height);
-        const scrollbar = viewport.width > 768 ? 4 : 0;
-        expect(frame!.width).toBeLessThanOrEqual(promised + scrollbar + 0.5);
+        expect(Math.abs(frame!.width - promisedWidth(viewport.width))).toBeLessThan(0.5);
         if (viewport.width > 768) {
             // Across the panel in the sidebar, the text below it
             expect(Math.abs(frame!.width - contentWidth)).toBeLessThan(0.6);
             expect(card!.text.top).toBeGreaterThanOrEqual(frame!.bottom);
-            if (viewport.width <= 1440) expect(frame!.width).toBe(promised + scrollbar);
         } else {
             // Beside the text on a phone, two fifths of the panel
             expect(Math.abs(frame!.width - contentWidth * 0.4)).toBeLessThan(0.6);
@@ -309,16 +301,16 @@ test.each([false, true])('the home picture and arrow are monochrome while the bl
             }
             return { filters, color: getComputedStyle(element, '::after').color };
         });
-        expect(arrow).toEqual({ filters: [], color: dark ? 'rgb(221, 221, 221)' : 'rgb(34, 34, 34)' });
+        expect(arrow).toEqual({ filters: ['grayscale(1)'], color: dark ? 'rgb(245, 245, 245)' : 'rgb(21, 21, 21)' });
 
         await page.goto(new URL('/blog', sites.newest.url).href);
         const accent = () => page.locator('body').evaluate(body => getComputedStyle(body).getPropertyValue('--accent').trim());
-        const blue = dark ? '#60a5fa' : '#3b82f6';
-        expect(await accent()).toBe(blue);
+        const neutral = dark ? '#f5f5f5' : '#151515';
+        expect(await accent()).toBe(neutral);
         // The sage green fixture has 23 levels between its strongest and weakest channels.
         expect(await colourSpread('.post:has([href="/blog/newest"]) .post-eyecatch img')).toBeGreaterThan(18);
         await page.goto(new URL('/blog/newest', sites.newest.url).href);
-        expect(await accent()).toBe(blue);
+        expect(await accent()).toBe(neutral);
         expect(await colourSpread('.article-eyecatch img')).toBeGreaterThan(18);
     } finally {
         await close();
@@ -330,7 +322,7 @@ test.each([false, true])('the category and the date of a card meet 4.5:1 on the 
     try {
         const { cards } = await measure(page);
         const panel = await page.locator('#writing').evaluate((element) => getComputedStyle(element).backgroundColor);
-        const ground = dark ? [10, 10, 10] : [245, 245, 245];
+        const ground = dark ? [10, 10, 10] : [244, 244, 244];
         const [red, green, blue, alpha] = panel.match(/[\d.]+/g)!.map(Number);
         const surface = [red!, green!, blue!].map((value, channel) => value * alpha! + ground[channel]! * (1 - alpha!));
         const light = (colour: number[]) => {

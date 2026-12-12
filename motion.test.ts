@@ -184,13 +184,13 @@ async function open(path: string, reducedMotion: 'reduce' | 'no-preference'): Pr
     return page;
 }
 
-test('the home grain stays still even with motion enabled, while the blog keeps its dither', async () => {
+test('the film grain stays still on the home and blog pages even with motion enabled', async () => {
     const page = await open('/', 'no-preference');
     try {
-        const dither = page.locator('#dither');
-        expect(await dither.evaluate(element => getComputedStyle(element).animationName)).toBe('none');
+        const grain = page.locator('.paper-grain');
+        expect(await grain.evaluate(element => getComputedStyle(element).animationName)).toBe('none');
         await page.goto(new URL('/blog', site.url).href);
-        expect(await dither.evaluate(element => getComputedStyle(element).animationName)).toBe('dither-drift');
+        expect(await grain.evaluate(element => getComputedStyle(element).animationName)).toBe('none');
     } finally {
         await page.close();
     }
@@ -403,13 +403,11 @@ describe('theme', () => {
         const page = await open('/', 'no-preference');
         try {
             await watchTransitions(page, 'body');
-            await watchTransitions(page, '#sidebar-l .panel');
+            await watchTransitions(page, '#sidebar-l .ph');
             await page.locator('#theme-toggle').click();
             expect(await runs(page, 'body', 'background-color')).toEqual([`background-color 300 ${QUINT}`]);
-            const panel = await runs(page, '#sidebar-l .panel', 'background-color');
-            expect(panel).toContain(`background-color 300 ${QUINT}`);
-            expect(panel.filter(run => run.startsWith('border-'))).not.toHaveLength(0);
-            expect(panel.filter(run => run.startsWith('border-')).every(run => run.endsWith(`300 ${QUINT}`))).toBe(true);
+            const rule = await runs(page, '#sidebar-l .ph', 'border-bottom-color');
+            expect(rule).toContain(`border-bottom-color 300 ${QUINT}`);
         } finally {
             await page.close();
         }

@@ -1,7 +1,7 @@
 // ─────────────────────────────────────────────────────────────────────────────
 // Blog pages — the list at /blog and one page per article at /blog/<id>.
-// Same shell as things.html (header, CRT overlays, virtual screen, footer),
-// written out as static HTML: these pages carry no script beyond the theme toggle.
+// Same shell as things.html (header, grain, main, footer),
+// written out as static HTML with a theme switch and client-side view counts.
 // ─────────────────────────────────────────────────────────────────────────────
 
 import { formatDate, type Frame, renderArticle, resized, WIDE_SCALE } from './article';
@@ -11,7 +11,7 @@ import type { LinkPreview } from './link-preview';
 import { PAGE_ICONS, renderFonts, renderPageShell } from '../page-shell';
 import type { MediaImage, Post } from './microcms';
 import { jsonLd } from '../discovery';
-import { blogPagePath, paginate, renderPagination } from './pagination';
+import { blogPagePath, paginate, POSTS_PER_PAGE, renderPagination } from './pagination';
 
 export const SITE_URL = 'https://e-sp9.dev';
 export const BLOG_TITLE = 'RYOTA KATADA / BLOG';
@@ -126,7 +126,11 @@ function eyecatch(image: MediaImage, frame: Frame, loading: string): string {
     return sources ? `<picture>${sources.source}<img ${attributes}></picture>` : `<img ${attributes}>`;
 }
 
-function card(post: Post, index: number): string {
+function frameMeta(post: Post, number: number): string {
+    return `<div class="post-meta"><span class="frame-id" aria-hidden="true">${pad(number)}</span>${meta(post)}</div>`;
+}
+
+function card(post: Post, index: number, number: number): string {
     // Cards fade in one after another, as on /things; past the first screens they stop waiting
     const delay = Math.min(index, 12) * 60;
     // The first eyecatch is the largest thing on the first screen, so it goes first
@@ -134,12 +138,14 @@ function card(post: Post, index: number): string {
     // A post without an eyecatch keeps the frame, so the cards in a row stay aligned
     const picture = post.eyecatch
         ? `<div class="post-eyecatch">${eyecatch(post.eyecatch, CARD, loading)}</div>`
-        : '<div class="post-eyecatch post-eyecatch-none" aria-hidden="true">NO SIGNAL</div>';
+        : '<div class="post-eyecatch post-eyecatch-none" aria-hidden="true">NO IMAGE</div>';
     const description = post.description && `<p class="post-desc">${esc(post.description)}</p>`;
     return `            <article class="post panel" style="animation-delay: ${delay}ms">
-                ${picture}
+                <div class="mount">
+                    ${frameMeta(post, number)}
+                    ${picture}
+                </div>
                 <div class="post-body">
-                    <div class="post-meta">${meta(post)}</div>
                     <h2 class="post-title"><a class="post-link" href="/blog/${post.id}">${esc(post.title)}${TITLE_ARROW}</a></h2>
                     ${description}
                     <div class="post-foot">
@@ -159,16 +165,16 @@ export function renderIndex(posts: Post[], page = 1): string {
         description: BLOG_DESCRIPTION,
         path: blogPagePath(page),
         main: `        <div class="blog-head">
-            <h1 class="ph"><span class="dot b"></span> BLOG</h1>
+            <h1 class="ph">BLOG</h1>
             <div class="blog-sub">
-                <span>STUFF I WROTE</span>
+                <span class="dx" aria-hidden="true"></span>
                 <span class="blog-count">${pad(posts.length)} POSTS</span>
                 <a class="blog-link" href="/blog/feed.xml">RSS</a>
             </div>
         </div>
 
         <div class="posts-grid">
-${pagination.items.map(card).join('\n')}
+${pagination.items.map((post, i) => card(post, i, (page - 1) * POSTS_PER_PAGE + i + 1)).join('\n')}
         </div>
         ${renderPagination(page, pagination.paths)}`,
     });
@@ -176,7 +182,7 @@ ${pagination.items.map(card).join('\n')}
 
 function neighbour(post: Post | undefined, rel: 'prev' | 'next'): string {
     if (!post) return '<span></span>';
-    const label = rel === 'prev' ? '&#9664; OLDER' : 'NEWER &#9654;';
+    const label = rel === 'prev' ? '<span aria-hidden="true">&#9664; </span>OLDER' : 'NEWER<span aria-hidden="true"> &#9654;</span>';
     return `<a class="article-nav-link panel" href="/blog/${post.id}" rel="${rel}">
                 <span class="article-nav-label">${label}</span>
                 <span class="article-nav-title">${esc(post.title)}</span>
@@ -189,11 +195,11 @@ function neighbour(post: Post | undefined, rel: 'prev' | 'next'): string {
  */
 const WORK_AND_HIRE = `<nav class="article-more" aria-label="Work and hire">
             <a class="article-more-link panel" href="/work">
-                <span class="article-more-label">WORK &rarr;</span>
+                <span class="article-more-label">WORK<span aria-hidden="true"> &rarr;</span></span>
                 <span class="article-more-desc">仕事の事例</span>
             </a>
             <a class="article-more-link panel" href="/hire">
-                <span class="article-more-label">HIRE &rarr;</span>
+                <span class="article-more-label">HIRE<span aria-hidden="true"> &rarr;</span></span>
                 <span class="article-more-desc">仕事の依頼窓口</span>
             </a>
         </nav>`;
@@ -255,14 +261,17 @@ export async function renderPost(posts: Post[], index: number, previews: Readonl
         main: `        <div class="blog-head">
             ${BACK_TO_LIST}
             <div class="blog-sub">
-                <span class="blog-count">POST ${pad(posts.length - index)} / ${pad(posts.length)}</span>
+                <span class="blog-count">POST ${pad(index + 1)} / ${pad(posts.length)}</span>
             </div>
         </div>
 
         <article class="article">${post.eyecatch ? `
-            <div class="article-eyecatch">${eyecatch(post.eyecatch, SHEET, 'fetchpriority="high"')}</div>` : ''}
+            <div class="mount article-cover">
+                ${frameMeta(post, index + 1)}
+                <div class="article-eyecatch">${eyecatch(post.eyecatch, SHEET, 'fetchpriority="high"')}</div>
+            </div>` : ''}
             <header class="article-head">
-                <div class="post-meta">${meta(post)}</div>
+                ${post.eyecatch ? '' : `<div class="post-meta">${meta(post)}</div>`}
                 <h1 class="article-title">${esc(post.title)}</h1>${sub && `
                 <div class="article-sub">${sub}</div>`}
             </header>

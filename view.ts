@@ -7,54 +7,14 @@ import type { ModelDef } from './models';
 // inside the frame through a whole turn.
 // ─────────────────────────────────────────────────────────────────────────────
 
-/** At this width and below the page stacks, the canvas on top (style.css: 70svh held upright, 60vh sideways) */
+/** At this width and below the page stacks, the canvas on top (home.css sizes the frame) */
 export const MOBILE_BP = 768;
-
-/**
- * At this height and below, the model is fitted to the room it has (fitToRoom),
- * as on mobile, in the desktop layout too: phones held sideways are wider than
- * MOBILE_BP, and the bands of the virtual screen leave them little height.
- */
-export const LOW_HEIGHT = 500;
 
 /** Camera per layout before a model's lookUp, looking at the origin */
 export const CAMERA: Record<'desktop' | 'mobile', { fov: number; position: [x: number, y: number, z: number] }> = {
     desktop: { fov: 24, position: [0, 0.5, 4.5] },
     mobile: { fov: 28, position: [0, 0.5, 4.8] },
 };
-
-/**
- * Share of the canvas height that the virtual screen's frame takes at 1440×900,
- * where the models are fitted (fit, sink). The bands above and below the frame
- * are fixed in px, so they take more of a shorter screen.
- */
-export const FRAME_SHARE = 1 - (72 + 72) / 900;
-
-/**
- * Camera zoom for a desktop canvas `height` px tall with a frame `frame` px tall:
- * on a screen where the frame takes less than FRAME_SHARE, the view shrinks by
- * as much, so the models are framed as at 1440×900.
- */
-export function frameZoom(height: number, frame: number) {
-    return Math.min(1, frame / height / FRAME_SHARE);
-}
-
-/**
- * Space (px) kept between the models and the spec window, which stands inside
- * the virtual screen on the desktop layout, just above the bottom band (style.css)
- */
-export const SPEC_GAP = 10;
-
-/**
- * Camera zoom and downward shift (px) for a desktop canvas `height` px tall
- * whose frame runs from `top` to `bottom` px: frameZoom for the frame's
- * height, the view centered on it. The frame ends SPEC_GAP above the spec
- * window, which stands in it above the bottom band, so the view rises by half
- * of what the window takes.
- */
-export function frameView(height: number, top: number, bottom: number) {
-    return { zoom: frameZoom(height, bottom - top), shift: (top + bottom - height) / 2 };
-}
 
 /** The model floats this high (less its sink) and bobs this far up and down */
 export const FLOAT = { height: 0.05, bob: 0.025, speed: 0.7 };
@@ -171,12 +131,7 @@ function reachFrom(distance: number, low: number, high: number) {
     };
 }
 
-/**
- * The part of the canvas a model has to itself, in px from the canvas's top:
- * below `top` (the header), above `bottom` (the spec window or the model
- * selector, whichever is higher, where they lie over the canvas)
- * and within `side` either way of the middle (the sidebars).
- */
+/** Bounds inside the film frame, in CSS pixels from the canvas origin. */
 export interface Room { top: number; bottom: number; side: number }
 
 /**
@@ -186,7 +141,7 @@ export interface Room { top: number; bottom: number; side: number }
  * vertices keep `edge` px from every side: the edge lines and their
  * antialiasing reach up to 1px past the vertices, and 1px stays clear.
  */
-export const ROOM = { width: 0.84, gap: 16, edge: 2 };
+export const ROOM = { width: 0.925, gap: 16, edge: 2 };
 
 /**
  * Camera zoom and downward shift (px) for a canvas `height` px tall seen
@@ -215,18 +170,6 @@ export function fitToRoom({ shown, tilted }: ModelReach, height: number, fov: nu
     const middle = (top + bottom) / 2;
     const centered = middle - height / 2 - zoom * focal * (shown.down - shown.up) / 2;
     return { zoom, shift: THREE.MathUtils.clamp(centered, lowest, highest) };
-}
-
-/**
- * The largest camera zoom at which a model of `reach` keeps clear of the
- * sidebars on a desktop canvas `height` px tall seen through `fov`, the
- * sidebars `side` px either way of its middle: as shown, its whole turn
- * ROOM.gap from them, and turned up or down as far as it goes, ROOM.edge
- * (for a model with clearSidebars).
- */
-export function sidebarZoom({ shown, tilted }: ModelReach, height: number, fov: number, side: number) {
-    const focal = height / 2 / Math.tan(THREE.MathUtils.degToRad(fov / 2));
-    return Math.min((side - ROOM.gap) / (focal * shown.side), (side - ROOM.edge) / (focal * tilted.side));
 }
 
 /** Centers `model` on the turntable and faces it to the camera. Returns the scale that gives it its fit. */

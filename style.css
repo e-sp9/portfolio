@@ -13,19 +13,20 @@
 }
 
 :root {
-    --bg: #f5f5f5;
-    --surface: #ffffff;
-    --grid-dot: #e0e0e0;
-    --border: #e5e5e5;
-    --border-hi: #d4d4d4;
-    --accent: #3b82f6;
-    --accent-hover: #2563eb;
-    --accent-active: #1d4ed8;
-    --accent-secondary: #6366f1;
-    --txt: #666666;
-    --txt-br: #1a1a1a;
+    --bg: #f4f4f4;
+    --surface: #fff;
+    --border: #bbb;
+    --border-hi: #999;
+    --accent: #151515;
+    --accent-hover: #000000;
+    --accent-active: #111111;
+    --accent-secondary: #444444;
+    --txt: #424242;
+    --txt-br: #0a0a0a;
     --val: #0a0a0a;
-    --dim: #999999;
+    --dim: #545454;
+    --sans: "Helvetica Neue", Arial, var(--font-ja);
+    --mono: "Share Tech Mono", Menlo, monospace;
     --fp: 'Share Tech Mono', 'Courier New', monospace;
     --fm: 'Share Tech Mono', 'Courier New', monospace;
     /* Header: the same, with a fallback as wide as Share Tech Mono (@font-face above) */
@@ -80,16 +81,16 @@ body.dark-mode,
 html.dark-init body {
     --bg: #0a0a0a;
     --surface: #1a1a1a;
-    --grid-dot: #1f1f1f;
-    --border: #262626;
-    --border-hi: #404040;
-    --accent: #60a5fa;
-    --accent-hover: #3b82f6;
-    --accent-secondary: #818cf8;
-    --txt: #a3a3a3;
+    --border: #474747;
+    --border-hi: #686868;
+    --accent: #f5f5f5;
+    --accent-hover: #fff;
+    --accent-active: #eee;
+    --accent-secondary: #dfdfdf;
+    --txt: #ccc;
     --txt-br: #f5f5f5;
     --val: #fafafa;
-    --dim: #737373;
+    --dim: #b2b2b2;
 }
 
 * {
@@ -108,9 +109,8 @@ body {
 
 /* Background lives on body only, so .dark-mode variables restyle it directly */
 body {
-    background:
-        radial-gradient(circle, var(--grid-dot) 1px, transparent 1px) 0 0 / 24px 24px,
-        var(--bg);
+    background: var(--bg);
+    isolation: isolate;
     transition: background-color var(--motion-theme) var(--ease-out-quint);
 }
 
@@ -124,39 +124,28 @@ html.dark-init body {
    ═══════════════════════════════════════════════════════════════════════════════ */
 
 #three-canvas {
-    position: fixed;
-    inset: 0;
-    width: 100% !important;
-    height: 100% !important;
+    width: 100%;
     display: block;
-    z-index: 0;
 }
 
-#scanlines {
+.paper-grain {
     position: fixed;
     inset: 0;
-    z-index: 100;
+    z-index: -1;
     pointer-events: none;
-    background: repeating-linear-gradient(0deg, transparent, transparent 3px,
-            rgba(0, 0, 0, 0.015) 3px, rgba(0, 0, 0, 0.015) 4px);
+    background-size: 480px;
+    opacity: .043;
 }
 
-#dither {
-    position: fixed;
-    inset: 0;
-    z-index: 99;
-    pointer-events: none;
-    background-image:
-        repeating-conic-gradient(rgba(128, 128, 128, 0.012) 0% 25%,
-            transparent 0% 50%);
-    background-size: 4px 4px;
-    mix-blend-mode: overlay;
-    animation: dither-drift 10s linear infinite;
+:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
 }
 
-@keyframes dither-drift {
-    to {
-        transform: translate(4px, 4px);
+@media (forced-colors: none) {
+    ::selection {
+        background: var(--txt-br);
+        color: var(--surface);
     }
 }
 
@@ -311,16 +300,14 @@ html.dark-init body {
    switch too: what loads the 3D may fail there. */
 #theme-toggle {
     --sw-u: var(--text-u);
-    --sw-body: #efece4;
-    --sw-gap: #8f8a7e;
-    --sw-mark: #bdb8ac;
-    /* Shades of the body: the plate lit at the upper left and in shade at the
-       lower right, its bevel, the rocker's face turned up, the gap round it */
-    --sw-plate-hi: #f4f2ec;
-    --sw-plate-lo: #dcd9d2;
-    --sw-plate-edge: #cbc9c2;
-    --sw-face: #f8f6f3;
-    --sw-ring: #bab6ac;
+    --sw-body: #ececec;
+    --sw-gap: #8a8a8a;
+    --sw-mark: #b8b8b8;
+    --sw-plate-hi: #f2f2f2;
+    --sw-plate-lo: #d9d9d9;
+    --sw-plate-edge: #c9c9c9;
+    --sw-face: #f6f6f6;
+    --sw-ring: #b6b6b6;
     position: relative;
     display: inline-flex;
     align-items: center;
@@ -573,20 +560,7 @@ body.dark-mode #theme-toggle .ts-visual::after {
 }
 
 /* ═══════════════════════════════════════════════════════════════════════════════
-   MODEL SPEC WINDOW
-   The selected model's year and hardware on one line, a quiet readout above the
-   selector (main.ts fills it; marquee.ts moves the line where it is cut). On the
-   desktop layout it stands inside the frame, just above its bottom line, and the
-   models keep clear of it (main.ts, view.ts SPEC_GAP); the band below keeps the
-   credit, the selector and the copyright as they were. On mobile it is in the page
-   under the selector (RESPONSIVE).
-
-   It takes no taps of its own (no click listener), so Chromium's touch adjustment
-   would hand a tap near its edge to the selector's buttons nearby, whose tap areas
-   reach 7px past their frames on touch screens (44px). It keeps more than a
-   fingertip (12px) away from them: 23px above them from 1001px, 14px from 769 to
-   1000px (where the band is 40px and the areas reach 4px above it), 15px below them
-   on mobile (model-spec.test.ts taps its corners).
+   SPEC WINDOW — the lower film edge, animated only when needed (marquee.ts).
    ═══════════════════════════════════════════════════════════════════════════════ */
 
 /* The edges fade where more of the line lies beyond them, in and out over --motion-out */
@@ -603,30 +577,9 @@ body.dark-mode #theme-toggle .ts-visual::after {
 }
 
 #model-spec {
-    /* Grow down into the gap above the selector. Keep the top edge in
-       place so the model has the same room (main.ts measures it). */
-    --spec-extra: 3px;
-    --spec-h: calc(18 * var(--text-u) + var(--spec-extra));
-    --spec-bottom: 9px;
-    position: fixed;
-    left: 50%;
-    bottom: calc(var(--vs-bottom) + var(--spec-bottom));
-    transform: translateX(-50%);
     z-index: 9;
     display: flex;
-    width: calc(340 * var(--text-u));
-    /* Within the strip between the sidebars, 12px clear of each */
-    max-width: calc(100vw - 2 * (var(--vs-left) + 6 * var(--space-u) + var(--sidebar-w) + 12px));
-    height: var(--spec-h);
-    font-family: var(--fp);
-    font-size: calc(13 * var(--text-u));
-    line-height: calc(var(--spec-h) - 2px);
-    letter-spacing: calc(1 * var(--text-u));
-    color: var(--txt);
-    background: var(--surface);
-    border: 1px solid var(--border);
     pointer-events: auto;
-    /* The theme changes it at once, its text and ground together, as the selector's buttons */
 }
 
 /* Without scripts it is not shown (index.html) */
@@ -715,51 +668,6 @@ body.dark-mode #theme-toggle .ts-visual::after {
     display: none;
 }
 
-#sidebar-l {
-    left: calc(var(--vs-left) + 6 * var(--space-u));
-}
-
-#sidebar-r {
-    /* Width of its scrollbar (below), added to the box so the panels keep their place */
-    --scrollbar-w: 0px;
-    right: calc(var(--vs-right) + 6 * var(--space-u) - var(--scrollbar-w));
-    width: calc(var(--sidebar-w) + var(--scrollbar-w));
-}
-
-/* The right sidebar (WORK, MAKING, WRITING, LINKS) is the longer one. Where it does not fit,
-   it scrolls with its scrollbar showing, so what is below is seen to be there.
-   The left sidebar keeps its hidden scrollbar. */
-@supports selector(::-webkit-scrollbar) {
-    /* Chrome and Safari: a thin bar in the gap between the panels and the frame. It is
-       always there, so the panels do not move; the thumb shows only when there is more. */
-    #sidebar-r {
-        --scrollbar-w: 4px;
-        overflow-y: scroll;
-        scrollbar-width: auto;
-    }
-
-    #sidebar-r::-webkit-scrollbar {
-        display: block;
-        width: 4px;
-    }
-
-    #sidebar-r::-webkit-scrollbar-thumb {
-        background: var(--dim);
-    }
-
-    #sidebar-r::-webkit-scrollbar-thumb:hover {
-        background: var(--txt);
-    }
-}
-
-@supports not selector(::-webkit-scrollbar) {
-    /* Firefox: its own thin scrollbar */
-    #sidebar-r {
-        scrollbar-width: thin;
-        scrollbar-color: var(--dim) transparent;
-    }
-}
-
 /* ═══════════════════════════════════════════════════════════════════════════════
    PANELS
    ═══════════════════════════════════════════════════════════════════════════════ */
@@ -813,38 +721,15 @@ body.dark-mode .panel:hover {
     gap: 4px;
 }
 
-.dot {
-    width: 4px;
-    height: 4px;
-    border-radius: 50%;
-    flex-shrink: 0;
-    animation: pulse 2.5s ease-in-out infinite;
-}
-
-#sidebar-l,
-#sidebar-r {
-    --accent-text: var(--accent-active);
-}
-
-body.dark-mode #sidebar-l,
-body.dark-mode #sidebar-r {
-    --accent-text: var(--accent);
-}
-
-.dot.g {
-    background: var(--accent-secondary);
-}
-
-.dot.b {
-    background: var(--accent);
-}
-
-.dot.a {
-    background: var(--accent-hover);
-}
-
-.dot.p {
-    background: var(--accent-secondary);
+/* The numbers are decoration, inside aria-hidden spans. */
+.number::before {
+    content: attr(data-number);
+    display: block;
+    font: 14px/21px var(--mono);
+    background: var(--val);
+    color: var(--bg);
+    padding: 0 6px;
+    letter-spacing: .05em;
 }
 
 .pc {
@@ -947,7 +832,7 @@ body.dark-mode #sidebar-r {
 }
 
 .project-name::after {
-    content: '\2192';
+    content: '\2192' / '';
     display: inline-block;
     margin-left: 4px;
     transition: transform var(--motion-move-out) var(--ease-out-quint);
@@ -994,7 +879,7 @@ body.dark-mode #sidebar-r {
 }
 
 .project-repo::after {
-    content: '\2192';
+    content: '\2192' / '';
     display: inline-block;
     margin-left: 4px;
     transition: transform var(--motion-move-out) var(--ease-out-quint);
@@ -1277,33 +1162,10 @@ body.dark-mode #sidebar-r {
     }
 }
 
-@keyframes pulse {
-
-    0%,
-    100% {
-        opacity: 1;
-    }
-
-    50% {
-        opacity: 0.35;
-    }
-}
-
 @media (prefers-reduced-motion: reduce) {
-    #dither,
-    .dot,
     .loader-text,
     #model-label.loading {
         animation: none;
-    }
-
-    /* No marquee (marquee.ts): the line wraps in the window, two lines for each model
-       (models.test.ts), the window as wide as with motion. On the desktop layout it
-       grows up, and the models keep clear of it (main.ts measures it). */
-    #model-spec {
-        height: auto;
-        /* Share the extra height between the two lines. */
-        line-height: calc(var(--spec-h) - 2px - var(--spec-extra) / 2);
     }
 
     .spec-text {
@@ -1347,27 +1209,6 @@ body.dark-mode #sidebar-r {
         --fit-space: 240;
         --space-u: clamp(1px, 1px + (100vh - var(--fit-fixed)
                     - var(--fit-lines) * var(--text-u)) / var(--fit-space), var(--space-u-max));
-        /* Wider by the extra panel padding, so the text column keeps its measure */
-        --sidebar-w: calc(230 * var(--text-u) + 20 * (var(--space-u) - 1px));
-
-        /* Frame: at least its width on a 1440px screen, at most the screen
-           minus the gutters, otherwise model strip + both sidebars. */
-        --frame-gutter: 64px;
-        --frame-w-base: 1312px;
-        --model-clear: 84vh;
-        --sidebar-inset: calc(6 * var(--space-u));
-        --frame-w: min(100vw - 2 * var(--frame-gutter),
-                max(var(--frame-w-base),
-                    var(--model-clear) + 2 * (var(--sidebar-w) + var(--sidebar-inset))));
-        --vs-left: calc((100vw - var(--frame-w)) / 2);
-        --vs-right: calc((100vw - var(--frame-w)) / 2);
-    }
-
-    /* Line spacing opens up with the space unit (1.4 at the base). Top page
-       only: .link-label is on /things, /hire and the 404 page too. */
-    body:not(.things-page):not(.blog-page):not(.work-page):not(.hire-page):not(.not-found-page) :is(.skill-name, .career-year, .career-role, .career-company,
-        .project-desc, .project-tech, .work-name, .work-desc, .writing-title, .writing-meta, .link-label) {
-        line-height: calc(1.4em + 2 * (var(--space-u) - 1px));
     }
 }
 
@@ -1376,7 +1217,6 @@ body.dark-mode #sidebar-r {
    as on mobile), CAREER with the year beside the role. --- */
 @media (min-width: 1441px) and (min-aspect-ratio: 15/8) {
     body {
-        --sidebar-w: calc(340 * var(--text-u) + 20 * (var(--space-u) - 1px));
         --fit-fixed: 348px;
         --fit-lines: 558;
         --fit-space: 228;
@@ -1431,30 +1271,6 @@ body.dark-mode #sidebar-r {
 }
 
 @media (max-width: 1000px) {
-    :root {
-        --vs-top: 40px;
-        --vs-left: 16px;
-        --vs-right: 16px;
-        --vs-bottom: 40px;
-    }
-
-    #sidebar-l,
-    #sidebar-r {
-        width: 120px;
-    }
-
-    #sidebar-r {
-        width: calc(120px + var(--scrollbar-w));
-    }
-
-    /* Higher above the band, whose buttons' tap areas reach 4px above it on touch
-       screens; between the sidebars (120px, 6px in from the frame) */
-    #model-spec {
-        --spec-extra: 2px;
-        --spec-bottom: 18px;
-        max-width: calc(100vw - 2 * (var(--vs-left) + 6px + 120px + 12px));
-    }
-
     .ph {
         font-size: 16px;
         /* At this size a heading is text of the body's size, so in the sidebars it takes the
@@ -1581,22 +1397,9 @@ body.dark-mode #sidebar-r {
         height: auto;
     }
 
-    #three-canvas {
-        position: relative !important;
-        width: 100% !important;
-        height: 60vh !important;
-        inset: auto;
-    }
-
     #loader {
         position: absolute;
         top: 30vh;
-    }
-
-    #scanlines,
-    #dither {
-        position: absolute;
-        height: 60vh;
     }
 
     #overlay {
@@ -1614,34 +1417,6 @@ body.dark-mode #sidebar-r {
         z-index: 100;
     }
 
-    #virtual-screen {
-        display: none;
-    }
-
-    /* --- Model selector: sits right below the canvas --- */
-    #model-selector {
-        position: static;
-        transform: none;
-        height: auto;
-        justify-content: center;
-        padding: 14px 0 2px;
-        pointer-events: auto;
-    }
-
-    #model-label {
-        font-size: 13px;
-    }
-
-    /* --- Spec window: in the page below the selector, 15px clear of the buttons' 44px
-       tap areas (they reach 5px past the selector) --- */
-    #model-spec {
-        --spec-extra: 3px;
-        position: static;
-        transform: none;
-        margin: 20px auto 0;
-        max-width: calc(100% - 32px);
-    }
-
     /* --- Sidebars: use display:contents so children flow into grid --- */
     #sidebar-l,
     #sidebar-r {
@@ -1656,18 +1431,6 @@ body.dark-mode #sidebar-r {
         grid-template-columns: 1fr 1fr;
         gap: 8px;
         padding: 12px 8px;
-    }
-
-    /* --- Floating panels (SKILLS & LINKS) --- */
-    #sidebar-l .panel:first-child,
-    #sidebar-r .panel:last-child {
-        position: relative;
-        padding: 10px;
-        background: rgba(255, 255, 255, 0.7);
-        backdrop-filter: blur(12px);
-        -webkit-backdrop-filter: blur(12px);
-        box-shadow: 0 4px 16px rgba(0, 0, 0, 0.08);
-        animation: fadeSlideIn var(--motion-enter) var(--ease-out-quint) backwards;
     }
 
     /* SKILLS panel order */
@@ -1859,33 +1622,6 @@ body.dark-mode #sidebar-r {
         white-space: nowrap;
     }
 
-    /* --- Dark mode for floating panels --- */
-    body.dark-mode #sidebar-l .panel:first-child,
-    body.dark-mode #sidebar-r .panel:last-child {
-        background: rgba(26, 26, 26, 0.7);
-        box-shadow: 0 4px 16px rgba(0, 0, 0, 0.4);
-    }
-}
-
-/* Held upright, the canvas takes 70% of the height with the browser bars showing.
-   The svh unit keeps it steady while the bars come and go; vh is the fallback.
-   Sideways it keeps 60vh (above). */
-@media (max-width: 768px) and (orientation: portrait) {
-    #three-canvas {
-        height: 70vh !important;
-        height: 70svh !important;
-    }
-
-    #loader {
-        top: 35vh;
-        top: 35svh;
-    }
-
-    #scanlines,
-    #dither {
-        height: 70vh;
-        height: 70svh;
-    }
 }
 
 @media (max-width: 768px), (pointer: coarse) {
@@ -1915,15 +1651,6 @@ body.dark-mode #sidebar-r {
         width: 44px;
         height: 44px;
         transform: translate(-50%, -50%);
-    }
-}
-
-/* From 769 to 1000px the footer is 40px tall, so the 44px tap area would run 2px past
-   the bottom of the screen: lift it by the difference. Not written (width > 768px): the
-   build turns that into (min-width: 768.001px), which Chromium and WebKit match at 768px. */
-@media (pointer: coarse) and (not (max-width: 768px)) {
-    .model-btn::after {
-        margin-top: min(0px, (var(--vs-bottom) - 44px) / 2);
     }
 }
 
@@ -1983,7 +1710,7 @@ body.dark-mode #sidebar-r {
         display: none !important;
     }
 
-    body:is(.blog-page, .hire-page, .work-page, .things-page, .not-found-page) :is(#scanlines, #dither) {
+    .paper-grain, .dx, #theme-toggle {
         display: none;
     }
 
@@ -2009,12 +1736,94 @@ body.dark-mode #sidebar-r {
         --grid-dot: transparent;
         --border: #e5e5e5;
         --border-hi: #d4d4d4;
+        --accent-active: #111;
         --accent: var(--accent-active);
         --accent-hover: var(--accent);
-        --accent-secondary: #4338ca;
+        --accent-secondary: #363636;
         --txt: #404040;
-        --txt-br: #1a1a1a;
+        --txt-br: #0a0a0a;
         --val: #0a0a0a;
         --dim: #666;
+    }
+}
+
+/* Contact sheet — the margins and type stay neutral in either theme. */
+@media screen {
+    html:root {
+        --vs-left: clamp(22px,3.125vw,88px);
+        --vs-right: var(--vs-left);
+        --vs-top: 88px;
+        --vs-bottom: 55px;
+        --sidebar-w: clamp(168px,18.4vw,328px);
+        -webkit-tap-highlight-color: #8884;
+    }
+    #exp-header {
+        height:var(--vs-top);
+        left:0;right:0;
+        padding:0 var(--vs-left);
+        background:var(--bg);
+    }
+    #exp-header .exp-label {
+        display:flex;
+        align-items:center;
+        gap:13px;
+        font: bold clamp(22px,2.45vw,46px)/1 var(--sans);
+        letter-spacing:-.038em;word-spacing:.04em;
+        white-space:nowrap;
+    }
+    .exp-label::before {
+        content:"";
+        width:1.02em;
+        height:.82em;
+        background:linear-gradient(90deg,currentColor 24%,transparent 24% 38%,currentColor 38% 62%,transparent 62% 76%,currentColor 76%);
+        transform:skewX(-18deg);
+        margin:0 .12em;
+    }
+    #exp-header .exp-sep { display:none }
+    #exp-header .exp-type {
+        margin-left:10px;
+        border-left:1px solid var(--border-hi);
+        padding:3px 0 3px 17px;
+        font: 14px/1 var(--mono);
+        letter-spacing:.1em;
+        color:var(--txt);
+    }
+    #exp-header .exp-right { gap:24px }
+    #exp-header a.exp-btn {
+        color:var(--val);
+        background:none;
+        border:none;
+        padding:10px 0;
+        font: bold 14px/1 var(--sans);
+        letter-spacing:-.02em;
+        backdrop-filter:none;
+    }
+    #exp-header a.exp-btn:hover { color:var(--txt); text-decoration:underline; text-underline-offset:5px }
+    #exp-header #theme-toggle { filter:grayscale(1); order:1 }
+    #theme-toggle .ts-visual { box-shadow:0 0 0 1px var(--border-hi) }
+    #exp-footer :is(.ef-copy,.ef-credit) {
+        font: 12px/1 var(--mono);
+        letter-spacing:.07em;
+        text-transform:uppercase;
+    }
+    .frame-id { display:flex;align-items:center;gap:9px; }
+    .frame-id::before {
+        content:"";
+        border:5px solid transparent;
+        border-right:none;
+        border-left:9px solid currentColor;
+    }
+    .dx {
+        display:inline-block;
+        width:72px;
+        height:12px;
+        background:repeating-linear-gradient(90deg,currentColor 0 1px,transparent 1px 3px,currentColor 3px 6px,transparent 6px 8px,currentColor 8px 10px,transparent 10px 14px,currentColor 14px 15px,transparent 15px 17px);
+    }
+    @media (max-width:768px) {
+        html:root { --vs-left:14px; --vs-top:64px }
+        #exp-header .exp-label { font-size:clamp(15px,5vw,24px);gap:7px }
+        #exp-header .exp-right { gap:clamp(10px,3.6vw,20px) }
+        #exp-header a.exp-btn { font-size:12px; min-width:auto }
+        #exp-header #theme-toggle { height:27px; --sw-u:.75px }
     }
 }

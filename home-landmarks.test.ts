@@ -9,7 +9,10 @@ test('homepage has a main landmark and an ordered heading hierarchy', async () =
         const page = await browser.newPage();
         await page.route('**/*.js', route => route.abort());
         await page.goto(server.url.href, { waitUntil: 'networkidle' });
+        expect(await page.getByRole('banner').count()).toBe(1);
+        expect(await page.getByRole('navigation', { name: 'Main' }).count()).toBe(1);
         expect(await page.getByRole('main').count()).toBe(1);
+        expect(await page.getByRole('contentinfo').count()).toBe(1);
         for (const id of ['model-prev', 'model-next', 'model-count']) {
             expect(await page.locator(`#${id}`).isVisible()).toBe(false);
         }

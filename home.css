@@ -1,63 +1,7 @@
 @import "./style.css";
 
-/* Keep both layers behind the transparent canvas. They already follow its
-   height, including when the mobile layout scrolls past it. */
-#scanlines {
-    z-index: 0;
-    background:
-        radial-gradient(ellipse 30% 32% at 45% 46%, #fffc, transparent),
-        radial-gradient(ellipse 31% 26% at 63% 54%, #0002, transparent),
-        radial-gradient(ellipse 55% 50%, #0002, transparent);
-}
-
-body.dark-mode #scanlines {
-    background:
-        radial-gradient(ellipse 35% 40% at 39% 38%, #ffffff38, transparent),
-        radial-gradient(ellipse 30% 34% at 62% 53%, #ffffff22, transparent);
-}
-
-/* One small, static greyscale tile. Fade it out before the sidebars,
-   header and spec, leaving most of the paper clear. */
-#dither {
-    z-index: 0;
-    animation: none;
-    mix-blend-mode: normal;
-    background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='128' height='128'%3E%3Cfilter id='n' color-interpolation-filters='sRGB'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.85' stitchTiles='stitch'/%3E%3CfeColorMatrix type='saturate' values='0'/%3E%3C/filter%3E%3Cpath filter='url(%23n)' opacity='.26' d='M0 0h128v128H0z'/%3E%3C/svg%3E");
-    mask-image:
-        radial-gradient(ellipse 22% 29% at 38% 36%, black, transparent),
-        radial-gradient(ellipse 21% 21% at 64% 55%, #000c, transparent);
-}
-
-@media (max-width: 768px) {
-    #dither {
-        mask-image:
-            radial-gradient(ellipse 55% 29% at 20% 36%, black, transparent),
-            radial-gradient(ellipse 48% 24% at 82% 56%, #000c, transparent);
-    }
-}
-
 .writing-pick-image img {
     filter: grayscale(1);
-}
-
-/* The shared pages keep their blues. On the home page, distinguish links
-   with arrows, underlines and a visible keyboard focus ring. */
-:root {
-    --accent: #343434;
-    --accent-hover: #111;
-    --accent-active: #222;
-    --accent-secondary: #595959;
-    --dim: #686868;
-    -webkit-tap-highlight-color: #80808040;
-}
-
-body.dark-mode,
-html.dark-init body {
-    --accent: #ddd;
-    --accent-hover: #fff;
-    --accent-active: #eee;
-    --accent-secondary: #bcbcbc;
-    --dim: #989898;
 }
 
 a {
@@ -70,33 +14,480 @@ a:is(:hover, :active, :focus-visible) :is(.link-label, .work-name, .writing-titl
     text-underline-offset: 0.15em;
 }
 
-/* Scrollable sidebars can receive keyboard focus too. */
-:focus-visible,
-#model-spec:focus-visible {
-    outline: 2px solid var(--accent);
-    outline-offset: 2px;
-}
-
 /* Leave room for the outline of a link at the edge of a panel. */
 .panel :is(.ph, .pc):focus-within {
     overflow: visible;
 }
 
-@media (forced-colors: none) {
-    ::selection {
-        background: var(--txt-br);
-        color: var(--surface);
+@media screen {
+    body {
+        --rail: calc(var(--vs-left) + var(--sidebar-w) + clamp(15px, 1.9vw, 36px));
+        --lip: 9px;
+        --edge: 32px;
+        --band: 42px;
+        --caption: clamp(66px, 11vh, 124px);
+        --photo: calc(100dvh - var(--vs-top) - var(--vs-bottom) - var(--band) - var(--edge));
+        --cap-ink: #101010;
+    }
+    body.dark-mode {
+        --cap-ink: #fff;
+    }
+    .plate,
+    #virtual-screen,
+    #model-selector,
+    #model-spec {
+        position: fixed;
+        left: var(--rail);
+        right: var(--rail);
+        transform: none;
+        width: auto;
+        max-width: none;
+        margin: 0;
+    }
+    .plate {
+        top: var(--vs-top);
+        height: calc(var(--photo) + var(--edge) + var(--band));
+        background: #060606;
+        isolation: isolate;
+        padding-inline: var(--lip);
+    }
+    .dark-mode .plate {
+        box-shadow: 0 0 0 1px #393939;
+    }
+    .edge {
+        height: var(--edge);
+        display: flex;
+        align-items: center;
+        gap: 24px;
+        color: #eee;
+        font: 13px/1 var(--mono);
+        letter-spacing: 0.13em;
+        padding: 0 6px;
+    }
+    .edge .dx {
+        margin-left: auto;
+    }
+    /* The photographic ground is composited once, below the transparent model.
+       Overlay preserves solid blacks and whites and peaks at middle grey. */
+    .plate .photo-ground {
+        position: absolute;
+        inset: var(--edge) var(--lip) auto;
+        height: var(--photo);
+        pointer-events: none;
+        z-index: 0;
+        isolation: isolate;
+        background:
+            radial-gradient(ellipse 78% 70% at 33% 31%, #fff 0%, #f5f5f5 28%, transparent 75%),
+            linear-gradient(158deg, #848484, #bcbcbc 57%, #fafafa 94%);
+    }
+    .dark-mode .plate .photo-ground {
+        background: radial-gradient(
+            ellipse 85% 65% at 29% 34%,
+            #a8a8a8 0%,
+            #777 28%,
+            #303030 55%,
+            #0d0d0d 80%,
+            #050505
+        );
+    }
+    .plate .photo-ground::before {
+        content: "";
+        position: absolute;
+        inset: 0;
+        background-image: var(--grain);
+        mix-blend-mode: overlay;
+        opacity: 0.39;
+        mask-image: radial-gradient(ellipse 52% 44% at 49% 44%, #0004, #0009 62%, #000);
+    }
+    .plate #three-canvas {
+        position: relative;
+        inset: auto;
+        top: calc(var(--caption) * 0.33);
+        height: calc(var(--photo) - var(--caption) * 0.66);
+        filter: grayscale(1);
+        cursor: grab;
+    }
+    #three-canvas:active {
+        cursor: grabbing;
+    }
+    #virtual-screen {
+        display: block;
+        top: calc(var(--vs-top) + var(--edge) + 14px);
+        left: calc(var(--rail) + var(--lip) + 14px);
+        right: calc(var(--rail) + var(--lip) + 14px);
+        bottom: calc(var(--vs-bottom) + var(--band) + 14px);
+        border: 0;
+        color: var(--cap-ink);
+    }
+    #virtual-screen i {
+        position: absolute;
+        width: 12px;
+        height: 12px;
+        border: solid currentColor;
+    }
+    #virtual-screen i:nth-child(1) {
+        left: 0;
+        top: 0;
+        border-width: 2px 0 0 2px;
+    }
+    #virtual-screen i:nth-child(2) {
+        right: 0;
+        top: 0;
+        border-width: 2px 2px 0 0;
+    }
+    #virtual-screen i:nth-child(3) {
+        left: 0;
+        bottom: 0;
+        border-width: 0 0 2px 2px;
+    }
+    #virtual-screen i:nth-child(4) {
+        right: 0;
+        bottom: 0;
+        border-width: 0 2px 2px 0;
+    }
+    #model-selector {
+        pointer-events: none;
+        bottom: calc(var(--vs-bottom) + var(--band) + 30px);
+        height: auto;
+        padding: 0;
+        padding-inline: clamp(38px, 3.5vw, 66px);
+        display: flex;
+        justify-content: space-between;
+        align-items: flex-end;
+        color: var(--cap-ink);
+    }
+    .model-btn > span {
+        pointer-events: none;
+    }
+    .model-info {
+        flex-direction: column;
+        gap: 7px;
+        min-width: 0;
+    }
+    #model-label {
+        font: bold min(5.5vw, 9vh) / 0.86 var(--sans);
+        color: inherit;
+        letter-spacing: -0.041em;
+    }
+    #model-kind {
+        font: 14px/1 var(--mono);
+        letter-spacing: 0.21em;
+        padding-left: 3px;
+    }
+    #model-selector:has(#model-count:not([hidden])) .rotate-note {
+        display: none;
+    }
+    #model-label.message,
+    #model-selector:has(#model-count:not([hidden])) #model-label {
+        font: bold clamp(16px, 2vw, 26px) / 1.15 var(--sans);
+        color: var(--cap-ink);
+    }
+    .rotate-note {
+        font: 12px/1 var(--mono);
+        letter-spacing: 0.06em;
+        display: flex;
+        gap: 10px;
+        align-items: center;
+    }
+    #model-spec {
+        --spec-h: var(--band);
+        height: var(--band);
+        bottom: var(--vs-bottom);
+        border: 0;
+        color: #fff;
+        background: #060606;
+        padding: 0 14px;
+        font: 13px / var(--band) var(--mono);
+        letter-spacing: 0.12em;
+        align-items: center;
+        gap: 8px;
+    }
+    .spec-tag {
+        background: #f7f7f7;
+        color: #070707;
+        border: 0;
+        line-height: 20px;
+        padding: 0 8px;
+    }
+    .spec-text {
+        padding-inline: 6px;
+    }
+    .spec-item {
+        margin: 0 0.28em;
+    }
+    .wedge {
+        flex: none;
+        width: 76px;
+        height: 10px;
+        background: linear-gradient(90deg, #333 20%, #666 20% 40%, #999 40% 60%, #ccc 60% 80%, white 80%);
+    }
+    #sidebar-l,
+    #sidebar-r {
+        top: var(--vs-top);
+        bottom: var(--vs-bottom);
+        gap: 24px;
+        width: var(--sidebar-w);
+    }
+    #sidebar-l {
+        left: var(--vs-left);
+    }
+    #sidebar-r {
+        right: var(--vs-right);
+        scrollbar-width: none;
+    }
+    #sidebar-r::-webkit-scrollbar {
+        display: none;
+    }
+    @media (min-width: 769px) {
+        #sidebar-r:not(:focus-within) {
+            mask-image: linear-gradient(#000 calc(100% - 30px), transparent);
+        }
+        /* The scrollport clips outside its box. Leave 4px around links for the focus ring. */
+        #sidebar-l,
+        #sidebar-r {
+            top: calc(var(--vs-top) - 4px);
+            bottom: calc(var(--vs-bottom) - 4px);
+            padding: 4px;
+            width: calc(var(--sidebar-w) + 8px);
+        }
+        #sidebar-l {
+            left: calc(var(--vs-left) - 4px);
+        }
+        #sidebar-r {
+            right: calc(var(--vs-right) - 4px);
+            padding-bottom: 34px;
+        }
+    }
+    #overlay .mobile-content .panel {
+        padding: 0;
+        background: transparent;
+        border: 0;
+        box-shadow: none;
+        backdrop-filter: none;
+        transform: none;
+    }
+    #overlay .mobile-content .ph {
+        padding: 0 0 8px;
+        margin: 0 0 11px;
+        font: bold 18px/1 var(--sans);
+        letter-spacing: -0.035em;
+        border-bottom: 2px solid var(--txt-br);
+        transition: border-color var(--motion-theme) var(--ease-out-quint);
+        gap: 9px;
+        color: var(--txt-br);
+    }
+    .mobile-content .panel {
+        filter: grayscale(1);
+        overflow: visible;
+    }
+    #model-spec:focus-visible {
+        outline: 2px solid white;
+        outline-offset: -3px;
+    }
+    .mobile-content .ph-link {
+        margin-left: auto;
+        font-size: 13px;
+    }
+    .mobile-content .pc {
+        font-size: 14px;
+    }
+    .mobile-content .skill-row {
+        margin-bottom: 5px;
+    }
+    .skill-name {
+        font: 14px/1.34 var(--mono);
+        color: var(--val);
+        min-width: 8.6em;
+    }
+    .skill-bar {
+        height: 7px;
+        background: var(--border);
+        mask-image: repeating-linear-gradient(90deg, #000 0 4px, transparent 4px 6px);
+    }
+    .skill-fill {
+        background: var(--val);
+    }
+    .career-entry {
+        padding: 0 0 8px;
+        margin: 0 0 8px;
+        border: 0;
+        border-bottom: 1px solid var(--border);
+    }
+    .career-year {
+        font: 13px/1.2 var(--mono);
+        color: var(--txt);
+    }
+    .career-role {
+        font: bold 14px/1.45 var(--sans);
+        letter-spacing: -0.015em;
+    }
+    .career-company {
+        font: 13px/1.3 var(--sans);
+    }
+    @media (min-width: 1100px) {
+        .career-entry {
+            display: grid;
+            grid-template-columns: auto 1fr;
+            gap: 1px 0;
+        }
+        .career-year {
+            letter-spacing: 0.03em;
+        }
+        .career-company {
+            grid-area: 1/2;
+            text-align: right;
+        }
+        .career-role {
+            grid-column: 1/-1;
+        }
+    }
+    .mobile-content :is(.work-name, .project-name, .writing-title) {
+        font: bold 14px/1.5 var(--sans);
+        letter-spacing: 0;
+    }
+    .mobile-content :is(.work-desc, .project-desc) {
+        font: 13px/1.6 var(--sans);
+        color: var(--txt);
+        margin-top: 5px;
+    }
+    .mobile-content :is(.project-tech, .project-repo) {
+        font: 12px/1.3 var(--mono);
+        letter-spacing: 0.02em;
+    }
+    .mobile-content :is(.work-entry, .project-entry) {
+        padding-bottom: 12px;
+        margin-bottom: 12px;
+    }
+    .mobile-content :is(.work-entry, .project-entry):last-child {
+        padding-bottom: 0;
+        margin-bottom: 0;
+    }
+    @media (max-width: 1000px) {
+        .wedge {
+            width: 35px;
+            height: 8px;
+        }
+        .rotate-note {
+            font-size: 0;
+            gap: 0;
+        }
+    }
+    @media (max-width: 768px) {
+        body {
+            --rail: var(--vs-left);
+            --edge: 28px;
+            --lip: 6px;
+            --band: 38px;
+            --photo: clamp(300px, 49svh, 530px);
+            --caption: 78px;
+        }
+        .plate {
+            position: relative;
+            left: auto;
+            right: auto;
+            top: auto;
+            margin: var(--vs-top) var(--rail) 0;
+        }
+        .edge {
+            font-size: 11px;
+            gap: 16px;
+        }
+        #virtual-screen {
+            position: absolute;
+            bottom: auto;
+            top: calc(10px - var(--photo) - var(--band));
+            height: calc(var(--photo) - 20px);
+            left: calc(var(--rail) + 16px);
+            right: calc(var(--rail) + 16px);
+        }
+        #model-selector {
+            position: absolute;
+            top: calc(-1 * var(--band) - 22px);
+            bottom: auto;
+            transform: translateY(-100%);
+            padding: 0 30px;
+        }
+        #model-label {
+            font-size: clamp(40px, 12vw, 58px);
+        }
+        #model-kind {
+            font-size: 11px;
+        }
+        .rotate-note {
+            font-size: 11px;
+            flex-direction: column;
+            gap: 6px;
+        }
+        #model-spec {
+            position: absolute;
+            top: calc(-1 * var(--band));
+            bottom: auto;
+            padding-inline: 9px;
+            gap: 2px;
+            letter-spacing: 0.04em;
+        }
+        .spec-tag {
+            padding: 0 5px;
+        }
+        .mobile-content {
+            padding: 24px var(--rail);
+            gap: 24px 16px;
+        }
+        #overlay .mobile-content .ph {
+            font-size: 17px;
+        }
+        .mobile-content .pc {
+            padding: 0;
+        }
+        .mobile-content .skill-name {
+            min-width: 0;
+        }
+        .mobile-content .skill-bar {
+            height: 5px;
+        }
+        .mobile-content :is(.work-name, .project-name) {
+            font-size: 15px;
+        }
+        .mobile-content .work-desc {
+            font-size: 14px;
+        }
+    }
+    @media (min-width: 769px) and (max-height: 590px) {
+        html:root {
+            --vs-top: 60px;
+            --vs-bottom: 36px;
+        }
+        #model-selector {
+            bottom: calc(var(--vs-bottom) + var(--band) + 22px);
+        }
+        #model-label {
+            font-size: 28px;
+        }
+        #model-kind,
+        .rotate-note {
+            display: none;
+        }
     }
 }
 
-/* Light switch before WebGL starts and when it is unavailable. */
-#theme-toggle {
-    --sw-body: #ececec;
-    --sw-gap: #8a8a8a;
-    --sw-mark: #b8b8b8;
-    --sw-plate-hi: #f2f2f2;
-    --sw-plate-lo: #d9d9d9;
-    --sw-plate-edge: #c9c9c9;
-    --sw-face: #f6f6f6;
-    --sw-ring: #b6b6b6;
+@media screen and (prefers-reduced-motion: reduce) {
+    #model-spec {
+        line-height: 16px;
+        letter-spacing: 0.05em;
+    }
+    .spec-window {
+        overflow: visible;
+    }
+    .spec-text {
+        padding-inline: 0;
+        max-width: 100%;
+    }
+    @media (max-width: 480px), (min-width: 769px) and (max-width: 1050px) {
+        body {
+            --band: 54px;
+        }
+    }
+    .spec-item {
+        margin: 0;
+    }
 }
