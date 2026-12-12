@@ -26,8 +26,8 @@ const textU = (w: number, h: number) => w <= 1440 ? 1 : Math.max(1, Math.min(1 +
 
 /**
  * How far above the bottom of the screen the models end: at the spec window's top,
- * which stands in the frame above the band (style.css --spec-bottom, 12px from 1001px
- * and 20px from 769 to 1000px; --spec-h 18 × --text-u), less SPEC_GAP where framed by frameView.
+ * above the band by --spec-bottom + --spec-h (style.css). The extra 3px of height
+ * (2px at 769–1000px) come out of the bottom gap, preserving this sum.
  */
 const bottomBand = (w: number, h: number, band: number, gap = SPEC_GAP) => band + (w > 1000 ? 12 : 20) + 18 * textU(w, h) + gap;
 
@@ -53,11 +53,11 @@ const PHONES = ROOMED.filter(({ w }) => w >= 375 && w <= 430);
 
 test('frameView centers the view on the frame: unshifted between bands as tall as each other, raised by half of what the spec window takes', () => {
     expect(frameView(900, 72, 828)).toEqual({ zoom: frameZoom(900, 756), shift: 0 });
-    // 1440×900: the window's top 102px above the bottom (72 + 12 + 18), the frame SPEC_GAP above it
+    // 1440×900: the window's top 102px above the bottom (72 + 9 + 21), the frame SPEC_GAP above it
     const at1440 = frameView(900, 72, 900 - 102 - SPEC_GAP);
     expect(at1440.zoom).toBeCloseTo(716 / 900 / FRAME_SHARE, 12);
     expect(at1440.shift).toBe(-20);
-    // 1000×700: 78px (40 + 20 + 18)
+    // 1000×700: 78px (40 + 18 + 20)
     const at1000 = frameView(700, 40, 700 - 78 - SPEC_GAP);
     expect(at1000.zoom).toBeCloseTo(572 / 700 / FRAME_SHARE, 12);
     expect(at1000.shift).toBe(-24);

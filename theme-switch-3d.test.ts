@@ -9,6 +9,19 @@ function facePoint(rocker: THREE.Object3D, y: number): THREE.Vector3 {
 }
 
 describe('wall switch', () => {
+    test('only the home switch uses a neutral light palette, including after a flip', () => {
+        const home = buildSwitch(true);
+        const other = buildSwitch();
+        const colors = (model: ReturnType<typeof buildSwitch>, dark: boolean) => {
+            setTheme(model, dark);
+            const { body, gap, mark } = model.materials;
+            return [body, gap, mark].map(material => material.color.getHex());
+        };
+        expect(colors(home, true)).toEqual(colors(other, true));
+        expect(colors(home, false)).toEqual([0xececec, 0x8a8a8a, 0xb8b8b8]);
+        expect(colors(other, false)).toEqual([0xefece4, 0x8f8a7e, 0xbdb8ac]);
+    });
+
     test('light presses the top of the rocker in, dark the bottom', () => {
         const model = buildSwitch();
         const ends = () => ({

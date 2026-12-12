@@ -41,7 +41,7 @@ function makeBodyMat(mat: Record<string, any> = {}) {
         clearcoat: mat.clearcoat ?? 0.3,
         clearcoatRoughness: 0.15,
         specularIntensity: mat.specularIntensity ?? 0.3,
-        specularColor: new THREE.Color(mat.specColor || 0xa0a0a8),
+        specularColor: new THREE.Color(mat.specColor || 0xa0a0a0),
         depthWrite: false,
     });
 }
@@ -72,8 +72,8 @@ const SCREEN_EMISSIVE = { light: 0.15, dark: 0.4 };
 interface RoleTheme {
     opacity: number;
     /**
-     * Clear plastic (see addGloss): how much its reflected light covers what
-     * is behind (0 to 1), and the opacity it reaches at the silhouette
+     * Fractions of the remaining transparency covered by reflected light
+     * and by the rim at grazing angles (see addGloss).
      */
     gloss?: { cover: number; rim: number };
     emissiveIntensity?: number;
@@ -88,24 +88,23 @@ interface RoleDef {
 }
 
 const ROLE_DEFS: Record<Role, RoleDef> = {
-    // Molded body plastic: smoky and clear face-on, glossy, denser toward the silhouette.
+    // The acrylic case and plate share a finish. Keep the parts behind
+    // both layers visible while the rim picks up the light.
     shell: {
         params: {
-            color: 0x494949, roughness: 0.3, metalness: 0,
-            clearcoat: 0.8, clearcoatRoughness: 0.08,
-            specularIntensity: 0.5, specularColor: 0xa0a0a8,
-            envMapIntensity: 0.8,
+            color: 0x454545, roughness: 0.23, metalness: 0,
+            clearcoat: 0.65, clearcoatRoughness: 0.14,
+            specularIntensity: 0.75,
         },
-        light: { opacity: 0.04, gloss: { cover: 0.5, rim: 0.4 } },
-        dark: { opacity: 0.11, gloss: { cover: 1, rim: 0.55 } },
+        light: { opacity: 0.16, gloss: { cover: 0.7, rim: 0.7 } },
+        dark: { opacity: 0.19, gloss: { cover: 0.9, rim: 0.7 } },
     },
-    // Screen lens: black print under clear acrylic, sharp reflections.
+    // Black trackball with a polished surface.
     lens: {
         params: {
-            color: 0x0e0e0e, roughness: 0.1, metalness: 0,
-            clearcoat: 1, clearcoatRoughness: 0.02,
-            specularIntensity: 1, specularColor: 0xcccccc,
-            envMapIntensity: 2.0,
+            color: 0x191919, roughness: 0.31, metalness: 0,
+            clearcoat: 0.8, clearcoatRoughness: 0.155,
+            specularIntensity: 0.35,
             emissive: 0x111111,
         },
         light: { opacity: 1, emissiveIntensity: 0.1 },
@@ -115,7 +114,7 @@ const ROLE_DEFS: Record<Role, RoleDef> = {
     // the reflection belongs to the lens around it.
     lcd: {
         params: {
-            color: 0x1c1d1d, roughness: 0.9, metalness: 0,
+            color: 0x1d1d1d, roughness: 0.9, metalness: 0,
             specularIntensity: 0.05,
             envMapIntensity: 0.4,
             emissive: 0x111111,
@@ -128,7 +127,7 @@ const ROLE_DEFS: Record<Role, RoleDef> = {
     // lying on other parts, so only their outer face is drawn.
     print: {
         params: {
-            color: 0x6a6a70, roughness: 0.7, metalness: 0,
+            color: 0x6a6a6a, roughness: 0.7, metalness: 0,
             clearcoat: 1, clearcoatRoughness: 0.05,
             specularIntensity: 0.2,
             envMapIntensity: 0.8,
@@ -137,27 +136,23 @@ const ROLE_DEFS: Record<Role, RoleDef> = {
         light: { opacity: 0.45 },
         dark: { opacity: 0.45 },
     },
-    // Hard plastic keys: solid, with a glossy molded finish.
+    // Opaque keycaps and trim hide the edges behind them and draw in one pass.
     button: {
         params: {
-            color: 0x3a3a3e, roughness: 0.3, metalness: 0,
-            clearcoat: 0.6, clearcoatRoughness: 0.12,
-            specularIntensity: 0.6, specularColor: 0xa0a0a8,
-            envMapIntensity: 0.8,
+            color: 0x252525, roughness: 0.36, metalness: 0,
+            specularIntensity: 0.55,
         },
-        light: { opacity: 0.5, gloss: { cover: 0.5, rim: 0.8 } },
-        dark: { opacity: 0.6, gloss: { cover: 1, rim: 0.85 } },
+        light: { opacity: 1 },
+        dark: { opacity: 1 },
     },
-    // Rubber keys: matte, with only a soft sheen at the edges.
+    // Matte base.
     rubber: {
         params: {
-            color: 0x58585c, roughness: 0.85, metalness: 0,
-            specularIntensity: 0.15,
-            sheen: 0.6, sheenRoughness: 0.5, sheenColor: 0x9a9aa0,
-            envMapIntensity: 0.4,
+            color: 0x202020, roughness: 0.65, metalness: 0,
+            specularIntensity: 0.3,
         },
-        light: { opacity: 0.5, gloss: { cover: 0.5, rim: 0.7 } },
-        dark: { opacity: 0.6, gloss: { cover: 1, rim: 0.8 } },
+        light: { opacity: 1 },
+        dark: { opacity: 1 },
     },
     // Holes, slots and screw wells: the light falls off into them.
     cavity: {
@@ -193,6 +188,7 @@ function addGloss(mat: THREE.MeshPhysicalMaterial) {
                 #endif
                 float glint = glossCover * saturate( dot( glossLight, vec3( 0.2126, 0.7152, 0.0722 ) ) );
                 float rimF = pow( 1.0 - saturate( dot( geometryNormal, geometryViewDir ) ), 3.0 );
+                gl_FragColor.rgb += vec3(0.16 * rimF);
                 gl_FragColor.a = 1.0 - ( 1.0 - gl_FragColor.a ) * ( 1.0 - glint ) * ( 1.0 - rimOpacity * rimF );`);
     };
 }
@@ -232,8 +228,8 @@ export function assignMaterials(model: THREE.Object3D): ModelMaterials {
     const set: ModelMaterials = {
         tiers: [
             makeBodyMat(),
-            makeBodyMat({ color: 0x858590, roughness: 0.25, opacity: 0.30, clearcoat: 0.5 }),
-            makeBodyMat({ color: 0x9a9aa0, roughness: 0.5, opacity: 0.42, metalness: 0.18 }),
+            makeBodyMat({ color: 0x858585, roughness: 0.25, opacity: 0.30, clearcoat: 0.5 }),
+            makeBodyMat({ color: 0x9a9a9a, roughness: 0.5, opacity: 0.42, metalness: 0.18 }),
         ],
         screen: makeScreenMat(),
         roles: new Map(),

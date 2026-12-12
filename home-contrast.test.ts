@@ -161,9 +161,9 @@ test.each([
         expect(background.image).toMatch(/^radial-gradient\(circle,/);
         expect(background.size.split(',')[0]).toBe('24px 24px');
 
-        const accent = dark ? 'rgb(96, 165, 250)' : 'rgb(59, 130, 246)';
-        const accentHover = dark ? 'rgb(59, 130, 246)' : 'rgb(37, 99, 235)';
-        const accentSecondary = dark ? 'rgb(129, 140, 248)' : 'rgb(99, 102, 241)';
+        const accent = dark ? 'rgb(221, 221, 221)' : 'rgb(52, 52, 52)';
+        const accentHover = dark ? 'rgb(255, 255, 255)' : 'rgb(17, 17, 17)';
+        const accentSecondary = dark ? 'rgb(188, 188, 188)' : 'rgb(89, 89, 89)';
         const headingDots = [
             ['SKILLS', 'g', accentSecondary],
             ['CAREER', 'a', accentHover],
@@ -182,13 +182,10 @@ test.each([
         expect([...new Set(fills)]).toEqual([accentSecondary]);
         expect([...new Set(rules)]).toEqual([`2px solid ${accent}`]);
 
-        // The site's faint secondary labels (--dim) fall outside these text thresholds.
-        const dim = dark ? 'rgb(115, 115, 115)' : 'rgb(153, 153, 153)';
         const proven = new Set<string>();
         const marks = new Set<string>();
         const expectReadable = (measured: Map<string, Measured>, where: string) => {
             for (const [key, { contrast, ink, large }] of measured) {
-                if (ink === dim) continue;
                 const at = `${where}: ${key}`;
                 const needed = large ? 3 : 4.5;
                 expect({ at, contrast, readable: contrast >= needed }).toEqual({ at, contrast, readable: true });
@@ -224,7 +221,21 @@ test.each([
         await page.locator('#writing .pc > .link-row').focus();
         await page.keyboard.press('Shift+Tab');
         expect(await card.evaluate((element) => element.matches(':focus-visible'))).toBe(true);
+        const ring = () => page.evaluate(() => {
+            const { outlineWidth, outlineStyle, outlineColor } = getComputedStyle(document.activeElement!);
+            return [outlineWidth, outlineStyle, outlineColor];
+        });
+        expect(await ring()).toEqual(['2px', 'solid', accent]);
+        expect(await card.locator('.writing-title').evaluate(element => getComputedStyle(element).textDecorationLine)).toBe('underline');
         expectReadable(await textContrasts(page, PICK), 'WRITING card with keyboard focus');
+        // Chromium also tabs to a scrollable region with no links of its own.
+        const sidebar = page.locator('#sidebar-l');
+        if (await sidebar.evaluate(e => e.scrollHeight > e.clientHeight)) {
+            await page.locator('#sidebar-r .ph-link').focus();
+            await page.keyboard.press('Shift+Tab');
+            expect(await sidebar.evaluate(e => e.matches(':focus-visible'))).toBe(true);
+            expect(await ring()).toEqual(['2px', 'solid', accent]);
+        }
         await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
 
         for (const target of HOVERED) {

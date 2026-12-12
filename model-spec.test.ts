@@ -511,6 +511,10 @@ test('with reduced motion the line stands still and reads whole, also when the s
             expect(await whole(phone)).toEqual({ width: true, height: true, lines: 2 });
             expect((await spec(phone)).offset).toBe(0);
         }
+        await phone.setViewportSize({ width: 320, height: 568 });
+        await phone.locator('#model-next').click();
+        await phone.locator('#model-label').filter({ hasText: LINEUP[0]!.label }).waitFor();
+        expect(await whole(phone)).toEqual({ width: true, height: true, lines: 2 });
         await phone.close();
     });
 });
@@ -648,6 +652,7 @@ test('at every width, in both themes and both motion settings, the window keeps 
                         const view = document.querySelector('#model-spec .spec-window')!;
                         return {
                             spec: one('#model-spec')!,
+                            fonts: ['.spec-tag', '.spec-text'].map(s => getComputedStyle(document.querySelector(s)!).fontSize),
                             others: Object.fromEntries(['#model-prev', '#model-next', '.model-info', '.ef-credit', '.ef-copy', '#sidebar-l', '#sidebar-r', '#exp-header', '.mobile-content']
                                 .map((s) => [s, one(s)])),
                             canvas: one('#three-canvas')!,
@@ -664,6 +669,11 @@ test('at every width, in both themes and both motion settings, the window keeps 
                         };
                     });
                     expect([where, m.visible]).toEqual([where, 'visible']);
+                    if (width === 375 || width === 1280) {
+                        expect(m.fonts).toEqual(['13px', '13px']);
+                        expect(m.spec.right - m.spec.left).toBe(340);
+                        expect(m.spec.bottom - m.spec.top).toBe(state.includes('reduce') ? 37 : 21);
+                    }
                     // Inside the screen, with nothing past its sides
                     expect([where, m.spec.left >= 0 && m.spec.right <= m.clientWidth]).toEqual([where, true]);
                     if (state.includes('reduce')) expect([where, m.scrollWidth]).toEqual([where, m.clientWidth]);
@@ -675,9 +685,9 @@ test('at every width, in both themes and both motion settings, the window keeps 
                         // In the page under the canvas and the selector, above the panels
                         expect([where, m.spec.top >= m.canvas.bottom]).toEqual([where, true]);
                     } else {
-                        // Inside the frame, 12px above its bottom line (20px from 769 to 1000px; the line
+                        // Inside the frame, 9px above its bottom line (18px from 769 to 1000px; the line
                         // is the last px of the frame's box), the models SPEC_GAP above it
-                        expect([where, Math.round(m.frame!.bottom - m.spec.bottom)]).toEqual([where, width > 1000 ? 12 : 20]);
+                        expect([where, Math.round(m.frame!.bottom - m.spec.bottom)]).toEqual([where, width > 1000 ? 9 : 18]);
                         if (m.drawn) expect([where, m.drawn.bottom <= m.spec.top - SPEC_GAP + 0.5]).toEqual([where, true]);
                     }
                     if (m.drawn) expect([where, 'model', overlaps(m.spec, m.drawn)]).toEqual([where, 'model', false]);
