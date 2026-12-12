@@ -41,7 +41,7 @@ function makeBodyMat(mat: Record<string, any> = {}) {
         clearcoat: mat.clearcoat ?? 0.3,
         clearcoatRoughness: 0.15,
         specularIntensity: mat.specularIntensity ?? 0.3,
-        specularColor: new THREE.Color(mat.specColor || 0xa0a0a8),
+        specularColor: new THREE.Color(mat.specColor || 0xa0a0a0),
         depthWrite: false,
     });
 }
@@ -114,7 +114,7 @@ const ROLE_DEFS: Record<Role, RoleDef> = {
     // the reflection belongs to the lens around it.
     lcd: {
         params: {
-            color: 0x1c1d1d, roughness: 0.9, metalness: 0,
+            color: 0x1d1d1d, roughness: 0.9, metalness: 0,
             specularIntensity: 0.05,
             envMapIntensity: 0.4,
             emissive: 0x111111,
@@ -127,7 +127,7 @@ const ROLE_DEFS: Record<Role, RoleDef> = {
     // lying on other parts, so only their outer face is drawn.
     print: {
         params: {
-            color: 0x6a6a70, roughness: 0.7, metalness: 0,
+            color: 0x6a6a6a, roughness: 0.7, metalness: 0,
             clearcoat: 1, clearcoatRoughness: 0.05,
             specularIntensity: 0.2,
             envMapIntensity: 0.8,
@@ -228,8 +228,8 @@ export function assignMaterials(model: THREE.Object3D): ModelMaterials {
     const set: ModelMaterials = {
         tiers: [
             makeBodyMat(),
-            makeBodyMat({ color: 0x858590, roughness: 0.25, opacity: 0.30, clearcoat: 0.5 }),
-            makeBodyMat({ color: 0x9a9aa0, roughness: 0.5, opacity: 0.42, metalness: 0.18 }),
+            makeBodyMat({ color: 0x858585, roughness: 0.25, opacity: 0.30, clearcoat: 0.5 }),
+            makeBodyMat({ color: 0x9a9a9a, roughness: 0.5, opacity: 0.42, metalness: 0.18 }),
         ],
         screen: makeScreenMat(),
         roles: new Map(),

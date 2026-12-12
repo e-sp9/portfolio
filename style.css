@@ -584,7 +584,7 @@ body.dark-mode #theme-toggle .ts-visual::after {
    It takes no taps of its own (no click listener), so Chromium's touch adjustment
    would hand a tap near its edge to the selector's buttons nearby, whose tap areas
    reach 7px past their frames on touch screens (44px). It keeps more than a
-   fingertip (12px) away from them: 26px above them from 1001px, 16px from 769 to
+   fingertip (12px) away from them: 23px above them from 1001px, 14px from 769 to
    1000px (where the band is 40px and the areas reach 4px above it), 15px below them
    on mobile (model-spec.test.ts taps its corners).
    ═══════════════════════════════════════════════════════════════════════════════ */
@@ -603,21 +603,23 @@ body.dark-mode #theme-toggle .ts-visual::after {
 }
 
 #model-spec {
-    /* Its height, and its distance above the frame's bottom line (20px from 769 to 1000px) */
-    --spec-h: calc(18 * var(--text-u));
-    --spec-bottom: 12px;
+    /* Grow down into the gap above the selector. Keep the top edge in
+       place so the model has the same room (main.ts measures it). */
+    --spec-extra: 3px;
+    --spec-h: calc(18 * var(--text-u) + var(--spec-extra));
+    --spec-bottom: 9px;
     position: fixed;
     left: 50%;
     bottom: calc(var(--vs-bottom) + var(--spec-bottom));
     transform: translateX(-50%);
     z-index: 9;
     display: flex;
-    width: calc(290 * var(--text-u));
+    width: calc(340 * var(--text-u));
     /* Within the strip between the sidebars, 12px clear of each */
     max-width: calc(100vw - 2 * (var(--vs-left) + 6 * var(--space-u) + var(--sidebar-w) + 12px));
     height: var(--spec-h);
     font-family: var(--fp);
-    font-size: calc(11 * var(--text-u));
+    font-size: calc(13 * var(--text-u));
     line-height: calc(var(--spec-h) - 2px);
     letter-spacing: calc(1 * var(--text-u));
     color: var(--txt);
@@ -639,7 +641,7 @@ body.dark-mode #theme-toggle .ts-visual::after {
 
 .spec-tag {
     flex: none;
-    padding: 0 calc(6 * var(--text-u));
+    padding: 0 calc(7 * var(--text-u));
     text-transform: uppercase;
     background: var(--bg);
     border-right: 1px solid var(--border);
@@ -667,7 +669,7 @@ body.dark-mode #theme-toggle .ts-visual::after {
 
 .spec-text {
     display: inline-block;
-    padding: 0 calc(8 * var(--text-u));
+    padding: 0 calc(10 * var(--text-u));
     will-change: transform;
 }
 
@@ -821,20 +823,12 @@ body.dark-mode .panel:hover {
 
 #sidebar-l,
 #sidebar-r {
-    /* The darker blue keeps links, CAREER years and hovered titles above 4.5:1 in light mode.
-       The site's blue stays on the marks and the large headings. */
     --accent-text: var(--accent-active);
-    --accent-text-hover: #1e40af;
-    /* The ▶ of LINKS, in the indigo of --accent-secondary, as deep */
-    --accent-secondary-text: #4f46e5;
 }
 
 body.dark-mode #sidebar-l,
 body.dark-mode #sidebar-r {
-    /* The site's blues are light enough on the dark panels */
     --accent-text: var(--accent);
-    --accent-text-hover: var(--accent-hover);
-    --accent-secondary-text: var(--accent-secondary);
 }
 
 .dot.g {
@@ -961,7 +955,7 @@ body.dark-mode #sidebar-r {
 }
 
 .project-name:hover {
-    color: var(--accent-text-hover, var(--accent-hover));
+    color: var(--accent-hover);
     transition-duration: var(--motion-in);
 }
 
@@ -1007,7 +1001,7 @@ body.dark-mode #sidebar-r {
 }
 
 .project-repo:hover {
-    color: var(--accent-text-hover, var(--accent-hover));
+    color: var(--accent-hover);
     transition-duration: var(--motion-in);
 }
 
@@ -1083,7 +1077,7 @@ body.dark-mode #sidebar-r {
 }
 
 .work-entry:hover .work-name {
-    color: var(--accent-text-hover, var(--accent-hover));
+    color: var(--accent-hover);
     transition-duration: var(--motion-in);
 }
 
@@ -1124,7 +1118,7 @@ body.dark-mode #sidebar-r {
 
 .link-icon {
     font-size: calc(12 * var(--body-u));
-    color: var(--accent-secondary-text, var(--accent-secondary));
+    color: var(--accent-secondary);
     flex-shrink: 0;
 }
 
@@ -1308,6 +1302,12 @@ body.dark-mode #sidebar-r {
        grows up, and the models keep clear of it (main.ts measures it). */
     #model-spec {
         height: auto;
+        /* Share the extra height between the two lines. */
+        line-height: calc(var(--spec-h) - 2px - var(--spec-extra) / 2);
+    }
+
+    .spec-text {
+        text-wrap: balance;
     }
 
     .spec-window {
@@ -1419,7 +1419,7 @@ body.dark-mode #sidebar-r {
 }
 
 /* --- Wider than 1920px: in the right sidebar (WORK, MAKING, WRITING, LINKS)
-   the body text stops growing at --body-u-max, while the blue titles keep
+   the body text stops growing at --body-u-max, while the titles keep
    growing; the descriptions leave room around them. Up to 1920px wide, where
    --text-u reaches 1.12 (1920 x 1200, and 1920 x 1024 by the wide-and-short
    rule), nothing changes. --- */
@@ -1450,14 +1450,15 @@ body.dark-mode #sidebar-r {
     /* Higher above the band, whose buttons' tap areas reach 4px above it on touch
        screens; between the sidebars (120px, 6px in from the frame) */
     #model-spec {
-        --spec-bottom: 20px;
+        --spec-extra: 2px;
+        --spec-bottom: 18px;
         max-width: calc(100vw - 2 * (var(--vs-left) + 6px + 120px + 12px));
     }
 
     .ph {
         font-size: 16px;
         /* At this size a heading is text of the body's size, so in the sidebars it takes the
-           blue of such text (--accent-text); other pages keep theirs */
+           colour of such text (--accent-text); other pages keep theirs */
         color: var(--accent-text, var(--accent));
     }
 
@@ -1634,6 +1635,7 @@ body.dark-mode #sidebar-r {
     /* --- Spec window: in the page below the selector, 15px clear of the buttons' 44px
        tap areas (they reach 5px past the selector) --- */
     #model-spec {
+        --spec-extra: 3px;
         position: static;
         transform: none;
         margin: 20px auto 0;
@@ -1963,6 +1965,12 @@ body.dark-mode #sidebar-r {
 
 /* Below 360px the header buttons tighten further, so the name still has room */
 @media (max-width: 359px) {
+    /* Keep two complete items per line at 320px, even with the fallback font. */
+    #model-spec {
+        font-family: var(--fh);
+        letter-spacing: 0.5px;
+    }
+
     .exp-btn {
         padding: 8px 6px;
         letter-spacing: 0.5px;

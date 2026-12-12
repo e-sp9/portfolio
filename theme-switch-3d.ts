@@ -18,6 +18,7 @@ export const TILT = THREE.MathUtils.degToRad(13);
 
 const COLORS = {
     light: { body: '#efece4', gap: '#8f8a7e', mark: '#bdb8ac' },
+    monochrome: { body: '#ececec', gap: '#8a8a8a', mark: '#b8b8b8' },
     dark: { body: '#242424', gap: '#050505', mark: '#4c4c4c' },
 };
 /**
@@ -67,13 +68,15 @@ function slab(shape: THREE.Shape, depth: number, bevel: number): THREE.ExtrudeGe
 }
 
 export interface SwitchModel {
+    lightColors: typeof COLORS.light;
     group: THREE.Group;
     rocker: THREE.Object3D;
     materials: Record<keyof typeof COLORS.light, THREE.MeshStandardMaterial>;
     lights: Record<keyof typeof LIGHTS.light, THREE.Light>;
 }
 
-export function buildSwitch(): SwitchModel {
+export function buildSwitch(monochrome = false): SwitchModel {
+    const lightColors = monochrome ? COLORS.monochrome : COLORS.light;
     const materials = {
         body: new THREE.MeshStandardMaterial({ roughness: 0.45 }),
         gap: new THREE.MeshStandardMaterial({ roughness: 1 }),
@@ -126,14 +129,14 @@ export function buildSwitch(): SwitchModel {
     key.shadow.bias = -0.0005;
     group.add(key);
 
-    return { group, rocker, materials, lights: { ambient, key } };
+    return { group, rocker, materials, lightColors, lights: { ambient, key } };
 }
 
 /** Sets the colours and light of a theme, or a blend of the two (0 light, 1 dark) */
 function paint(model: SwitchModel, darkness: number): void {
     for (const key of Object.keys(model.materials) as (keyof typeof COLORS.light)[]) {
         model.materials[key].color
-            .set(COLORS.light[key])
+            .set(model.lightColors[key])
             .lerp(new THREE.Color(COLORS.dark[key]), darkness);
     }
     for (const key of Object.keys(model.lights) as (keyof typeof LIGHTS.light)[]) {
@@ -151,7 +154,7 @@ export function setTheme(model: SwitchModel, dark: boolean): void {
  * changes (the rocker flips over FLIP_MS) and when the size does. Leaves the
  * CSS switch in place if WebGL is not there.
  */
-export function mountSwitch3d(button: HTMLElement): void {
+export function mountSwitch3d(button: HTMLElement, monochrome: boolean): void {
     const holder = button.querySelector<HTMLElement>('.ts-visual');
     if (!holder) return;
     const canvas = document.createElement('canvas');
@@ -165,7 +168,7 @@ export function mountSwitch3d(button: HTMLElement): void {
     renderer.shadowMap.enabled = true;
 
     const scene = new THREE.Scene();
-    const model = buildSwitch();
+    const model = buildSwitch(monochrome);
     scene.add(model.group);
 
     // From a little to the right of and above the front, the plate filling the height

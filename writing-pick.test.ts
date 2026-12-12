@@ -281,7 +281,7 @@ test.each([{ width: 375, height: 812 }, { width: 1280, height: 800 }])('while th
     }
 }, 60_000);
 
-test.each([false, true])('only the home picture loses its colour, not the arrow or the blog (dark: %p)', async (dark) => {
+test.each([false, true])('the home picture and arrow are monochrome while the blog keeps its colours (dark: %p)', async (dark) => {
     const { page, close } = await open('newest', { width: 1280, height: 800 }, dark);
     try {
         // Sample the rendered picture: drawing the source to a canvas would
@@ -309,12 +309,16 @@ test.each([false, true])('only the home picture loses its colour, not the arrow 
             }
             return { filters, color: getComputedStyle(element, '::after').color };
         });
-        expect(arrow).toEqual({ filters: [], color: dark ? 'rgb(96, 165, 250)' : 'rgb(29, 78, 216)' });
+        expect(arrow).toEqual({ filters: [], color: dark ? 'rgb(221, 221, 221)' : 'rgb(34, 34, 34)' });
 
         await page.goto(new URL('/blog', sites.newest.url).href);
+        const accent = () => page.locator('body').evaluate(body => getComputedStyle(body).getPropertyValue('--accent').trim());
+        const blue = dark ? '#60a5fa' : '#3b82f6';
+        expect(await accent()).toBe(blue);
         // The sage green fixture has 23 levels between its strongest and weakest channels.
         expect(await colourSpread('.post:has([href="/blog/newest"]) .post-eyecatch img')).toBeGreaterThan(18);
         await page.goto(new URL('/blog/newest', sites.newest.url).href);
+        expect(await accent()).toBe(blue);
         expect(await colourSpread('.article-eyecatch img')).toBeGreaterThan(18);
     } finally {
         await close();

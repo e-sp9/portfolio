@@ -39,3 +39,64 @@ body.dark-mode #scanlines {
 .writing-pick-image img {
     filter: grayscale(1);
 }
+
+/* The shared pages keep their blues. On the home page, distinguish links
+   with arrows, underlines and a visible keyboard focus ring. */
+:root {
+    --accent: #343434;
+    --accent-hover: #111;
+    --accent-active: #222;
+    --accent-secondary: #595959;
+    --dim: #686868;
+    -webkit-tap-highlight-color: #80808040;
+}
+
+body.dark-mode,
+html.dark-init body {
+    --accent: #ddd;
+    --accent-hover: #fff;
+    --accent-active: #eee;
+    --accent-secondary: #bcbcbc;
+    --dim: #989898;
+}
+
+a {
+    color: inherit;
+}
+
+:is(.project-name, .project-repo, .ph-link):is(:hover, :active, :focus-visible),
+a:is(:hover, :active, :focus-visible) :is(.link-label, .work-name, .writing-title) {
+    text-decoration: underline;
+    text-underline-offset: 0.15em;
+}
+
+/* Scrollable sidebars can receive keyboard focus too. */
+:focus-visible,
+#model-spec:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
+}
+
+/* Leave room for the outline of a link at the edge of a panel. */
+.panel :is(.ph, .pc):focus-within {
+    overflow: visible;
+}
+
+@media (forced-colors: none) {
+    ::selection {
+        background: var(--txt-br);
+        color: var(--surface);
+    }
+}
+
+/* Light switch before WebGL starts and when it is unavailable. */
+#theme-toggle {
+    --sw-body: #ececec;
+    --sw-gap: #8a8a8a;
+    --sw-mark: #b8b8b8;
+    --sw-plate-hi: #f2f2f2;
+    --sw-plate-lo: #d9d9d9;
+    --sw-plate-edge: #c9c9c9;
+    --sw-face: #f6f6f6;
+    --sw-ring: #b6b6b6;
+}
