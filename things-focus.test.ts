@@ -1,19 +1,22 @@
 import { afterAll, beforeAll, expect, test } from 'bun:test';
 import { chromium, type Browser, type Locator, type Page } from '@playwright/test';
-import { startDevServer, type DevServer } from './dev-server';
+import { startHomeTestServer } from './home-test-server';
 import { THINGS } from './things';
 
-let server: DevServer;
+let server: ReturnType<typeof startHomeTestServer>;
 let browser: Browser;
 
 beforeAll(async () => {
-    server = await startDevServer(['bun', './index.ts'], 3201);
+    server = startHomeTestServer();
     browser = await chromium.launch({ args: ['--no-sandbox'] });
 }, 20_000);
 
 afterAll(async () => {
-    await browser?.close();
-    await server?.stop();
+    try {
+        await browser?.close();
+    } finally {
+        await server?.stop(true);
+    }
 });
 
 async function tabTo(page: Page, target: Locator) {
@@ -37,8 +40,8 @@ for (const [width, height] of [[1440, 900], [390, 844]] as const) {
         test(`/things keeps product links below the header with ${key} at ${width}×${height}`, async () => {
             const page = await browser.newPage({ viewport: { width, height }, reducedMotion: 'reduce' });
             try {
-                await page.route(url => url.origin !== server.url, route => route.abort());
-                await page.goto(`${server.url}/things`);
+                await page.route(url => url.origin !== server.url.origin, route => route.abort());
+                await page.goto(new URL('/things', server.url).href);
                 const links = page.locator('#things-grid .thing-name');
                 await links.last().waitFor();
 
