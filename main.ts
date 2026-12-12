@@ -216,6 +216,9 @@ function addContactShadow(root: THREE.Object3D) {
     const shadow = new THREE.Mesh(plane, new THREE.ShaderMaterial({
         transparent: true,
         depthWrite: false,
+        polygonOffset: true,
+        polygonOffsetFactor: 1,
+        polygonOffsetUnits: 1,
         vertexShader: `
             varying vec2 foot;
             void main() {
