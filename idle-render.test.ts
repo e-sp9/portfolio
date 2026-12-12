@@ -1,7 +1,6 @@
 import { expect, test } from 'bun:test';
 import { chromium } from '@playwright/test';
-import { instrumentHomeScript, startHomeTestServer } from './home-test-server';
-import { MODELS } from './models';
+import { LINEUP, instrumentHomeScript, startHomeTestServer } from './home-test-server';
 
 test('reduced motion skips idle renders but redraws a dragged model and invalidations', async () => {
     const server = startHomeTestServer();
@@ -13,7 +12,7 @@ test('reduced motion skips idle renders but redraws a dragged model and invalida
         await instrumentHomeScript(page, server.url.origin, script => script
             .replace('function animate(t, delta) {', 'function animate(t, delta) { window.animationFrames = (window.animationFrames || 0) + 1;')
             .replace('\n  renderer.render(scene, camera);',
-                '\n  window.renderCalls = (window.renderCalls || 0) + 1; renderer.render(scene, camera);'));
+                '\n  window.renderCalls = (window.renderCalls || 0) + 1; renderer.render(scene, camera);'), LINEUP);
         const count = () => page.evaluate(() => (window as unknown as { renderCalls: number }).renderCalls ?? 0);
         await page.goto(server.url.href, { waitUntil: 'networkidle' });
         await page.locator('#loader.hidden').waitFor({ state: 'attached' });
@@ -46,7 +45,7 @@ test('reduced motion skips idle renders but redraws a dragged model and invalida
                 (window as unknown as { renderCalls: number }).renderCalls > previous, previous);
         }
         await page.locator('#model-next').click();
-        await page.locator('#model-label').filter({ hasText: MODELS[1]!.label }).waitFor();
+        await page.locator('#model-label').filter({ hasText: LINEUP[1]!.label }).waitFor();
         const loaded = await count();
         await page.waitForFunction(loaded =>
             (window as unknown as { renderCalls: number }).renderCalls > loaded, loaded);

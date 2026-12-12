@@ -94,7 +94,7 @@ const deg = THREE.MathUtils.radToDeg;
 /**
  * Pairs of meshes with triangles in one plane that overlap with some area
  * (more than 0.001 mm²): the depth test can't tell such faces apart, so they
- * flicker in triangle-shaped patches. (The same check as the PSP's.)
+ * flicker in triangle-shaped patches.
  */
 function coplanarOverlaps(scene: THREE.Object3D): string[] {
     type Tri = { mesh: string; p: THREE.Vector3[]; n: THREE.Vector3; d: number };

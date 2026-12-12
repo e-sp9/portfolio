@@ -10,6 +10,9 @@ test('homepage has a main landmark and an ordered heading hierarchy', async () =
         await page.route('**/*.js', route => route.abort());
         await page.goto(server.url.href, { waitUntil: 'networkidle' });
         expect(await page.getByRole('main').count()).toBe(1);
+        for (const id of ['model-prev', 'model-next', 'model-count']) {
+            expect(await page.locator(`#${id}`).isVisible()).toBe(false);
+        }
         expect(await page.getByRole('heading', { level: 1 }).allTextContents()).toEqual(['RYOTA KATADA']);
         expect(await page.getByRole('heading').evaluateAll(headings => headings.map(heading => [
             heading.tagName, heading.textContent?.trim(),

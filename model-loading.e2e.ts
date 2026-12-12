@@ -29,6 +29,7 @@ test('header navigation works while the first model is pending', async ({ page }
         await page.goto('/', { waitUntil: 'domcontentloaded' });
         await request;
         await expect(page.locator('#loader')).toBeVisible();
+        await expect(page.getByRole('status')).toHaveText('LOADING...');
         await Promise.all([
             page.waitForURL('/things', { waitUntil: 'commit' }),
             page.getByRole('link', { name: 'THINGS' }).click({ noWaitAfter: true }),
@@ -69,10 +70,9 @@ test('the first model can be retried without blocking the rest of the site', asy
     await retry.click();
     expect((await retryResponse).ok()).toBe(true);
     await expect(page.locator('#model-label')).toHaveText(initialModel.label);
-    await expect(page.locator('#model-count')).toHaveText(/^1\/\d+$/);
     await expect(page.locator('#loader')).toBeHidden();
     await expect(retry).toBeHidden();
-    await expect(page.getByRole('button', { name: 'Next model' })).toBeFocused();
+    await expect(page.getByRole('status')).toBeFocused();
     await things.click();
     await expect(page).toHaveURL('/things');
 });
@@ -82,6 +82,9 @@ test('normal startup dismisses the loader after loading the default model', asyn
     await expect(page.locator('#loader')).toBeHidden();
     await expect(page.locator('#model-label')).toHaveText(initialModel.label);
     await expect(page.getByRole('button', { name: 'Retry model load' })).toBeHidden();
+    for (const id of ['model-prev', 'model-next', 'model-count']) {
+        await expect(page.locator(`#${id}`)).toHaveJSProperty('hidden', true);
+    }
 });
 
 for (const [deviceScaleFactor, pixelRatio] of [[1, 1], [2, 2], [3, 2]] as const) {

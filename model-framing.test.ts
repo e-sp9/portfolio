@@ -1,8 +1,8 @@
 import { expect, test } from 'bun:test';
 import { chromium, type Browser, type BrowserContextOptions, type Page } from '@playwright/test';
-import { instrumentHomeScript, startHomeTestServer } from './home-test-server';
+import { LINEUP, instrumentHomeScript, startHomeTestServer } from './home-test-server';
 import * as THREE from 'three';
-import { MODELS } from './models';
+import { MODELS, type ModelDef } from './models';
 import { CAMERA, FLOAT, POLAR, ROOM, SPEC_GAP, frameView } from './view';
 
 /** What the page draws, read back from the canvas in CSS px from the canvas's top left */
@@ -73,9 +73,9 @@ window.__framing = (bob = 0) => {
     };
 };`;
 
-async function open(browser: Browser, url: string, options: BrowserContextOptions) {
+async function open(browser: Browser, url: string, options: BrowserContextOptions, models?: readonly ModelDef[]) {
     const page = await browser.newPage({ reducedMotion: 'reduce', ...options });
-    await instrumentHomeScript(page, new URL(url).origin, script => script.replace('function handleResize() {', PROBE));
+    await instrumentHomeScript(page, new URL(url).origin, script => script.replace('function handleResize() {', PROBE), models);
     await page.goto(url, { waitUntil: 'networkidle' });
     await page.locator('#loader.hidden').waitFor({ state: 'attached' });
     return page;
@@ -133,21 +133,6 @@ async function scrollAtRest(page: Page) {
     }
 }
 
-/** Switches to the next model and waits until it is shown */
-async function next(page: Page) {
-    const label = await page.locator('#model-label').textContent();
-    await page.locator('#model-next').click();
-    await page.waitForFunction((last) => !['LOADING...', last].includes(document.getElementById('model-label')!.textContent!), label);
-}
-
-/** Steps from the first model to the one named `label` */
-async function show(page: Page, label: string) {
-    const steps = MODELS.findIndex((def) => def.label === label);
-    expect(steps).toBeGreaterThanOrEqual(0);
-    for (let k = 0; k < steps; k++) await next(page);
-    expect(await page.locator('#model-label').textContent()).toBe(label);
-}
-
 // At 1x, which software WebGL draws in a fraction of the time
 const phone = { isMobile: true, hasTouch: true };
 
@@ -161,11 +146,11 @@ async function drag(page: Page, dx: number, dy: number) {
     await page.mouse.up();
 }
 
-async function withPage(viewport: { width: number; height: number }, options: BrowserContextOptions, run: (page: Page) => Promise<void>) {
+async function withPage(viewport: { width: number; height: number }, options: BrowserContextOptions, run: (page: Page) => Promise<void>, models?: readonly ModelDef[]) {
     const server = startHomeTestServer();
     const browser = await chromium.launch({ args: ['--no-sandbox', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
     try {
-        await run(await open(browser, server.url.href, { viewport, ...options }));
+        await run(await open(browser, server.url.href, { viewport, ...options }, models));
     } finally {
         await browser.close();
         await server.stop(true);
@@ -191,9 +176,7 @@ test('the model is drawn for the canvas as shown, whatever the height of the win
 
 test('crossing between 768px and 769px frames the view for the layout, and back as it was', async () => {
     await withPage({ width: 768, height: 1024 }, {}, async (page) => {
-        // A model narrow enough to stand between the sidebars at 769px, where the desktop
-        // layout frames a model by the height alone and the wide ones reach under them
-        await show(page, 'GAME BOY COLOR');
+        // This fixture uses the frame height alone on desktop.
         const mobile = await framing(page);
         expect(mobile.offsetY).not.toBeNull();
         expectInRoom(mobile);
@@ -215,7 +198,7 @@ test('crossing between 768px and 769px frames the view for the layout, and back 
         expect(back.zoom).toBeCloseTo(mobile.zoom, 6);
         expect(back.offsetY!).toBeCloseTo(mobile.offsetY!, 6);
         expectSameDrawing(mobile, back);
-    });
+    }, [LINEUP[1]!]);
 }, 60_000);
 
 test('on the desktop layout the keyboard keeps clear of the sidebars where they leave it little room, and back as it was across 768px; with room enough, the height alone frames it', async () => {
@@ -224,7 +207,7 @@ test('on the desktop layout the keyboard keeps clear of the sidebars where they 
         const mobile = await framing(page);
         expect(mobile.offsetY).not.toBeNull();
         expectInRoom(mobile);
-        /** The view the virtual screen's frame alone gives (frameView, as for the consoles) */
+        /** The view the virtual screen's frame alone gives (frameView) */
         const byHeight = (f: Framing) => frameView(f.box.height, f.room.top, f.specTop - SPEC_GAP);
         // The user's own polar angle, before the keyboard's lookUp: as the camera stands, not dragged
         const own = new THREE.Spherical().setFromVector3(new THREE.Vector3(...CAMERA.desktop.position)).phi;
@@ -278,30 +261,26 @@ test('on the desktop layout the keyboard keeps clear of the sidebars where they 
     });
 }, 240_000);
 
-test('held sideways, wider than 768px, a phone shows every model between the header, the spec window over the model name and the sidebars, turned and tilted', async () => {
+test('held sideways, wider than 768px, a phone shows the keyboard between the header, the spec window over the model name and the sidebars, turned and tilted', async () => {
     await withPage({ width: 844, height: 390 }, phone, async (page) => {
-        for (let k = 0; k < MODELS.length; k++) {
-            if (k > 0) await next(page);
-            expect(await page.locator('#model-label').textContent()).toBe(MODELS[k]!.label);
-            const shown = await framing(page);
-            expect(shown.offsetY).not.toBeNull();
-            expectInRoom(shown);
-            // Turned about 60° (a sixth of a turn per sixth of the canvas's height), where the
-            // near corners rise most, and tilted up and down past the limits
-            await drag(page, -shown.box.height / 6, 0);
-            for (const dy of [-shown.box.height, shown.box.height]) {
-                await drag(page, 0, dy / 2);
-                expectInRoom(await framing(page));
-            }
+        expect(await page.locator('#model-label').textContent()).toBe(MODELS[0]!.label);
+        const shown = await framing(page);
+        expect(shown.offsetY).not.toBeNull();
+        expectInRoom(shown);
+        // Turned about 60° (a sixth of a turn per sixth of the canvas's height), where the
+        // near corners rise most, and tilted up and down past the limits
+        await drag(page, -shown.box.height / 6, 0);
+        for (const dy of [-shown.box.height, shown.box.height]) {
+            await drag(page, 0, dy / 2);
+            expectInRoom(await framing(page));
         }
     });
 }, 180_000);
 
-test('at 2x, turned 60° to 90° either way and tilted as far as it goes, the 3DS keeps 1px clear of the header and the bottom edge at either end of its bob', async () => {
+test('at 2x, turned 60° to 90° either way and tilted as far as it goes, the keyboard keeps 1px clear of the header and the bottom edge at either end of its bob', async () => {
     await withPage({ width: 375, height: 667 }, { ...phone, deviceScaleFactor: 2 }, async (page) => {
-        await show(page, 'NINTENDO 3DS');
         await framing(page);
-        // Looking up at the top of the bob, where its near top corners rise most (75° in review),
+        // Looking up at the top of the bob, where its near top corners rise most,
         // and looking down at the bottom of it
         const views = [60, 65, 70, 75, 80, 85, 90].flatMap((deg) => [1, -1].flatMap((side) => [
             { theta: side * deg * Math.PI / 180, phi: POLAR.max, bob: FLOAT.bob },

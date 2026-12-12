@@ -2,11 +2,10 @@
 
 Source of **[e-sp9.dev](https://e-sp9.dev)** — my personal portfolio.
 
-A CRT-monitor-styled single page: procedurally generated 3D models of the handhelds I've
-played, in the order I played them (Game Boy Color, Game Boy Advance SP, Nintendo DS,
-Nintendo 3DS, PSP), float and slowly rotate at the center,
+A CRT-monitor-styled single page: procedurally generated 3D models of things I have
+designed and made myself (for now one, the Omnis keyboard) float and slowly rotate at the center,
 rendered as translucent glass with crisp feature edges over a dot grid. A one-line LCD shows
-each handheld's specs. The side panels use earth-tone accents, and WRITING shows blog picks
+each model's specs. The side panels use earth-tone accents, and WRITING shows blog picks
 as cards.
 
 ## Stack
@@ -52,17 +51,13 @@ Required secrets, the microCMS webhook, and token permissions are described in
 ## 3D models
 
 Models are not sculpted in a DCC tool — each one is built in code with three.js math,
-then exported to `.glb` with glTF Transform. The consoles use proportions measured from
-reference photos of the real hardware. The first model, the Omnis keyboard I am making,
+then exported to `.glb` with glTF Transform. The Omnis keyboard I am making
 is built from the dimensions of its own design
 ([e-sp9/omnis-keyboard](https://github.com/e-sp9/omnis-keyboard), version A-5.5.0-35deg),
 read off its printable parts into [scripts/omnis-a550.json](scripts/omnis-a550.json):
 
 ```bash
 bun scripts/generate-omnis.ts # -> public/models/meshopt/omnis.glb
-bun scripts/generate-gbc.ts   # -> public/models/meshopt/gbc.glb
-bun scripts/generate-gbasp.ts # -> public/models/meshopt/gbasp.glb
-bun scripts/generate-ds.ts   # -> public/models/meshopt/ds.glb
 ```
 
 When the keyboard's design changes, read the dimensions again from a checkout of it
@@ -78,17 +73,18 @@ lines with an 8° threshold, so smooth surfaces stay clean while deliberate feat
 edges read as crisp outlines. A glTF material can name its finish with the extra
 `{ "role": "shell" }` (or `lens`, `lcd`, `print`, `button`, `rubber`, `cavity`), and
 the part gets that surface from [model-materials.ts](model-materials.ts).
-`generate-gbc.ts` and `generate-gbasp.ts` write these roles (their shared geometry helpers
+`generate-omnis.ts` writes these roles (its geometry and export helpers
 are in [scripts/model-geometry.ts](scripts/model-geometry.ts)). Parts without a role fall back to translucent
 glass in three tiers by size, and a mesh named `screen` to the dark glossy screen.
 
-To add a model to the rotation: drop the `.glb` into `public/models/meshopt/` and add one
-entry to [models.ts](models.ts) — it joins the rotation and the footer model selector
-in list order (the first entry is shown on load). `lookUp` lowers the camera for that
-model, so it is seen from a little below, and `sink` lowers the model so its whole turn
-stays inside the frame (the open clamshells use both; [view.test.ts](view.test.ts) checks
-every model through a full turn). A negative `lookUp` raises the camera: the keyboard is
-seen from above, where its tented key planes show.
+The rotation shows only things I have designed and made myself. To add one: drop the `.glb`
+into `public/models/meshopt/` and add one entry to [models.ts](models.ts) — it joins the
+rotation in list order (the first entry is shown on load). With one model the footer shows
+its name alone; from two on, the previous/next buttons and the `n/m` count appear.
+`lookUp` lowers the camera for that model, so it is seen from a little below, and `sink`
+lowers the model so its whole turn stays inside the frame ([view.test.ts](view.test.ts)
+checks every model through a full turn). A negative `lookUp` raises the camera: the
+keyboard is seen from above, where its tented key planes show.
 
 ## Things
 
