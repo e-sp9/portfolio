@@ -20,7 +20,7 @@ test('homepage fonts load without a render-blocking stylesheet and retain a no-s
     expectNonBlockingFonts(await Bun.file(new URL('./index.html', import.meta.url)).text());
 });
 
-for (const entry of ['things.html', 'hire.html']) {
+for (const entry of ['things.html', 'hire.html', 'omnis.html']) {
     test(`${entry} loads fonts without a render-blocking stylesheet and retains a no-script fallback`, async () => {
         expectNonBlockingFonts(await Bun.file(new URL(entry, import.meta.url)).text());
     });

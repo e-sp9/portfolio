@@ -49,7 +49,7 @@ describe('console message on the built site', () => {
 
     beforeAll(async () => {
         const base = await Bun.build({
-            entrypoints: ['./index.html', './things.html', './hire.html', './theme-switch.ts'],
+            entrypoints: ['./index.html', './things.html', './hire.html', './omnis.html', './theme-switch.ts'],
             minify: true,
             splitting: true,
         });
@@ -95,6 +95,7 @@ describe('console message on the built site', () => {
         ['/', 200],
         ['/things', 200],
         ['/hire', 200],
+        ['/omnis', 200],
         ['/work', 200],
         [`/work/${SEED.works[0]!.slug}`, 200],
         ['/blog', 200],

@@ -5,6 +5,7 @@ import { blogFiles } from './blog/site';
 import { SEED } from './cms/seed';
 import hire from './hire.html';
 import home from './index.html';
+import omnis from './omnis.html';
 import { serveNotFound, serveNotFoundStyles } from './not-found/page';
 import things from './things.html';
 import { workResponse } from './work/site';
@@ -33,6 +34,7 @@ const server = Bun.serve({
         '/': home,
         '/things': things,
         '/hire': hire,
+        '/omnis': omnis,
         '/blog': serveBlog,
         [`/blog/${post.id}`]: serveBlog,
         '/blog.css': serveBlog,
@@ -52,7 +54,7 @@ afterAll(async () => {
     await browser?.close();
 });
 
-const paths = ['/', '/things', '/hire', '/blog', `/blog/${post.id}`, '/work', '/work/staffing-db', '/404'];
+const paths = ['/', '/things', '/hire', '/omnis', '/blog', `/blog/${post.id}`, '/work', '/work/staffing-db', '/404'];
 
 test.each(paths)('%s tabs through the header links from left to right, then the theme switch', async path => {
     const page = await browser.newPage({ reducedMotion: 'reduce' });

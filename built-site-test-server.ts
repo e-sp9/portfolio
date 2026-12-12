@@ -24,7 +24,7 @@ const TYPES: Record<string, string> = {
 async function bundles(): Promise<Map<string, string | Blob>> {
     const root = import.meta.dir;
     const built = await Bun.build({
-        entrypoints: ['index.html', 'things.html', 'hire.html', 'theme-switch.ts'].map(name => join(root, name)),
+        entrypoints: ['index.html', 'things.html', 'hire.html', 'omnis.html', 'theme-switch.ts'].map(name => join(root, name)),
         splitting: true,
         minify: true,
     });
@@ -43,6 +43,7 @@ export async function startBuiltSite({ works = SEED.works, profile = SEED.profil
         ['/', () => filled],
         ['/things', () => files.get('/things.html')!],
         ['/hire', () => files.get('/hire.html')!],
+        ['/omnis', () => files.get('/omnis.html')!],
         ['/blog', () => renderIndex(posts)],
         ...posts.map((post, index) => [`/blog/${post.id}`, () => renderPost(posts, index)] as const),
         ['/blog.css', async () => (await serveBlogStyles()).text()],

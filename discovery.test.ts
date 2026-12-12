@@ -13,13 +13,14 @@ const post: Post = {
 const index = await Bun.file(new URL('./index.html', import.meta.url)).text();
 const hire = await Bun.file(new URL('./hire.html', import.meta.url)).text();
 const things = await Bun.file(new URL('./things.html', import.meta.url)).text();
+const omnis = await Bun.file(new URL('./omnis.html', import.meta.url)).text();
 const data = (html: string) => [...html.matchAll(/<script type="application\/ld\+json">(.*?)<\/script>/gs)].map(match => JSON.parse(match[1]!));
 const homeName = '片田 凌太（Ryota Katada）';
 const homeDescription = '片田 凌太（かただ りょうた、カタダリョウタ、Ryota Katada）のポートフォリオ。プロダクトエンジニア。TypeScript、React、Rust、自作キーボード。';
 
 test('the site is at https://e-sp9.dev, and every page names it as its address', () => {
     expect(ORIGIN).toBe('https://e-sp9.dev');
-    for (const [html, path] of [[index, ''], [hire, '/hire'], [things, '/things']] as const) {
+    for (const [html, path] of [[index, ''], [hire, '/hire'], [things, '/things'], [omnis, '/omnis']] as const) {
         expect(html).toContain(`<link rel="canonical" href="${ORIGIN}${path}">`);
         expect(html).toContain(`<meta property="og:url" content="${ORIGIN}${path}">`);
         const urls = JSON.stringify(data(html)).match(/https?:\/\/[^"]+/g) ?? [];
@@ -37,10 +38,10 @@ test('the site is at https://e-sp9.dev, and every page names it as its address',
 test('sitemap lists the canonical main pages, fixture cases and all posts with known dates only', () => {
     const cases = [{ ...SEED.works[0]!, slug: 'fixture-case' }];
     const xml = renderSitemap([post], cases);
-    for (const path of ['/', '/things', '/hire', '/work', '/blog', '/work/fixture-case', '/blog/fixture-post']) {
+    for (const path of ['/', '/omnis', '/things', '/hire', '/work', '/blog', '/work/fixture-case', '/blog/fixture-post']) {
         expect(xml).toContain(`<loc>https://e-sp9.dev${path}</loc>`);
     }
-    expect(xml.match(/<url>/g)).toHaveLength(7);
+    expect(xml.match(/<url>/g)).toHaveLength(8);
     expect(xml.match(/<lastmod>/g)).toHaveLength(1);
     expect(xml).toContain(`<lastmod>${post.revisedAt}</lastmod>`);
     expect(renderSitemap([{ ...post, revisedAt: '' }], [])).toContain(`<lastmod>${post.publishedAt}</lastmod>`);
@@ -57,6 +58,7 @@ test('llms uses existing copy and links in the llmstxt structure', () => {
     for (const heading of ['## HIRE', '## LINKS', '## BLOG']) expect(llms).toContain(heading);
     for (const value of ['業務委託の開発', 'スポットの相談', '講師', 'https://x.com/e___sp9']) expect(llms).toContain(value);
     expect(llms).toContain('[A \\[post\\] \\</script\\>](https://e-sp9.dev/blog/fixture-post)');
+    expect(llms).toContain('- [HOME](https://e-sp9.dev/)\n- [OMNIS](https://e-sp9.dev/omnis)\n- [THINGS](https://e-sp9.dev/things)');
     for (const item of SEED.works) expect(llms).toContain(`https://e-sp9.dev/work/${item.slug}`);
     expect(renderLlms(index, hire, [], [])).not.toContain('/blog/fixture-post');
 });
@@ -117,4 +119,18 @@ test('article JSON-LD matches displayed headline and dates and safely handles sc
     expect(sameDay).not.toHaveProperty('dateModified');
     await expect(renderPost([], 0)).rejects.toThrow('No post at index 0');
     expect(jsonLd({ value: '</script>' })).not.toContain('></script></script>');
+});
+
+test('/omnis names its image for link previews, at its own address and with the license of the design', async () => {
+    // Copied to dist/omnis/ by the build (package.json: cp -r ./public/*)
+    expect(await Bun.file(new URL('./public/omnis/hero_yoru.jpg', import.meta.url)).exists()).toBe(true);
+    for (const [name, value] of [
+        ['og:image', 'https://e-sp9.dev/omnis/hero_yoru.jpg'], ['og:image:width', '1600'], ['og:image:height', '900'],
+        ['og:title', 'RYOTA KATADA / OMNIS'], ['og:type', 'website'],
+    ]) expect(omnis).toContain(`<meta property="${name}" content="${value}">`);
+    expect(omnis).toContain('<meta name="twitter:card" content="summary_large_image">');
+    expect(omnis).toContain('<title>RYOTA KATADA / OMNIS</title>');
+    expect(data(omnis)).toEqual([expect.objectContaining({
+        '@type': 'CreativeWork', name: 'Omnis', url: `${ORIGIN}/omnis`, license: 'https://creativecommons.org/licenses/by-nc-sa/4.0/',
+    })]);
 });

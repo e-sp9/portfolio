@@ -2,11 +2,11 @@
  "source": {
   "repository": "e-sp9/omnis-keyboard",
   "path": "case/a",
-  "commit": "62dbbf731f0e592aa97dd7aaf3e09d858c89ae16",
-  "license": "MIT",
-  "model": "A-5.5.0-35deg",
-  "fingerprint": "2bb71f38dd63",
-  "files": 23
+  "commit": "6953e0b458d13f142d9ee3c62f5f9eb6efdeab0d",
+  "license": "CC BY-NC-SA 4.0",
+  "model": "A-5.5.2-35deg",
+  "fingerprint": "dc2f6c270d59",
+  "files": 24
  },
  "units": "mm, desk coordinates of the left hand: x toward the other hand, y away from the user, z up; the right hand is its mirror in x",
  "size": { "width": 110.280537, "depth": 99.496614, "height": 83.441927, "depthWithPins": 100.946616 },
@@ -177,7 +177,7 @@
   ],
   "corner": [
    { "name": "click1", "kind": "click", "x": 7, "y": 1.5, "width": 29.25, "depth": 16.5 },
-   { "name": "click2", "kind": "click", "x": 7, "y": -15.5, "width": 29.25, "depth": 16.5 },
+   { "name": "click2", "kind": "click", "x": 7, "y": -16.4, "width": 29.25, "depth": 16.5 },
    { "name": "voice", "kind": "voice", "x": -16, "y": 1.5, "width": 14, "depth": 14 }
   ],
   "caps": {

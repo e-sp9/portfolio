@@ -1,11 +1,11 @@
 /**
- * Generate the Omnis keyboard (design A-5.5.0-35deg) as a 3D model (.glb):
+ * Generate the Omnis keyboard (design A-5.5.2-35deg) as a 3D model (.glb):
  * my own split keyboard, 37 keys, the key planes tented 50 degrees, a 55 mm
  * trackball in the right hand's corner and a dial, two wide click keys and a
  * small voice key in the left hand's.
  *
  * Built with the geometry and export helpers in model-geometry.ts. Every
- * dimension comes from scripts/omnis-a550.json, which scripts/extract-omnis.ts
+ * dimension comes from scripts/omnis-a552.json, which scripts/extract-omnis.ts
  * reads off the design's printable parts (github.com/e-sp9/omnis-keyboard).
  *
  * Only what is seen from outside is built, as on the real one:
@@ -44,6 +44,7 @@ type V3 = [number, number, number];
 interface Face { name: string; normal: V3; loop: number[] }
 interface CapSpec { skirt: number; top: number; band: number; taper: number; edge: number; edgeHeight: number; round: number; topRound: number }
 interface Design {
+  source: { repository: string; commit: string; license: string; model: string };
   deck: { origin: V3; u: V3; v: V3; w: V3 };
   case: { vertices: V3[]; faces: Face[] };
   plate: { top: number; wellFloor: number; wellGap: number; vertices: V3[]; faces: Face[] };
@@ -61,7 +62,7 @@ interface Design {
   usb: { x: number; y: number; sill: number; width: number; height: number; shoulder: number; depth: number };
   pair: { pivot: V2 };
 }
-const design = await Bun.file(new URL('./omnis-a550.json', import.meta.url)).json() as Design;
+const design = await Bun.file(new URL('./omnis-a552.json', import.meta.url)).json() as Design;
 
 /** 1 unit of the export */
 export const UNIT_MM = 250;
@@ -551,5 +552,7 @@ if (import.meta.main) {
   buildCorners();
   buildDial();
   buildPins();
-  await exportGLB(pose(pieces), MATERIALS, 'OmnisKeyboard', './public/models/meshopt/omnis.glb');
+  const { repository, model, license } = design.source;
+  await exportGLB(pose(pieces), MATERIALS, 'OmnisKeyboard', './public/models/meshopt/omnis.glb',
+    `Omnis keyboard ${model} by Ryota Katada (github.com/${repository}), ${license}`);
 }

@@ -1,5 +1,6 @@
 import index from './index.html';
 import things from './things.html';
+import omnis from './omnis.html';
 import { MODELS, type ModelDef } from './models';
 
 export function startHomeTestServer() {
@@ -10,6 +11,7 @@ export function startHomeTestServer() {
         routes: {
             '/': index,
             '/things': things,
+            '/omnis': omnis,
         },
         async fetch(request) {
             const path = new URL(request.url).pathname;

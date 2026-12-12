@@ -10,8 +10,8 @@ const PATH = 'public/models/meshopt/omnis.glb';
 
 type V3 = [number, number, number];
 /** The dimensions read off the design (scripts/extract-omnis.ts), in mm in the left hand's desk coordinates */
-const design = await Bun.file('scripts/omnis-a550.json').json() as {
-    source: { repository: string; commit: string; model: string; fingerprint: string; files: number };
+const design = await Bun.file('scripts/omnis-a552.json').json() as {
+    source: { repository: string; path: string; commit: string; license: string; model: string; fingerprint: string; files: number };
     size: { width: number; depth: number; height: number; depthWithPins: number };
     deck: { tilt: number; slope: number };
     case: { vertices: V3[]; faces: { name: string; loop: number[] }[] };
@@ -142,12 +142,20 @@ const HANDS = ['l', 'r'] as const;
 const COLUMNS = [0, 1, 2, 3, 4].map((i) => `keys_c${i}`);
 const CAPS = [...HANDS.flatMap((h) => [...COLUMNS, 'key_thumb1', 'key_thumb2'].map((n) => `${n}_${h}`)), 'key_click1', 'key_click2', 'key_voice'];
 
-describe('Omnis keyboard (A-5.5.0-35deg)', () => {
+describe('Omnis keyboard (A-5.5.2-35deg)', () => {
     test('the dimensions are those of the design the model names: its version and the fingerprint of its printable parts', () => {
+        // 24 files: the printable parts with the boards' stand-ins and the test prints,
+        // which count in the design's fingerprint but are not read (scripts/extract-omnis.ts)
         expect(design.source).toEqual({
-            repository: 'e-sp9/omnis-keyboard', path: 'case/a', commit: '62dbbf731f0e592aa97dd7aaf3e09d858c89ae16', license: 'MIT',
-            model: 'A-5.5.0-35deg', fingerprint: '2bb71f38dd63', files: 23,
-        } as typeof design.source);
+            repository: 'e-sp9/omnis-keyboard', path: 'case/a', commit: '6953e0b458d13f142d9ee3c62f5f9eb6efdeab0d', license: 'CC BY-NC-SA 4.0',
+            model: 'A-5.5.2-35deg', fingerprint: 'dc2f6c270d59', files: 24,
+        });
+    });
+
+    test('the .glb credits the design and names its license', async () => {
+        const bytes = await Bun.file(PATH).arrayBuffer();
+        const json = JSON.parse(new TextDecoder().decode(new Uint8Array(bytes, 20, new DataView(bytes).getUint32(12, true))));
+        expect(json.asset.copyright).toBe('Omnis keyboard A-5.5.2-35deg by Ryota Katada (github.com/e-sp9/omnis-keyboard), CC BY-NC-SA 4.0');
     });
 
     test('every part names a known role', () => {
@@ -237,7 +245,8 @@ describe('Omnis keyboard (A-5.5.0-35deg)', () => {
             expect(up.dot(out)).toBeCloseTo(1, 6);
         }
         const [click1, click2, voice] = design.keys.corner;
-        expect([click1!.x - click2!.x, click1!.y - click2!.y]).toEqual([0, 17]);
+        // 17.9 mm apart since A-5.5.1, which moved the lower one 0.9 mm down to keep the caps from touching when they turn
+        expect([click1!.x - click2!.x, click1!.y - click2!.y]).toEqual([0, 17.9]);
         expect([voice!.x, voice!.y]).toEqual([-16, 1.5]);
         // Top of the voice key 10 mm off the facet's face, the clicks 12 mm
         const facet = mainPlane(part('corner_panel'));

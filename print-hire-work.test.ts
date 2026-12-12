@@ -2,6 +2,7 @@ import { afterAll, beforeAll, expect, test } from 'bun:test';
 import { chromium, type Browser } from '@playwright/test';
 import { SEED } from './cms/seed';
 import hire from './hire.html';
+import omnis from './omnis.html';
 import { serveNotFound, serveNotFoundStyles } from './not-found/page';
 import things from './things.html';
 import { THINGS } from './things';
@@ -15,6 +16,7 @@ const server = Bun.serve({
         '/work/*': serveSeedWork,
         '/work.css': serveSeedWork,
         '/things': things,
+        '/omnis': omnis,
         ...Object.fromEntries(THINGS.map(({ image }) => [image, new Response(Bun.file(`${import.meta.dir}/public${image}`))])),
         '/404': serveNotFound,
         '/not-found.css': serveNotFoundStyles,
@@ -51,7 +53,7 @@ function darkPixels(pdf: Uint8Array, page: number) {
 }
 
 for (const [path, pages] of [
-    ['/hire', [1]], ['/work', [1]], ['/work/staffing-db', [1, 2]], ['/things', [1, 2]], ['/404', [1]],
+    ['/hire', [1]], ['/work', [1]], ['/work/staffing-db', [1, 2]], ['/things', [1, 2]], ['/omnis', [1, 2]], ['/404', [1]],
 ] as const) {
     test.each(['light', 'dark'] as const)(`${path} prints readable A4 pages in %s mode`, async (theme) => {
         const page = await browser.newPage({ viewport: { width: 1440, height: 900 }, reducedMotion: 'reduce' });
@@ -62,9 +64,9 @@ for (const [path, pages] of [
             if (path === '/404') expect(response?.status()).toBe(404);
             else expect(response?.ok()).toBe(true);
             expect(await page.locator('body').evaluate(el => el.classList.contains('dark-mode'))).toBe(theme === 'dark');
-            if (path === '/things') {
-                const photos = page.locator('.thing-photo img');
-                expect(await photos.count()).toBe(THINGS.length);
+            if (path === '/things' || path === '/omnis') {
+                const photos = page.locator(path === '/things' ? '.thing-photo img' : '.omnis-figure img');
+                expect(await photos.count()).toBe(path === '/things' ? THINGS.length : 4);
                 await photos.evaluateAll(images => Promise.all(images.map(image => {
                     const photo = image as HTMLImageElement;
                     photo.loading = 'eager';
@@ -74,6 +76,14 @@ for (const [path, pages] of [
             const pdf = await page.pdf({ format: 'A4' });
             for (const number of pages) {
                 expect(darkPixels(pdf, number), `${path}: body ink on page ${number}`).toBeGreaterThan(500);
+            }
+            if (path === '/omnis') {
+                // The renders print in colour: the charcoal one alone darkens much of page 1 or 2
+                expect(darkPixels(pdf, 1) + darkPixels(pdf, 2), '/omnis: render ink').toBeGreaterThan(50_000);
+                // The model and the form are for the screen
+                await page.emulateMedia({ media: 'print' });
+                expect(await page.locator('.omnis-stage, .omnis-notify').evaluateAll(parts =>
+                    parts.map(part => getComputedStyle(part).display))).toEqual(['none', 'none']);
             }
             if (path === '/things') {
                 // The cards' text alone has far less ink than the photos.

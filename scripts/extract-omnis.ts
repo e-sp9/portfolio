@@ -1,10 +1,14 @@
 /**
  * Reads the Omnis keyboard's design and writes the dimensions that
- * scripts/generate-omnis.ts builds the model from (scripts/omnis-a550.json).
+ * scripts/generate-omnis.ts builds the model from (scripts/omnis-a552.json).
  *
- * The design is github.com/e-sp9/omnis-keyboard (MIT), case/a: the printable
- * parts in stl/, and stl/build.json with the parameters they were made from
- * and a hash of each file. Only needed again when the design changes:
+ * The design is github.com/e-sp9/omnis-keyboard (CC BY-NC-SA 4.0, read from
+ * its LICENSE), case/a: the printable parts in stl/, and stl/build.json with
+ * the parameters they were made from and a hash of each file. build.json also
+ * records the stand-ins for the boards (*_mock.stl) and the test prints
+ * (fit_test.stl, cap_fit_test.stl): they count in the fingerprint, as in the
+ * design's manifest.py, but nothing is read from them. Only needed again when
+ * the design changes:
  *
  *   bun scripts/extract-omnis.ts <path to case/a> <commit of that checkout>
  *
@@ -29,6 +33,12 @@ interface Plane { n: V3; d: number; area: number }
 
 const [dir, commit] = process.argv.slice(2);
 if (!dir || !/^[0-9a-f]{40}$/.test(commit ?? '')) throw new Error('usage: bun scripts/extract-omnis.ts <path to case/a> <commit>');
+
+// The license of the whole repository, two levels up from case/a
+const LICENSES: Record<string, string> = { 'Attribution-NonCommercial-ShareAlike 4.0 International': 'CC BY-NC-SA 4.0' };
+const licenseTitle = (await Bun.file(`${dir}/../../LICENSE`).text()).split('\n', 1)[0]!.trim();
+const license = LICENSES[licenseTitle];
+if (!license) throw new Error(`the design's LICENSE is "${licenseTitle}": check what the model may say about it`);
 
 const sub = (a: V3, b: V3): V3 => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
 const add = (a: V3, b: V3): V3 => [a[0] + b[0], a[1] + b[1], a[2] + b[2]];
@@ -63,7 +73,11 @@ const { model, params: p } = build.sets[sets[0]!]!;
 
 // ─── STL ─────────────────────────────────────────────────────────────────────
 
+/** The STLs read, to make sure none of the stand-ins or test prints is */
+const read = new Set<string>();
+
 async function readStl(name: string, place: (v: V3) => V3 = (v) => v): Promise<V3[][]> {
+  read.add(name);
   const buf = Buffer.from(await Bun.file(`${dir}/stl/${name}`).arrayBuffer());
   return Array.from({ length: buf.readUInt32LE(80) }, (_, i) =>
     [0, 1, 2].map((k) => place([0, 1, 2].map((c) => buf.readFloatLE(84 + i * 50 + 12 + (k * 3 + c) * 4)) as V3)));
@@ -319,7 +333,7 @@ const pivot: V2 = [p.foot_wing_x, p.v_front + p.foot_inset + FOOT_CORNER];
 
 const data = {
   source: {
-    repository: 'e-sp9/omnis-keyboard', path: 'case/a', commit, license: 'MIT',
+    repository: 'e-sp9/omnis-keyboard', path: 'case/a', commit, license,
     model, fingerprint, files: names.length,
   },
   units: 'mm, desk coordinates of the left hand: x toward the other hand, y away from the user, z up; the right hand is its mirror in x',
@@ -349,7 +363,10 @@ const data = {
   pair: { pivot, hero: { gap: 44, yaw: 3 }, front: { gap: 32, yaw: 0 } },
 };
 
-const out = new URL('./omnis-a550.json', import.meta.url).pathname;
+const stray = [...read].filter((name) => /_mock\.stl$|fit_test\.stl$/.test(name));
+if (stray.length) throw new Error(`read a stand-in or a test print: ${stray.join(', ')}`);
+
+const out = new URL('./omnis-a552.json', import.meta.url).pathname;
 /** JSON with every list or object that fits a line on one line. */
 function print(v: unknown, indent = ''): string {
   const flat = (x: unknown): string => Array.isArray(x) ? `[${x.map(flat).join(', ')}]`
